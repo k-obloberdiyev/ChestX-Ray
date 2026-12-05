@@ -153,6 +153,36 @@ Watch the share of studies flagged. Youden's J favours sensitivity on rare label
 many flags. If most studies are flagged, raise `min_positives`, or later move to a cost-weighted
 threshold set from the radiologist review.
 
+## Phase 7: Web app integration (code done 2026-12-05)
+- Backend:
+  - `backend/services/draft_service.py`: `ReportDrafter` loads MedGemma (+ the Phase 5 adapter
+    when `outputs/checkpoints/medgemma-lora/best` exists) and CheXbert once at startup.
+  - Any load failure becomes a status reason, never a crash. Without the VLM, the endpoint
+    still returns classifier scores.
+  - A second zero-shot pass with the boxes prompt, adapter switched off, supplies boxes.
+  - Endpoints: `POST /api/draft` (current, optional prior, indication, prior report; login
+    required, nothing stored) and `GET /api/draft/status`.
+- `configs/app.yaml`: `vlm_enabled` (default off), `prompt`, `box_pass`, `flags_enabled` and the
+  draft notice. `AVICENNA_VLM=1` turns the VLM on for one run; `AVICENNA_VLM_MODEL` overrides the model.
+- Frontend: a new "Draft report" tab (`DraftView.jsx`, uz/ru/en) with:
+  - a fixed "DRAFT – not for clinical use" banner;
+  - current and prior upload, indication and prior report;
+  - the draft (click a sentence to highlight its box, or a box to highlight its sentences);
+  - an edit/copy mode;
+  - a Grad-CAM selector over all 18 pathologies;
+  - consistency flags and classifier scores with threshold markers.
+- Checked:
+  - Tests on the tiny Gemma with a fake labeler: degraded mode, auth, bad image and failed load.
+  - A live uvicorn run with the tiny VLM and real CheXbert.
+  - Headless-Chrome screenshots of the page, including box and sentence highlighting with a
+    stubbed report.
+
+**Your check (GPU machine):**
+1. Run `AVICENNA_VLM=1 uvicorn main:app`.
+2. Open the Draft report tab with an IU X-ray pair. Expect startup to take a minute or two.
+3. Confirm the draft reads sensibly and the boxes sit on the right anatomy.
+4. Watch generation time with `box_pass: true`.
+
 ## Next
-Phase 7: web app integration (prior upload, draft report, flags, Grad-CAM selector, draft banner).
+Phase 8: review packet export for the radiologist, README write-up.
 

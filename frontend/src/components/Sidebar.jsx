@@ -33,6 +33,18 @@ export default function Sidebar({ activeTab, setActiveTab, onNewAnalysis, lang =
         </button>
 
         <button
+          onClick={() => setActiveTab('qoralama')}
+          className={`w-full flex items-center px-4 py-3 rounded-xl transition-all group font-semibold text-left ${
+            activeTab === 'qoralama'
+              ? 'bg-primary-container text-on-primary-container shadow-sm'
+              : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
+          }`}
+        >
+          <span className="material-symbols-outlined mr-4 group-hover:scale-110 transition-transform">edit_note</span>
+          <span className="font-geist text-sm uppercase font-semibold">{t.nav_draft}</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('bemorlar')}
           className={`w-full flex items-center px-4 py-3 rounded-xl transition-all group font-semibold text-left ${
             activeTab === 'bemorlar'

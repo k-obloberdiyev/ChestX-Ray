@@ -9,6 +9,7 @@ import PatientsView from './components/PatientsView';
 import PricingView from './components/PricingView';
 import LoginView from './components/LoginView';
 import StatsView from './components/StatsView';
+import DraftView from './components/DraftView';
 import { apiFetch, getToken, clearToken } from './api';
 
 export default function App() {
@@ -155,6 +156,8 @@ export default function App() {
                 lang={lang}
               />
             )
+          ) : activeTab === 'qoralama' ? (
+            <DraftView lang={lang} />
           ) : activeTab === 'bemorlar' ? (
             <PatientsView
               patients={patients}

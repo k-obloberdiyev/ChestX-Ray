@@ -18,6 +18,7 @@ from backend.config import UPLOAD_DIR
 from backend.core.ml.model_manager import load_model
 from backend.init_db import init_db
 from backend.api.v1.router import api_router
+from backend.services.draft_service import DRAFTER
 
 # Configure logging
 logging.basicConfig(
@@ -48,6 +49,8 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.critical(f"Critical error during startup: {e}", exc_info=True)
         raise RuntimeError(f"Startup initialization failed: {e}") from e
+    # Optional draft-report model: never fails startup, the draft page reports what is missing.
+    DRAFTER.load()
 
     yield
 
