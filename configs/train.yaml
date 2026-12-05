@@ -1,0 +1,28 @@
+# QLoRA fine-tuning of MedGemma 1.5 4B (Phase 5). Model loading settings come from vlm.yaml.
+prompt: prior                # template used for training inputs (current + prior image, prior report)
+output_dir: outputs/checkpoints/medgemma-lora
+max_train_samples: 2000      # debug first on 2k studies; set to null for the full train split
+val_samples: 200             # studies generated on at each validation step
+eval_every_steps: 500        # generate + CheXbert F1 every N optimizer steps; best adapter kept
+
+lora:
+  r: 16                      # adapter rank: capacity of the update. 16 is a common middle ground
+  alpha: 32                  # scaling = alpha / r = 2; keeps the update size stable if r changes
+  dropout: 0.05              # light regularisation on the adapter input
+  # Only the language model's attention + MLP projections. The vision tower has layers with the
+  # same names (q_proj, k_proj, v_proj), so the pattern names the language model explicitly.
+  target_modules: '.*language_model.*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$'
+
+training:
+  load_in_4bit: true         # QLoRA: base weights frozen in 4-bit NF4, adapters trained in bf16
+  learning_rate: 2.0e-4      # LoRA tolerates ~10x the LR of full fine-tuning (few, fresh params)
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.03         # short warm-up so the fresh adapters don't get a huge first step
+  num_train_epochs: 1        # reports repeat a lot of phrasing; >1 epoch tends to memorise
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 8   # effective batch 16 without the memory of 16
+  gradient_checkpointing: true     # recompute activations in backward: ~30% slower, far less memory
+  max_grad_norm: 1.0
+  weight_decay: 0.0
+  logging_steps: 10
+  seed: 0

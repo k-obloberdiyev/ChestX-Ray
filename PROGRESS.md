@@ -95,7 +95,35 @@ Notes:
 references. The box format MedGemma actually emits is unverified: if `with boxes` stays at 0,
 look at a few `raw` outputs (IU X-ray only) and adjust `boxes.txt` / `_parse_boxes`.
 
+## Phase 5: QLoRA fine-tune (code done 2026-12-05; GPU run pending)
+- `src/cxr/vlm/train.py`:
+  - `ReportCollator`: the same prompts as the baseline, plus the target
+    "FINDINGS: ...\nIMPRESSION: ...". Labels are masked to the assistant turn, so loss is only
+    on the report and on `<end_of_turn>`; prompt, image tokens and padding are -100.
+  - `add_lora`: LoRA on the language model's attention and MLP projections only (the vision
+    tower and projector stay frozen).
+  - `ValidationCallback`: every N steps it generates on validation studies, scores CheXbert F1
+    and keeps the best adapter in `<output_dir>/best`. The log goes to `val_log.jsonl`.
+  - `build_trainer`: TRL `SFTTrainer` with our collator. It never truncates (that could cut
+    image tokens) and saves no step checkpoints.
+- `configs/train.yaml`: r 16, alpha 32, LR 2e-4 cosine, effective batch 16, 1 epoch, NF4 4-bit,
+  gradient checkpointing. Each choice is explained inline.
+- CLI: `python scripts/train.py --train <train.jsonl> --val <validate.jsonl> --dataset mimic`.
+  `--debug` runs 2 CPU steps on the tiny model and scores by ROUGE-L.
+- Tests check label masking, LoRA placement, two real optimizer steps that move the adapters,
+  and best-adapter saving. On CPU, about 45 s.
+
+**To finish Phase 5 (on the GPU, yourself):**
+1. Run `train.py` with the default `max_train_samples: 2000`. Check that loss falls and
+   `val_log.jsonl` shows CheXbert F1 rising above the zero-shot `prior` baseline.
+2. Set `max_train_samples: null` for the full run.
+3. Generate on test with the best adapter:
+   `run_baseline.py --prompt prior --adapter <output_dir>/best ...`. It uses the same seeded
+   500 studies as the zero-shot runs.
+4. Evaluate with `--run ft-prior`.
+
+Paste back only the loss and metric numbers or a stack trace.
+
 ## Next
-Phase 5 (QLoRA fine-tune) code can be written and smoke-tested on CPU with the tiny model;
-real training needs the GPU and Phase 2 JSONL.
+Phase 6: hybrid consistency layer (classifier vs. report labels, flags with reasons).
 

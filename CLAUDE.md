@@ -40,6 +40,8 @@ Frontend: React + Vite. Experiments logged to `results/experiments.csv`.
 - Classifier: `python scripts/classify.py --image <path> [--pathology P]`
 - Dataset: `python scripts/build_dataset.py --dataset iu_xray|mimic [--debug]`
 - Eval: `python scripts/evaluate.py --pred <jsonl> --ref <jsonl> --run NAME [--config CFG]`
+- VLM baseline: `python scripts/run_baseline.py --prompt current|prior|boxes --data <jsonl> --dataset D [--adapter DIR]`
+- Fine-tune: `python scripts/train.py --train <jsonl> --val <jsonl> --dataset D [--debug]`
 - App: `uvicorn main:app --reload` (serves the built frontend from `frontend/dist`)
 - Frontend: `cd frontend && npm run dev` / `npm run build`
 
