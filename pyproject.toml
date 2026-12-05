@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "avicennax"
+version = "0.2.0"
+description = "AvicennaX: chest X-ray drafting aid (DenseNet-121 classifier + MedGemma report drafts). Research only, not for clinical use."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "torch>=2.0.0",
+    "torchvision>=0.15.0",
+    "torchxrayvision>=1.0.0",
+    "fastapi>=0.100.0",
+    "uvicorn>=0.22.0",
+    "pydantic>=2.0.0",
+    "opencv-python>=4.8.0",
+    "pillow>=9.5.0",
+    "matplotlib>=3.7.0",
+    "python-multipart>=0.0.6",
+    "httpx>=0.24.0",
+    "sqlalchemy>=2.0.0",
+    "reportlab>=4.0.0",
+    "pydicom>=2.4.0",
+    "pypdfium2>=4.0.0",
+    "pdf2image>=1.16.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# Installed only on the GPU machine (Phases 4-5). bitsandbytes 4-bit loading needs CUDA.
+vlm = [
+    "transformers",
+    "peft",
+    "trl",
+    "accelerate",
+    "bitsandbytes; platform_system != 'Darwin'",
+]
+dev = ["pytest>=7.4.0", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"

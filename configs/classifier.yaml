@@ -1,0 +1,3 @@
+# torchxrayvision DenseNet-121 trained on all public CXR datasets; 18 pathology outputs.
+weights: densenet121-res224-all
+image_size: 224

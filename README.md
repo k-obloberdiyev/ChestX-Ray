@@ -59,8 +59,9 @@ source .venv/bin/activate
 ### Step 3: Install Dependencies inside Virtual Environment
 ```bash
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -e ".[dev]"
 ```
+Python 3.11 is required. On the GPU machine used for MedGemma, install `pip install -e ".[dev,vlm]"` instead.
 
 ### Step 4: Launch Application (Production Mode)
 ```bash

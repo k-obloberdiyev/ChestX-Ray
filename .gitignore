@@ -56,3 +56,9 @@ gradcam_output.png
 
 # Model weights / large archives (GitHub rejects files over 100 MB)
 *.zip
+
+# Synthetic test fixtures (exception to *.png above)
+!tests/fixtures/*.png
+
+# Generated reports and checkpoints (may be derived from credentialed data)
+outputs/
