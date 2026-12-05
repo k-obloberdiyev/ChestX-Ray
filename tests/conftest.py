@@ -9,11 +9,12 @@ os.environ["AVICENNA_UPLOAD_DIR"] = os.path.join(_TEST_DIR, "uploads")
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
-from backend.main import app
 from backend.core.ml.model_manager import load_model
-from backend.database.connection import SessionLocal, engine, Base, DB_PATH
+from backend.database.connection import DB_PATH, Base, SessionLocal, engine
 from backend.init_db import seed_initial_data
+from backend.main import app
 
 assert DB_PATH.startswith(_TEST_DIR), "Tests must never run against the real database"
 
@@ -34,8 +35,8 @@ def client():
     db = SessionLocal()
     try:
         seed_initial_data(db)
-    except Exception:
-        pass
+    except IntegrityError:
+        db.rollback()  # already seeded by an earlier test module (the DB is shared per session)
     finally:
         db.close()
 

@@ -1,8 +1,8 @@
 """
 Unit Tests for Local RAG Engine & Vector Store.
 """
-from backend.core.rag.vector_store import LocalVectorStore, get_vector_store
-from backend.core.rag.rag_engine import query_rag_assistant, build_rag_report
+from backend.core.rag.rag_engine import query_rag_assistant
+from backend.core.rag.vector_store import get_vector_store
 
 
 def test_vector_store_indexing_and_search():
@@ -70,10 +70,12 @@ def test_copd_protocol_retrieval():
 def test_pdf_protocol_ingestion_and_search(tmp_path):
     """Test offline extraction of clinical PDF protocol and immediate indexing in vector store."""
     import io
-    from backend.core.rag.ingest_pdf import ingest_pdf_to_knowledge
-    from backend.core.rag.vector_store import get_vector_store
+
     from reportlab.lib.pagesizes import letter
     from reportlab.pdfgen import canvas
+
+    from backend.core.rag.ingest_pdf import ingest_pdf_to_knowledge
+    from backend.core.rag.vector_store import get_vector_store
 
     pdf_buffer = io.BytesIO()
     c = canvas.Canvas(pdf_buffer, pagesize=letter)

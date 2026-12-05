@@ -1,7 +1,8 @@
 import io
+
+import numpy as np
 import pytest
 import torch
-import numpy as np
 from PIL import Image
 
 from backend.core.ml.preprocessor import preprocess_image
@@ -64,6 +65,7 @@ def test_dicom_monochrome1_is_inverted():
     import pydicom
     from pydicom.dataset import Dataset, FileMetaDataset
     from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+
     from backend.utils import validate_and_load_image
 
     arr = np.zeros((64, 64), dtype=np.uint16)

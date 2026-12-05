@@ -91,8 +91,9 @@ def test_patient_search_and_multiscan_upload(client):
 
 def test_dicom_and_pdf_upload_support(client):
     """Test POST /api/upload with .dcm and .pdf file extensions."""
-    from PIL import Image
     import io
+
+    from PIL import Image
 
     # PDF containing an image (a blank page is now rejected as "not an X-ray")
     pdf_bytes = io.BytesIO()
