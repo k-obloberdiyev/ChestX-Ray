@@ -183,6 +183,34 @@ threshold set from the radiologist review.
 3. Confirm the draft reads sensibly and the boxes sit on the right anatomy.
 4. Watch generation time with `box_pass: true`.
 
+## Phase 8: Review packet and write-up (code done 2026-12-05; review and numbers pending)
+- `scripts/export_review.py` builds a blinded packet from public data (IU X-ray only; the
+  `--dataset` choice allows nothing else):
+  - `index.html` with the images copied next to it;
+  - each case shows one draft per system as Draft A/B in a seeded random order, plus flags;
+  - `ratings.csv` for the reviewer and `key.csv` (case/draft to study and system), kept back.
+- `configs/review.yaml` sets the 7-column rating scale, 50 cases and the reference report hidden.
+- `scripts/review_summary.py` joins ratings with the key and reports, per system:
+  - mean rating and acceptable rate;
+  - significant errors;
+  - missed and false findings;
+  - correct prior comparison;
+  - how often the flags were useful.
+- README: a "Draft-Report Research Pipeline" section (architecture, pipeline, results tables to
+  fill in, limitations).
+
+**Your items:**
+1. Produce IU X-ray predictions for the zero-shot and fine-tuned systems.
+2. Export a packet: `--pred zs ft --flags ...`.
+3. Give the reviewer `index.html`, `images/` and `ratings.csv`, but never `key.csv`.
+4. Run `review_summary.py` on the returned form.
+5. Fill in the README tables from `results/experiments.csv`, `check_consistency.py` and the summary.
+
+IU X-ray has no dates, so its `prior_comparison` column will be "na". Prior comparison can only be
+judged on MIMIC, and only by a reviewer with MIMIC credentials.
+
 ## Next
-Phase 8: review packet export for the radiologist, README write-up.
+All roadmap phases are written and tested on CPU. What remains needs your resources: MIMIC
+access, the MedGemma terms, a GPU, and a radiologist (see "Your manual items" and each phase's
+checks).
 

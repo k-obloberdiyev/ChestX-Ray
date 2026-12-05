@@ -44,6 +44,8 @@ Frontend: React + Vite. Experiments logged to `results/experiments.csv`.
 - Fine-tune: `python scripts/train.py --train <jsonl> --val <jsonl> --dataset D [--debug]`
 - Hybrid: `scripts/score_classifier.py` (val, test --hint) -> `scripts/fit_thresholds.py` (val only)
   -> `scripts/check_consistency.py --pred <preds> --data <scored test>`
+- Review: `python scripts/export_review.py --data <jsonl> --dataset iu_xray --pred <a> <b>`, then
+  `python scripts/review_summary.py --dir <packet>`
 - App: `uvicorn main:app --reload` (serves the built frontend from `frontend/dist`);
   `AVICENNA_VLM=1` loads the draft-report model (settings in `configs/app.yaml`)
 - Frontend: `cd frontend && npm run dev` / `npm run build`

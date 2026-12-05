@@ -160,6 +160,88 @@ The codebase has been refactored from a tightly coupled structure into distinct 
 
 ---
 
+## 🔬 Draft-Report Research Pipeline (MedGemma + consistency check)
+
+A research extension: MedGemma 1.5 4B, fine-tuned with LoRA, drafts **Findings + Impression**.
+It compares the current X-ray with the prior study when one is given. The DenseNet classifier
+runs independently and flags any finding where it and the draft disagree. **Every output is a
+draft for a radiologist to edit, never a diagnosis.** Status and next steps are in
+[PROGRESS.md](PROGRESS.md).
+
+### Architecture
+
+```
+current X-ray ─┬─> DenseNet-121 (torchxrayvision) ─> 18 scores ─> Grad-CAM
+prior X-ray ───┤                       │ 11 shared labels, thresholds fitted on validation
+prior report ──┤                       v
+indication ────┴─> MedGemma 1.5 4B + LoRA ─> draft ─> CheXbert labels ─> consistency flags
+                   (optional zero-shot pass for boxes)
+```
+
+| Code | Role |
+|---|---|
+| `src/cxr/classifier` | DenseNet prediction and Grad-CAM, with torchxrayvision's exact preprocessing |
+| `src/cxr/data` | MIMIC-CXR / IU X-ray JSONL: report sections, frontal view, prior study |
+| `src/cxr/eval` | CheXbert F1, RadGraph F1, BLEU-4, ROUGE-L; one row per run in `results/experiments.csv` |
+| `src/cxr/vlm` | Prompts, batched inference, QLoRA training with checkpoint selection by CheXbert F1 |
+| `src/cxr/hybrid` | Label mapping, Youden thresholds, disagreement flags, classifier hint for the prompt |
+| `backend/services/draft_service.py`, `DraftView.jsx` | The "Draft report" page in the app |
+
+Settings live in `configs/*.yaml`. Every script has `--debug` (a CPU run on fixtures) and `--config`.
+
+### Pipeline
+
+```bash
+pip install -e ".[dev,vlm]"                       # vlm extra on the GPU machine
+python scripts/build_dataset.py --dataset mimic    # JSONL per split
+python scripts/run_baseline.py --prompt prior --data <test.jsonl> --dataset mimic
+python scripts/train.py --train <train.jsonl> --val <validate.jsonl> --dataset mimic
+python scripts/run_baseline.py --prompt prior --adapter outputs/checkpoints/medgemma-lora/best ...
+python scripts/evaluate.py --pred <preds.jsonl> --ref <test.jsonl> --run NAME
+python scripts/score_classifier.py --data <validate.jsonl> --dataset mimic
+python scripts/fit_thresholds.py --data outputs/hybrid/validate_scored.jsonl
+python scripts/check_consistency.py --pred <preds.jsonl> --data <scored test.jsonl>
+python scripts/export_review.py --data <iu test.jsonl> --dataset iu_xray --pred <zs> <ft>   # radiologist packet
+AVICENNA_VLM=1 uvicorn main:app                    # the app with the draft-report model
+```
+
+### Results (MIMIC-CXR test split, 500 seeded studies; to be filled in)
+
+| Run | CheXbert F1 micro-14 | CheXbert F1 micro-5 | RadGraph F1 (partial) | BLEU-4 | ROUGE-L |
+|---|---|---|---|---|---|
+| zero-shot, current only | – | – | – | – | – |
+| zero-shot, with prior | – | – | – | – | – |
+| zero-shot, prior + classifier hint | – | – | – | – | – |
+| LoRA fine-tuned, with prior | – | – | – | – | – |
+
+| Consistency flags (fine-tuned drafts) | Value |
+|---|---|
+| Studies flagged | – |
+| Flag precision (the reference sides with the classifier) | – |
+| Draft errors caught (error recall) | – |
+
+| Radiologist review (IU X-ray, n = –) | Zero-shot | Fine-tuned |
+|---|---|---|
+| Mean overall rating (1-5) | – | – |
+| Acceptable with trivial or no edits | – | – |
+| Significant errors per report | – | – |
+
+### Limitations
+- **Not validated for clinical use.** Research prototype; the thresholds and flags have not been
+  approved by a radiologist.
+- **Labels come from text.** CheXbert labels from reports stand in for ground truth. Both the metrics
+  and the fitted thresholds inherit its errors and miss anything a report leaves out.
+- **Only 11 findings are checked.** Flags cover only labels that both the classifier and CheXbert
+  name. Nodules, masses, devices and the like are not checked.
+- **The model has never been taught to draw boxes.** MIMIC has no box labels, so boxes come from a
+  zero-shot pass and are unverified.
+- **Data shift.** The fine-tuning data comes from MIMIC (one US hospital, mostly ICU and ED). The
+  public review set is IU X-ray, a different population.
+- **IU X-ray has no study dates**, so the review set cannot test prior comparison.
+- **Review size.** Fifty to one hundred cases with one reviewer give wide confidence intervals.
+
+---
+
 ## 🧪 Automated Testing
 
 Run the automated test suite covering API endpoints, database seeding, Grad-CAM generation, and RAG retrieval:
