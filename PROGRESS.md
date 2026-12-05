@@ -67,16 +67,35 @@ the counts, and look at 20 random records yourself. Do the same for MIMIC once a
 
 Notes:
 - `f1chexbert` 0.0.2 and `radgraph` 0.1.18 break on transformers 5 (`encode_plus` was removed),
-  so the `[eval]` and `[vlm]` extras pin `transformers>=4.50,<5`. f1chexbert also cannot place
-  its own weights with huggingface_hub >= 0.x's API; `CheXbertLabeler` downloads them to the path
-  it expects. All CheXbert weights load (no missing/unexpected keys checked by hand).
+  so the `[eval]` and `[vlm]` extras pin `transformers>=4.50,<5`. f1chexbert's own download
+  passes `force_filename`, which current huggingface_hub ignores, so the weights never reach the
+  path it loads from; `CheXbertLabeler` downloads them there itself. All CheXbert weights load
+  (checked by hand: no missing or unexpected keys).
+- PEFT 0.22 warns it will drop transformers < 5.6 in v1.0. When that lands, either keep
+  PEFT < 1.0 or move the eval scorers to their own environment.
 - Weights live in the user cache: ~1.2 GB CheXbert, ~0.9 GB RadGraph. The real-model test runs
   only when they are present.
 - `f1chexbert` turns off Python warnings process-wide when imported; expect a quieter log.
 - Macro F1 counts a label absent from both reports as agreement (zero_division=1), which
   inflates macro F1 on tiny sets; on a real test split every label has support.
 
+## Phase 4: Zero-shot baseline (code done 2026-12-05; GPU runs pending)
+- `src/cxr/vlm/infer.py`: templates -> Gemma chat messages with 1-2 images, batched greedy
+  generation (left padding), bf16 or 4-bit NF4 loading, output parsing (markdown-tolerant;
+  BOXES JSON validated, malformed boxes dropped).
+- `configs/vlm.yaml`; prompts `configs/prompts/{current,prior,boxes}.txt` (image positions are
+  the `<current_image>` / `<prior_image>` markers; no prior -> a short note instead).
+- CLI: `python scripts/run_baseline.py --prompt current|prior|boxes --data <test.jsonl> --dataset mimic`;
+  `--debug` runs 2 samples on CPU. Same seeded 500 studies for every prompt.
+- Tests run end to end on CPU with `trl-internal-testing/tiny-Gemma3ForConditionalGeneration`.
+
+**To finish Phase 4 (on the GPU, yourself):** accept the MedGemma 1.5 terms, `hf auth login`,
+`pip install -e ".[dev,vlm]"`, then for each prompt run `run_baseline.py` and
+`evaluate.py --run zs-<prompt> --config configs/vlm.yaml`, and read 20 outputs next to their
+references. The box format MedGemma actually emits is unverified: if `with boxes` stays at 0,
+look at a few `raw` outputs (IU X-ray only) and adjust `boxes.txt` / `_parse_boxes`.
+
 ## Next
-Phase 4 (zero-shot MedGemma baseline) needs the MedGemma terms accepted, `hf auth login`, and
-a GPU to run; the code can be written and tested on CPU with a tiny random model.
+Phase 5 (QLoRA fine-tune) code can be written and smoke-tested on CPU with the tiny model;
+real training needs the GPU and Phase 2 JSONL.
 

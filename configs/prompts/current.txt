@@ -1,0 +1,7 @@
+Frontal chest X-ray:
+<current_image>
+Indication: {indication}
+
+Write the report for this chest X-ray. Use exactly two sections:
+FINDINGS: <findings>
+IMPRESSION: <impression>

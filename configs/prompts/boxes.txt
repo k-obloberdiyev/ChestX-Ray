@@ -1,0 +1,10 @@
+Frontal chest X-ray:
+<current_image>
+Indication: {indication}
+
+Write the report for this chest X-ray. Use exactly three sections:
+FINDINGS: <findings>
+IMPRESSION: <impression>
+BOXES: a JSON list with one item per abnormal finding, for example
+[{{"label": "left pleural effusion", "box_2d": [y0, x0, y1, x1]}}]
+with coordinates scaled to 0-1000 of the image height and width. Write [] if nothing is abnormal.

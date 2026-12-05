@@ -1,0 +1,13 @@
+Current frontal chest X-ray:
+<current_image>
+Prior frontal chest X-ray of the same patient:
+<prior_image>
+Prior report:
+{prior_report}
+
+Indication: {indication}
+
+Write the report for the CURRENT X-ray and describe any change since the prior study.
+Use exactly two sections:
+FINDINGS: <findings>
+IMPRESSION: <impression>
