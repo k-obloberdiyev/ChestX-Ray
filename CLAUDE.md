@@ -28,7 +28,9 @@ radiologist to edit, never a diagnosis.
 
 ## Stack
 Python 3.11. Base: torch, torchxrayvision, fastapi, sqlalchemy, pyyaml (see pyproject.toml).
+Evaluation: the `[eval]` extra (f1chexbert, radgraph, sacrebleu, rouge-score); in `[dev]` too.
 GPU machine only: the `[vlm]` extra (transformers, peft, trl, accelerate, bitsandbytes).
+transformers is pinned <5 because the eval scorers break on 5.
 Frontend: React + Vite. Experiments logged to `results/experiments.csv`.
 
 ## Commands
@@ -36,6 +38,8 @@ Frontend: React + Vite. Experiments logged to `results/experiments.csv`.
 - Tests: `pytest -q`
 - Lint: `ruff check src tests scripts`
 - Classifier: `python scripts/classify.py --image <path> [--pathology P]`
+- Dataset: `python scripts/build_dataset.py --dataset iu_xray|mimic [--debug]`
+- Eval: `python scripts/evaluate.py --pred <jsonl> --ref <jsonl> --run NAME [--config CFG]`
 - App: `uvicorn main:app --reload` (serves the built frontend from `frontend/dist`)
 - Frontend: `cd frontend && npm run dev` / `npm run build`
 

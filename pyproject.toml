@@ -31,13 +31,24 @@ dependencies = [
 [project.optional-dependencies]
 # Installed only on the GPU machine (Phases 4-5). bitsandbytes 4-bit loading needs CUDA.
 vlm = [
-    "transformers",
+    "transformers>=4.50,<5",
     "peft",
     "trl",
     "accelerate",
     "bitsandbytes; platform_system != 'Darwin'",
 ]
-dev = ["pytest>=7.4.0", "ruff"]
+# Phase 3 scorers. f1chexbert 0.0.2 and radgraph 0.1.18 call tokenizer.encode_plus, which
+# transformers 5 removed, hence the <5 pin. Weights (~1.2 GB CheXbert, ~0.9 GB RadGraph)
+# download to the user cache on first use, not at install.
+eval = [
+    "f1chexbert==0.0.2",
+    "radgraph==0.1.18",
+    "transformers>=4.50,<5",
+    "scikit-learn",
+    "sacrebleu",
+    "rouge-score",
+]
+dev = ["pytest>=7.4.0", "ruff", "avicennax[eval]"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

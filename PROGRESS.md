@@ -55,7 +55,28 @@ Notes:
 the counts, and look at 20 random records yourself. Do the same for MIMIC once access arrives
 (run it yourself; never paste its records into Claude).
 
+## Phase 3: Evaluation harness (done 2026-12-05)
+- `src/cxr/eval/metrics.py`: CheXbert F1 (micro/macro over 14 labels, micro/macro over the
+  usual 5, per-label F1), RadGraph F1 (simple/partial/complete; partial is the headline),
+  BLEU-4 and ROUGE-L as reference numbers only.
+- `src/cxr/eval/results.py`: align prediction/reference JSONL by `study_id` (a mismatch is an
+  error), append one row per run to `results/experiments.csv` (run, date, config hash, metrics).
+- CLI: `python scripts/evaluate.py --pred p.jsonl --ref r.jsonl --run NAME --config CFG`.
+- Done-when check, real models on 6 synthetic reports: identical -> every metric 1.0;
+  shuffled -> CheXbert micro-14 0.0, RadGraph partial 0.0, BLEU-4 0.015, ROUGE-L 0.0.
+
+Notes:
+- `f1chexbert` 0.0.2 and `radgraph` 0.1.18 break on transformers 5 (`encode_plus` was removed),
+  so the `[eval]` and `[vlm]` extras pin `transformers>=4.50,<5`. f1chexbert also cannot place
+  its own weights with huggingface_hub >= 0.x's API; `CheXbertLabeler` downloads them to the path
+  it expects. All CheXbert weights load (no missing/unexpected keys checked by hand).
+- Weights live in the user cache: ~1.2 GB CheXbert, ~0.9 GB RadGraph. The real-model test runs
+  only when they are present.
+- `f1chexbert` turns off Python warnings process-wide when imported; expect a quieter log.
+- Macro F1 counts a label absent from both reports as agreement (zero_division=1), which
+  inflates macro F1 on tiny sets; on a real test split every label has support.
+
 ## Next
-Phase 3 (evaluation harness) runs on any machine. Phases 4-5 need the MedGemma terms accepted,
-`hf auth login`, and a GPU.
+Phase 4 (zero-shot MedGemma baseline) needs the MedGemma terms accepted, `hf auth login`, and
+a GPU to run; the code can be written and tested on CPU with a tiny random model.
 
