@@ -4,6 +4,8 @@ from typing import Tuple
 import torch
 import torchxrayvision as xrv
 
+from cxr.classifier import load_model as cxr_load_model
+
 from backend.config import MODEL_NAME, get_default_device
 
 logger = logging.getLogger(__name__)
@@ -34,10 +36,7 @@ def load_model() -> Tuple[xrv.models.DenseNet, torch.device]:
     logger.info(f"Loading TorchXRayVision model '{MODEL_NAME}' on device: {_device}")
 
     try:
-        model = xrv.models.DenseNet(weights=MODEL_NAME)
-        model = model.to(_device)
-        model.eval()
-        _model = model
+        _model = cxr_load_model(MODEL_NAME, str(_device))
         logger.info(f"Model '{MODEL_NAME}' successfully loaded and moved to {_device}")
     except Exception as e:
         logger.error(f"Failed to load TorchXRayVision model '{MODEL_NAME}': {e}", exc_info=True)

@@ -35,4 +35,4 @@ def test_densenet_runs_on_fixture(path):
 
 
 def test_fixtures_exist():
-    assert len(FIXTURES) == 3
+    assert len(FIXTURES) == 5

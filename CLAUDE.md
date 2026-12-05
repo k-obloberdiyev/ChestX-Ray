@@ -34,7 +34,8 @@ Frontend: React + Vite. Experiments logged to `results/experiments.csv`.
 ## Commands
 - Install: `uv pip install -e ".[dev]"` (add `vlm` on the GPU machine)
 - Tests: `pytest -q`
-- Lint: `ruff check src tests`
+- Lint: `ruff check src tests scripts`
+- Classifier: `python scripts/classify.py --image <path> [--pathology P]`
 - App: `uvicorn main:app --reload` (serves the built frontend from `frontend/dist`)
 - Frontend: `cd frontend && npm run dev` / `npm run build`
 

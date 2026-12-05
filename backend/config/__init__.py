@@ -1,12 +1,16 @@
 import os
 import torch
 
+from cxr.classifier import load_config
+
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # Uploaded X-rays and heatmaps. Override with AVICENNA_UPLOAD_DIR (the test suite does).
 UPLOAD_DIR = os.environ.get("AVICENNA_UPLOAD_DIR", os.path.join(PROJECT_ROOT, "uploads"))
 
-MODEL_NAME = "densenet121-res224-all"
-IMAGE_SIZE = 224
+# Classifier weights and input size live in configs/classifier.yaml (shared with src/cxr).
+_CLASSIFIER_CFG = load_config()
+MODEL_NAME = _CLASSIFIER_CFG["weights"]
+IMAGE_SIZE = _CLASSIFIER_CFG["image_size"]
 MAX_IMAGE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB (DICOM files are often 10-30 MB)
 
 # --- AI flagging and review-priority cutoffs ---------------------------------------------------
