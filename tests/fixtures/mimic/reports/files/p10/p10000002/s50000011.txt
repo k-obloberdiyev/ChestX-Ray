@@ -1,0 +1,2 @@
+ FINDINGS: View position missing in metadata.
+ IMPRESSION: Should be dropped.

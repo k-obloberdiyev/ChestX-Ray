@@ -1,0 +1,17 @@
+# Dataset locations. Datasets live OUTSIDE the repo; MIMIC must never be read by Claude Code.
+# Image paths in the JSONL are relative to each dataset's root.
+output_dir: outputs/data          # <output_dir>/<dataset>/{train,validate,test}.jsonl
+
+mimic:
+  root: ~/datasets/mimic-cxr                 # MIMIC-CXR-JPG: files/, metadata and split CSVs
+  reports_root: ~/datasets/mimic-cxr/reports # unzipped mimic-cxr-reports.zip (files/pXX/pNNN/sNNN.txt)
+  metadata_csv: mimic-cxr-2.0.0-metadata.csv
+  split_csv: mimic-cxr-2.0.0-split.csv       # official split: never change it
+
+iu_xray:
+  root: ~/datasets/iu-xray                   # Kaggle "Chest X-rays (Indiana University)"
+  reports_csv: indiana_reports.csv
+  projections_csv: indiana_projections.csv
+  images_dir: images/images_normalized
+  split: {train: 0.7, validate: 0.1, test: 0.2}  # IU has no official split; fixed seed below
+  seed: 0

@@ -34,3 +34,28 @@ instead of the highest raw logit.
 **Your check:** look at Grad-CAM overlays on a few real (IU X-ray) images and confirm they are
 anatomically sensible. Synthetic fixtures cannot tell you that.
 
+## Phase 2: Data pipeline (code done 2026-12-05; your check pending)
+- `src/cxr/data/sections.py`: MIMIC report section parser (Indication / Findings / Impression,
+  header aliases, trailing NOTIFICATION etc. excluded).
+- `src/cxr/data/build.py`: frontal-only (PA > AP), one image per study, prior = same subject's
+  latest strictly-earlier study, JSONL per split. Adapters for MIMIC-CXR-JPG (official split)
+  and IU X-ray (Kaggle CSV release; seeded 70/10/20 split, no dates so no priors).
+- `configs/data.yaml`; CLI `python scripts/build_dataset.py --dataset iu_xray|mimic [--debug]`.
+- Tests on synthetic reports and fake metadata in `tests/fixtures/{mimic,iu_xray}`.
+
+Notes:
+- MIMIC-CXR-JPG has no reports. Download the reports zip from the MIMIC-CXR (DICOM) project
+  page and unzip it into the `reports/` folder under the MIMIC root set in `configs/data.yaml`.
+- A study with no usable report is dropped as a target but can still be a prior image
+  (`prior_report` is then null).
+- Claude's Bash is denied any command naming the real MIMIC folder or file names, so fixtures
+  use generic file names (`tests/fixtures/data.yaml`). Keep it that way.
+
+**Your checks:** download IU X-ray, run `python scripts/build_dataset.py --dataset iu_xray`, read
+the counts, and look at 20 random records yourself. Do the same for MIMIC once access arrives
+(run it yourself; never paste its records into Claude).
+
+## Next
+Phase 3 (evaluation harness) runs on any machine. Phases 4-5 need the MedGemma terms accepted,
+`hf auth login`, and a GPU.
+

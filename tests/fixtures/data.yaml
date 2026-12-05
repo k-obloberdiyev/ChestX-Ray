@@ -1,0 +1,16 @@
+# configs/data.yaml shape, pointed at the synthetic fixtures (paths relative to the repo root).
+output_dir: outputs/data
+
+mimic:
+  root: tests/fixtures/mimic
+  reports_root: tests/fixtures/mimic/reports
+  metadata_csv: metadata.csv
+  split_csv: split.csv
+
+iu_xray:
+  root: tests/fixtures/iu_xray
+  reports_csv: indiana_reports.csv
+  projections_csv: indiana_projections.csv
+  images_dir: images/images_normalized
+  split: {train: 0.7, validate: 0.1, test: 0.2}
+  seed: 0

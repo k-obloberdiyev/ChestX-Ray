@@ -1,0 +1,4 @@
+ CLINICAL HISTORY: Fever.
+ FINDINGS: Right lower lobe opacity.
+ CONCLUSION: Right lower lobe pneumonia.
+ NOTIFICATION: Findings discussed with Dr. ___ at 10:00.
