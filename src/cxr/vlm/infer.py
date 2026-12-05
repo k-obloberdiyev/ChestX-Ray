@@ -34,6 +34,7 @@ def build_messages(record: dict, template: str, image_root: str | Path, system_p
     text = template.format(
         indication=record.get("indication") or "Not provided.",
         prior_report=(record.get("prior_report") or "None.") if has_prior else "None.",
+        classifier_hint=record.get("classifier_hint") or "Not available.",  # only prior_hint.txt uses it
     )
     content: list[dict] = []
     for part in IMAGE_MARKERS.split(text):

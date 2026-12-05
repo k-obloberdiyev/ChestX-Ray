@@ -124,6 +124,35 @@ look at a few `raw` outputs (IU X-ray only) and adjust `boxes.txt` / `_parse_box
 
 Paste back only the loss and metric numbers or a stack trace.
 
+## Phase 6: Hybrid consistency layer (code done 2026-12-05; your runs pending)
+- `src/cxr/hybrid/consistency.py`:
+  - Maps the classifier's 18 labels to the 11 CheXbert labels both models name
+    (`configs/hybrid.yaml`).
+  - Fits per-label thresholds with Youden's J against CheXbert labels of the reference reports,
+    on validation only. A label with fewer than 10 positives keeps 0.5, torchxrayvision's own
+    operating point.
+  - `check()` gives flags in both directions, most confident first, each with a reason:
+    "classifier sees X, draft doesn't" and "draft says X, classifier doesn't".
+  - `classifier_hint()` puts the scores into the new `prior_hint` prompt.
+  - `summarize()` reports flag precision (the reference sides with the classifier) and error
+    recall (draft errors that got a flag).
+- Scripts, each with `--debug`:
+  - `score_classifier.py` adds `classifier_scores`, and with `--hint` also `classifier_hint`.
+  - `fit_thresholds.py` refuses a file with "test" in its name.
+  - `check_consistency.py` writes flags per study and prints the summary.
+
+**Your runs (after Phases 2 and 4):**
+1. Score validation: `score_classifier.py --data <validate.jsonl> --dataset mimic`.
+2. Fit thresholds: `fit_thresholds.py --data outputs/hybrid/validate_scored.jsonl`.
+3. Score test with hints: `score_classifier.py --data <test.jsonl> --dataset mimic --hint`.
+4. Check a baseline: `check_consistency.py --pred <preds> --data outputs/hybrid/test_scored.jsonl`.
+5. Optional, the hint ablation: `run_baseline.py --prompt prior_hint --data outputs/hybrid/test_scored.jsonl`,
+   then evaluate it as `zs-prior_hint` against `zs-prior`.
+
+Watch the share of studies flagged. Youden's J favours sensitivity on rare labels, which can mean
+many flags. If most studies are flagged, raise `min_positives`, or later move to a cost-weighted
+threshold set from the radiologist review.
+
 ## Next
-Phase 6: hybrid consistency layer (classifier vs. report labels, flags with reasons).
+Phase 7: web app integration (prior upload, draft report, flags, Grad-CAM selector, draft banner).
 

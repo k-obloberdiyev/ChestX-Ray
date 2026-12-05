@@ -42,6 +42,8 @@ Frontend: React + Vite. Experiments logged to `results/experiments.csv`.
 - Eval: `python scripts/evaluate.py --pred <jsonl> --ref <jsonl> --run NAME [--config CFG]`
 - VLM baseline: `python scripts/run_baseline.py --prompt current|prior|boxes --data <jsonl> --dataset D [--adapter DIR]`
 - Fine-tune: `python scripts/train.py --train <jsonl> --val <jsonl> --dataset D [--debug]`
+- Hybrid: `scripts/score_classifier.py` (val, test --hint) -> `scripts/fit_thresholds.py` (val only)
+  -> `scripts/check_consistency.py --pred <preds> --data <scored test>`
 - App: `uvicorn main:app --reload` (serves the built frontend from `frontend/dist`)
 - Frontend: `cd frontend && npm run dev` / `npm run build`
 
