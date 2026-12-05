@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { setToken } from '../api';
 
 export default function LoginView({ onLoginSuccess }) {
   const [email, setEmail] = useState('');
@@ -19,7 +20,7 @@ export default function LoginView({ onLoginSuccess }) {
       });
       if (res.ok) {
         const user = await res.json();
-        sessionStorage.setItem('avicenna_user_email', user.email);
+        setToken(user.token);
         onLoginSuccess(user);
       } else {
         const err = await res.json();

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
+import { apiFetch } from '../api';
 
 export default function PatientsView({ patients, onSelectPatient, onRegisterNewPatient, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
@@ -22,7 +23,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
     if (!newPatientForm.name || !newPatientForm.age) return;
 
     try {
-      const res = await fetch('/api/patients', {
+      const res = await apiFetch('/api/patients', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

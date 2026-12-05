@@ -41,6 +41,7 @@ def scan_to_dict(scan: Scan) -> dict:
         "status": scan.status,
         "approved_by": scan.approved_by,
         "approved_time": scan.approved_time,
+        "rejection_reason": scan.rejection_reason,
         "raw_scores": scan.raw_scores,
         "findings": scan.findings
     }

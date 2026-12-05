@@ -3,6 +3,13 @@ from backend.core.rag.vector_store import get_vector_store
 from backend.core.rag.qwen_llm import generate_qwen_response
 
 
+LLM_SAFETY_NOTICE = {
+    "uz": "⚠️ *AI tomonidan yaratilgan matn. Har qanday dori va doza shifokor tomonidan rasmiy protokol bo'yicha tekshirilishi shart.*",
+    "ru": "⚠️ *Текст сгенерирован ИИ. Любые препараты и дозировки должны быть проверены врачом по официальному протоколу.*",
+    "en": "⚠️ *AI-generated text. Any drug or dose must be verified by a physician against the official protocol.*",
+}
+
+
 def query_rag_assistant(
     patient_id: str,
     diagnosis: str,
@@ -43,7 +50,8 @@ def query_rag_assistant(
     )
 
     if qwen_res["status"] == "success" and qwen_res.get("text"):
-        reply = qwen_res["text"]
+        # LLM text can still be wrong even when grounded, so it always carries the physician-verification notice
+        reply = qwen_res["text"] + "\n\n" + LLM_SAFETY_NOTICE.get(lang, LLM_SAFETY_NOTICE["uz"])
         model_source = qwen_res["source"]
     elif context_chunks:
         model_source = "Local Vector RAG Engine"

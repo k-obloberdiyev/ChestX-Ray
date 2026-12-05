@@ -4,7 +4,9 @@ Auto-creates tables, seed patients, and default Admin credentials upon first lau
 """
 import logging
 import datetime
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
+from backend.core.security import hash_password
 from backend.database.connection import engine, Base, SessionLocal
 from backend.database.models import Patient, Scan, User
 
@@ -14,6 +16,7 @@ logger = logging.getLogger("chest_xray_backend")
 def init_db():
     """Create all tables and seed initial admin & patient data if database is empty."""
     Base.metadata.create_all(bind=engine)
+    _add_missing_columns()
     logger.info("Database tables initialized cleanly.")
 
     db = SessionLocal()
@@ -25,7 +28,7 @@ def init_db():
                 id="USR-ADMIN-001",
                 email="admin@avicennaai.uz",
                 username="Bosh Shifokor (Admin)",
-                password_hash="AvicennaAI2026!",
+                password_hash=hash_password("AvicennaAI2026!"),
                 role="Admin",
                 is_subscribed=1,
                 plan_name="SaaS Obunasi (Cheksiz)",
@@ -45,6 +48,15 @@ def init_db():
         logger.error(f"Error during init_db seed: {e}")
     finally:
         db.close()
+
+
+def _add_missing_columns():
+    """create_all() never alters existing tables, so add columns introduced after a database was created."""
+    scan_columns = {c["name"] for c in inspect(engine).get_columns("scans")}
+    if "rejection_reason" not in scan_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE scans ADD COLUMN rejection_reason VARCHAR"))
+        logger.info("Added missing column scans.rejection_reason")
 
 
 def seed_initial_data(db: Session):

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { translations } from '../i18n';
+import { apiFetch } from '../api';
 
 export default function StatsView({ lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
@@ -8,7 +9,7 @@ export default function StatsView({ lang = 'uz' }) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    fetch('/api/stats/dashboard')
+    apiFetch('/api/stats/dashboard')
       .then((res) => {
         if (!res.ok) throw new Error("Statistikalarni yuklashda xatolik yuz berdi");
         return res.json();
@@ -48,7 +49,7 @@ export default function StatsView({ lang = 'uz' }) {
   const totalApprovals = stats.approval_stats.Tasdiqlangan + stats.approval_stats["Rad etilgan"];
   const accuracyRate = totalApprovals > 0 
     ? ((stats.approval_stats.Tasdiqlangan / totalApprovals) * 100).toFixed(1)
-    : "100";
+    : "—";
 
   // Prepare pathology array for custom SVG bar charts
   const pathData = Object.entries(stats.pathology_distribution)
@@ -120,7 +121,7 @@ export default function StatsView({ lang = 'uz' }) {
           </div>
           <div>
             <p className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">AI Tasdiqlash Koeffitsienti</p>
-            <p className="text-2xl font-geist font-extrabold text-on-surface mt-0.5">{accuracyRate}%</p>
+            <p className="text-2xl font-geist font-extrabold text-on-surface mt-0.5">{accuracyRate}{totalApprovals > 0 ? '%' : ''}</p>
           </div>
         </div>
 

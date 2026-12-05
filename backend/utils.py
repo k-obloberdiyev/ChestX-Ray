@@ -3,11 +3,45 @@ import cv2
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 import pydicom
+from pydicom.pixels import apply_voi_lut
 
 try:
     import pypdfium2 as pdfium
 except ImportError:
     pdfium = None
+
+
+def _load_dicom(image_bytes: bytes) -> tuple[np.ndarray, Image.Image]:
+    """Decode DICOM pixels to 8-bit RGB, applying the file's VOI LUT / window and MONOCHROME1 inversion."""
+    ds = pydicom.dcmread(io.BytesIO(image_bytes))
+    arr = apply_voi_lut(ds.pixel_array, ds).astype(float)
+    if getattr(ds, "PhotometricInterpretation", "") == "MONOCHROME1":
+        # In MONOCHROME1 low values are white; invert so bone is bright like every other format
+        arr = np.max(arr) - arr
+    arr -= np.min(arr)
+    if np.max(arr) != 0:
+        arr = (arr / np.max(arr)) * 255.0
+    arr = arr.astype(np.uint8)
+    pil_img = Image.fromarray(arr).convert("RGB")
+    return np.array(pil_img), pil_img
+
+
+def check_plausible_xray(img_np: np.ndarray) -> None:
+    """
+    Reject uploads that clearly are not radiographs: strongly coloured images (photos, screenshots)
+    and near-uniform images (blank pages, solid fills). A cheap heuristic, not a trained detector.
+
+    Raises:
+        ValueError: If the image fails either check.
+    """
+    arr = img_np.astype(np.float32)
+    if arr.ndim == 3:
+        colourfulness = float(np.mean(np.abs(arr[..., 0] - arr[..., 1]) + np.abs(arr[..., 1] - arr[..., 2])))
+        if colourfulness > 30:
+            raise ValueError("Rasm rangli. Faqat ko'krak qafasi rentgen tasvirini yuklang.")
+        arr = arr.mean(axis=2)
+    if float(arr.std()) < 10:
+        raise ValueError("Rasm deyarli bir xil rangda (bo'sh). Faqat ko'krak qafasi rentgen tasvirini yuklang.")
 
 
 def validate_and_load_image(image_bytes: bytes) -> tuple[np.ndarray, Image.Image]:
@@ -28,15 +62,7 @@ def validate_and_load_image(image_bytes: bytes) -> tuple[np.ndarray, Image.Image
     # 1. Try DICOM (.dcm) parsing
     if image_bytes.startswith(b'\x00' * 128 + b'DICM') or b'DICM' in image_bytes[:300]:
         try:
-            ds = pydicom.dcmread(io.BytesIO(image_bytes))
-            arr = ds.pixel_array.astype(float)
-            arr -= np.min(arr)
-            if np.max(arr) != 0:
-                arr = (arr / np.max(arr)) * 255.0
-            arr = arr.astype(np.uint8)
-            pil_img = Image.fromarray(arr).convert("RGB")
-            img_np = np.array(pil_img)
-            return img_np, pil_img
+            return _load_dicom(image_bytes)
         except Exception:
             pass  # Fallback to standard loaders
 
@@ -63,14 +89,7 @@ def validate_and_load_image(image_bytes: bytes) -> tuple[np.ndarray, Image.Image
     except (UnidentifiedImageError, OSError, SyntaxError):
         # Fallback to DICOM
         try:
-            ds = pydicom.dcmread(io.BytesIO(image_bytes))
-            arr = ds.pixel_array.astype(float)
-            arr -= np.min(arr)
-            if np.max(arr) != 0:
-                arr = (arr / np.max(arr)) * 255.0
-            arr = arr.astype(np.uint8)
-            pil_img = Image.fromarray(arr).convert("RGB")
-            img_np = np.array(pil_img)
+            return _load_dicom(image_bytes)
         except Exception:
             raise ValueError("Uploaded file is corrupted or not a valid image (Yuklangan fayl shikastlangan yoki rasm formati emas).")
 

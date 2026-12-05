@@ -1,10 +1,13 @@
 import uuid
 import datetime
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
+from backend.core.security import (
+    bearer_token, create_session, delete_session, get_current_user, hash_password, is_hashed, verify_password
+)
 from backend.database.connection import get_db
 from backend.database.models import User
 from backend.repositories.user_repository import UserRepository
@@ -27,13 +30,20 @@ class LoginRequest(BaseModel):
 
 
 class SubscribeRequest(BaseModel):
-    email: Optional[str] = "dr.karimov@clinic.uz"
     plan_type: str  # 'saas' | 'token' | 'university'
     card_number: Optional[str] = None
 
 
 @router.post("/api/auth/register")
-async def register_user(req: RegisterRequest, db: Session = Depends(get_db)):
+async def register_user(
+    req: RegisterRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Create a doctor account. Only an Admin can do this (accounts are issued by the clinic administrator)."""
+    if current_user.role != "Admin":
+        raise HTTPException(status_code=403, detail="Faqat administrator yangi foydalanuvchi yarata oladi.")
+
     existing = UserRepository.get_by_email(db, req.email)
     if existing:
         raise HTTPException(status_code=400, detail="Ushbu email bilan foydalanuvchi allaqachon mavjud.")
@@ -43,7 +53,7 @@ async def register_user(req: RegisterRequest, db: Session = Depends(get_db)):
         id=user_id,
         email=req.email.lower().strip(),
         username=req.username.strip(),
-        password_hash=req.password,
+        password_hash=hash_password(req.password),
         role="Doctor",
         is_subscribed=1,          # Unlimited access by default
         plan_name="SaaS Obunasi (Cheksiz)",
@@ -60,34 +70,30 @@ async def register_user(req: RegisterRequest, db: Session = Depends(get_db)):
 @router.post("/api/auth/login")
 async def login_user(req: LoginRequest, db: Session = Depends(get_db)):
     user = UserRepository.get_by_email(db, req.email)
-    if not user or user.password_hash != req.password:
+    if not user or not verify_password(req.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Email yoki parol noto'g'ri.")
-    return user_to_dict(user)
+    if not is_hashed(user.password_hash):
+        # Upgrade a legacy plain-text password now that we know it is correct
+        user.password_hash = hash_password(req.password)
+        db.commit()
+    token = create_session(db, user)
+    return {**user_to_dict(user), "token": token}
+
+
+@router.post("/api/auth/logout")
+async def logout_user(authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
+    token = bearer_token(authorization)
+    if token:
+        delete_session(db, token)
+    return {"status": "ok"}
 
 
 @router.post("/api/auth/subscribe")
-async def subscribe_user(req: SubscribeRequest, db: Session = Depends(get_db)):
-    target_email = (req.email or "dr.karimov@clinic.uz").lower().strip()
-    user = UserRepository.get_by_email(db, target_email)
-    if not user:
-        user = UserRepository.get_first(db)
-    if not user:
-        user_id = f"USR-{uuid.uuid4().hex[:6].upper()}"
-        user = User(
-            id=user_id,
-            email=target_email,
-            username="Dr. Karimov",
-            password_hash="demo123",
-            role="Pulmonolog",
-            is_subscribed=1,
-            plan_name="SaaS Obunasi",
-            scan_tokens=99999,
-            card_number=RECEIVING_CARD_NUMBER,
-            created_at=datetime.datetime.now().strftime("%Y-%m-%d")
-        )
-        UserRepository.add(db, user)
-        db.flush()
-
+async def subscribe_user(
+    req: SubscribeRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     if req.plan_type == 'saas':
         user.is_subscribed = 1
         user.plan_name = "SaaS Obunasi (Eng ommabop)"
@@ -108,26 +114,5 @@ async def subscribe_user(req: SubscribeRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/api/auth/me")
-async def get_current_user_profile(email: Optional[str] = None, db: Session = Depends(get_db)):
-    if email:
-        user = UserRepository.get_by_email(db, email)
-        if user:
-            return user_to_dict(user)
-    default_user = UserRepository.get_first(db)
-    if not default_user:
-        default_user = User(
-            id="USR-DR-KARIMOV",
-            email="dr.karimov@clinic.uz",
-            username="Dr. Karimov",
-            password_hash="demo123",
-            role="Pulmonolog",
-            is_subscribed=1,
-            plan_name="SaaS Obunasi",
-            scan_tokens=99999,
-            card_number=RECEIVING_CARD_NUMBER,
-            created_at=datetime.datetime.now().strftime("%Y-%m-%d")
-        )
-        UserRepository.add(db, default_user)
-        db.commit()
-        db.refresh(default_user)
-    return user_to_dict(default_user)
+async def get_current_user_profile(user: User = Depends(get_current_user)):
+    return user_to_dict(user)

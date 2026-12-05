@@ -9,6 +9,7 @@ import PatientsView from './components/PatientsView';
 import PricingView from './components/PricingView';
 import LoginView from './components/LoginView';
 import StatsView from './components/StatsView';
+import { apiFetch, getToken, clearToken } from './api';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('asosiy');
@@ -18,11 +19,10 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authReady, setAuthReady] = useState(false); // prevents flash
 
-  // Restore session from sessionStorage on mount
+  // Restore session from the stored login token on mount
   useEffect(() => {
-    const savedEmail = sessionStorage.getItem('avicenna_user_email');
-    if (savedEmail) {
-      fetch(`/api/auth/me?email=${encodeURIComponent(savedEmail)}`)
+    if (getToken()) {
+      apiFetch('/api/auth/me')
         .then((res) => (res.ok ? res.json() : null))
         .then((userData) => {
           if (userData) setCurrentUser(userData);
@@ -41,7 +41,7 @@ export default function App() {
 
   const fetchHistory = async () => {
     try {
-      const res = await fetch('/api/history');
+      const res = await apiFetch('/api/history');
       if (res.ok) {
         const data = await res.json();
         setPatients(data);
@@ -56,16 +56,29 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    sessionStorage.removeItem('avicenna_user_email');
+    apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    clearToken();
     setCurrentUser(null);
     setCurrentPatient(null);
     setPatients([]);
     setActiveTab('asosiy');
   };
 
+  // The server ends the session (expired / logged out elsewhere): return to the login screen
+  useEffect(() => {
+    const onExpired = () => {
+      setCurrentUser(null);
+      setCurrentPatient(null);
+      setPatients([]);
+    };
+    window.addEventListener('avicenna:logout', onExpired);
+    return () => window.removeEventListener('avicenna:logout', onExpired);
+  }, []);
+
   const handleUploadSuccess = (patient) => {
     setCurrentPatient(patient);
-    setPatients((prev) => [patient, ...prev]);
+    // A follow-up scan returns an existing patient: replace it rather than listing it twice
+    setPatients((prev) => [patient, ...prev.filter((p) => p.id !== patient.id)]);
     setActiveTab('asosiy');
   };
 
@@ -171,7 +184,7 @@ export default function App() {
         <footer className="w-full bg-surface-container-low py-6 px-6 border-t border-outline-variant/20 mt-auto">
           <div className="flex items-center justify-center opacity-75">
             <span className="text-[11px] text-on-surface-variant font-medium text-center">
-              © 2026 AvicennaX AI - Chest X-ray Diagnostic System. Barcha huquqlar himoyalangan.
+              AI natijalari tibbiy tashxis emas: yakuniy xulosani shifokor beradi. © 2026 AvicennaX AI - Chest X-ray Diagnostic System.
             </span>
           </div>
         </footer>

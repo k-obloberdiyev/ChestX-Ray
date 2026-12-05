@@ -1,4 +1,10 @@
+import html
 from typing import Dict, Any
+
+
+def _esc(value: Any) -> str:
+    """HTML-escape any value inserted into the report (patient names etc. are user input)."""
+    return html.escape(str(value))
 
 
 class ReportGenerator:
@@ -26,7 +32,7 @@ class ReportGenerator:
 
         raw_scores_rows = "".join([
             f"<tr>"
-            f"<td><strong>{p.get('disease_uz', p['disease'])}</strong> <span style='color:#64748b; font-size:11px;'>({p['disease']})</span></td>"
+            f"<td><strong>{_esc(p.get('disease_uz', p['disease']))}</strong> <span style='color:#64748b; font-size:11px;'>({_esc(p['disease'])})</span></td>"
             f"<td>{p['score']:.4f} ({p['score']*100:.1f}%)</td>"
             f"</tr>"
             for p in feasible_scores
@@ -36,7 +42,7 @@ class ReportGenerator:
 <html lang="uz">
 <head>
     <meta charset="UTF-8">
-    <title>Tibbiy Diagnostika Hisoboti - {patient['id']}</title>
+    <title>Tibbiy Diagnostika Hisoboti - {_esc(patient['id'])}</title>
     <style>
         body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 40px; color: #1f2937; line-height: 1.6; background: #fff; }}
         .header {{ border-bottom: 2px solid #2563eb; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }}
@@ -58,21 +64,21 @@ class ReportGenerator:
             <div class="title">AvicennaX AI - Chest X-ray Diagnostika Hisoboti</div>
             <div style="font-size: 12px; color: #64748b;">SSV AI Standardi • TorchXRayVision DenseNet-121</div>
         </div>
-        <span class="badge">{patient.get('status', "Ko'rik kutilmoqda")}</span>
+        <span class="badge">{_esc(patient.get('status', "Ko'rik kutilmoqda"))}</span>
     </div>
 
     <div class="section">
         <div class="section-title">Bemor Ma'lumotlari</div>
-        <div class="field"><span class="field-label">ID:</span> {patient['id']}</div>
-        <div class="field"><span class="field-label">F.I.SH.:</span> {patient['name']}</div>
-        <div class="field"><span class="field-label">Yosh / Jins:</span> {patient['age']} yosh, {patient['gender']}</div>
-        <div class="field"><span class="field-label">Yuklangan vaqt:</span> {patient.get('upload_time', 'N/A')}</div>
+        <div class="field"><span class="field-label">ID:</span> {_esc(patient['id'])}</div>
+        <div class="field"><span class="field-label">F.I.SH.:</span> {_esc(patient['name'])}</div>
+        <div class="field"><span class="field-label">Yosh / Jins:</span> {_esc(patient['age'])} yosh, {_esc(patient['gender'])}</div>
+        <div class="field"><span class="field-label">Yuklangan vaqt:</span> {_esc(patient.get('upload_time', 'N/A'))}</div>
     </div>
 
     <div class="section">
         <div class="section-title">AI Tahlil Natijasi</div>
-        <div class="field"><span class="field-label">Asosiy Diagnostik Xulosa:</span> <strong>{patient['diagnosis']}</strong> ({patient['probability']}%)</div>
-        <div class="field"><span class="field-label">Sodda Tushuntirish:</span> {patient['findings'].get('simple_lang', '')}</div>
+        <div class="field"><span class="field-label">Asosiy Diagnostik Xulosa:</span> <strong>{_esc(patient['diagnosis'])}</strong> ({_esc(patient['probability'])}%)</div>
+        <div class="field"><span class="field-label">Sodda Tushuntirish:</span> {_esc(patient['findings'].get('simple_lang', ''))}</div>
     </div>
 
     <div class="section">
@@ -90,9 +96,15 @@ class ReportGenerator:
         </table>
     </div>
 
+    <div class="section" style="border-color:#f59e0b; background:#fffbeb;">
+        <div class="section-title" style="color:#b45309;">Muhim eslatma</div>
+        <div class="field">Ushbu hisobot sun'iy intellekt tomonidan tayyorlangan yordamchi ma'lumotdir va tibbiy tashxis emas.
+        Model baholari ehtimollik emas. Yakuniy xulosa faqat rentgenogrammani ko'rgan shifokor tomonidan beriladi.</div>
+    </div>
+
     <div class="footer">
-        <div>Tasdiqladi: {patient.get('approved_by') or 'Kutilmoqda'}</div>
-        <div>Vaqt: {patient.get('approved_time') or 'N/A'}</div>
+        <div>Tasdiqladi: {_esc(patient.get('approved_by') or 'Kutilmoqda')}</div>
+        <div>Vaqt: {_esc(patient.get('approved_time') or 'N/A')}</div>
     </div>
 </body>
 </html>"""

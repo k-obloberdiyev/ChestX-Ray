@@ -108,6 +108,8 @@ cd ..
 python main.py
 ```
 
+> ⚠️ **Commit the rebuilt `frontend/dist/` folder** (including `frontend/dist/assets/`) together with your `frontend/src/` changes. `python main.py` serves these pre-built files, so anyone cloning the repository only sees the UI changes you have rebuilt and committed.
+
 ---
 
 ## 🏗️ Layered Architecture & Separation of Concerns (SoC)
@@ -175,3 +177,24 @@ pytest -v
 > 1. Outputs are raw model prediction scores only and must **not** be interpreted as definitive clinical diagnoses.
 > 2. The system does **not** replace expert clinical judgement by a licensed physician or radiologist.
 > 3. Grad-CAM visual heatmaps highlight features influencing model predictions; they do **not** serve as sole clinical proof of disease localization.
+> 4. **Flagging cutoffs.** A finding is flagged only when its score reaches **0.5**, the model's own documented operating point (TorchXRayVision calibrates every output so that 0.5 means "finding present"). The review-priority cutoffs (`HIGH_THRESHOLD` 0.60, `CRITICAL_THRESHOLD` 0.75 and `HIGH_RISK_FINDINGS` in `backend/config/__init__.py`) are **placeholders that have not been clinically validated**. A radiologist must set and approve them, ideally after checking them against locally labelled X-rays, before the system is used with patients.
+> 5. Model scores are **not probabilities**, and "no AI flag" is **not** a statement that the patient is healthy.
+> 6. Uploads that are strongly coloured or nearly uniform are rejected as "not an X-ray". This is a simple heuristic, not a trained out-of-distribution detector.
+> 7. Approving a result records the doctor's name and time; it is **not** a legal electronic signature.
+> 8. The demo patients created on first start (`MX-8924`, `MX-8925`) have **made-up scores** and a placeholder drawing instead of an X-ray.
+
+## 🔐 Accounts & Security
+
+* Every `/api/...` endpoint requires a login. Logging in returns a session token (valid 12 hours); the web app sends it automatically.
+* Passwords are stored as salted PBKDF2 hashes. Databases created by older versions (plain-text passwords) keep working: each password is re-hashed the first time that user logs in.
+* New doctor accounts can only be created by an **Admin** (`POST /api/auth/register` while logged in as admin).
+* Not yet covered: HTTPS, encryption of the database and `uploads/` on disk, and access control for image files under `/uploads/` (protected only by unguessable file names). Configure these before handling real patient data.
+
+### Configuration
+
+| Environment variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `AVICENNA_DB_PATH` | `chest_xray.db` in the project root | SQLite database file |
+| `AVICENNA_UPLOAD_DIR` | `uploads/` in the project root | Uploaded X-rays and heatmaps |
+
+The test suite sets both to a temporary folder, so `pytest` never touches your real data.

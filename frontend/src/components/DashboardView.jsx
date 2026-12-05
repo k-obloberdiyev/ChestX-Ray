@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { translations } from '../i18n';
+import { apiFetch } from '../api';
 
 export default function DashboardView({ onUploadSuccess, currentUser, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
@@ -42,7 +43,7 @@ export default function DashboardView({ onUploadSuccess, currentUser, lang = 'uz
     const timer = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const res = await fetch(`/api/patients/search?q=${encodeURIComponent(query)}`);
+        const res = await apiFetch(`/api/patients/search?q=${encodeURIComponent(query)}`);
         if (res.ok) {
           const data = await res.json();
           setSearchResults(data);
@@ -91,14 +92,14 @@ export default function DashboardView({ onUploadSuccess, currentUser, lang = 'uz
     if (!pendingFile) return;
     setShowModal(false);
     setIsUploading(true);
-    setUploadStatus("DICOM ma'lumotlar o'qilmoqda...");
-
+    // The steps the server actually runs (shown on a timer; the server does not report progress)
     const steps = [
-      "DICOM ma'lumotlar o'qilmoqda...",
-      "O'pka naqshi segmentatsiyasi...",
-      "O'pka segmentatsiya tahlili...",
-      "Grad-CAM patologiya aniqlash..."
+      "Fayl o'qilmoqda...",
+      "DenseNet-121 model tahlili...",
+      "Grad-CAM issiqlik xaritasi...",
+      "Natija saqlanmoqda..."
     ];
+    setUploadStatus(steps[0]);
 
     let currentStep = 0;
     const interval = setInterval(() => {
@@ -110,9 +111,6 @@ export default function DashboardView({ onUploadSuccess, currentUser, lang = 'uz
 
     const formData = new FormData();
     formData.append('file', pendingFile);
-    if (currentUser?.email) {
-      formData.append('user_email', currentUser.email);
-    }
     if (selectedPatientId) {
       formData.append('existing_patient_id', selectedPatientId);
     } else {
@@ -123,7 +121,7 @@ export default function DashboardView({ onUploadSuccess, currentUser, lang = 'uz
     }
 
     try {
-      const response = await fetch('/api/upload', {
+      const response = await apiFetch('/api/upload', {
         method: 'POST',
         body: formData
       });
@@ -161,7 +159,7 @@ export default function DashboardView({ onUploadSuccess, currentUser, lang = 'uz
     setTimeout(scrollToBottom, 50);
 
     try {
-      const res = await fetch('/api/chat', {
+      const res = await apiFetch('/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -169,7 +167,8 @@ export default function DashboardView({ onUploadSuccess, currentUser, lang = 'uz
         body: JSON.stringify({
           message: msgText,
           diagnosis: 'Norma',
-          patient_id: 'NO_PATIENT'
+          patient_id: 'NO_PATIENT',
+          lang
         })
       });
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
+import { apiFetch, openReport } from '../api';
 
 export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
@@ -7,13 +8,13 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
   
   const getUzName = (name) => getPathologyTranslation(name, lang);
   
-  // Selected scan index for single-view mode
-  const [selectedScanIndex, setSelectedScanIndex] = useState(scans.length > 0 ? scans.length - 1 : 0);
+  // Scans arrive newest first (index 0 = latest). Open on the latest scan.
+  const [selectedScanIndex, setSelectedScanIndex] = useState(0);
   const activeScan = scans[selectedScanIndex] || patient;
 
   // Comparison view mode state
   const [viewMode, setViewMode] = useState('single'); // 'single' | 'compare'
-  const [compareScanIndex, setCompareScanIndex] = useState(scans.length > 1 ? 0 : 0); // Past scan index for comparison
+  const [compareScanIndex, setCompareScanIndex] = useState(scans.length > 1 ? 1 : 0); // Scan to compare against (default: the previous one)
 
   const [opacity, setOpacity] = useState(80);
   const [heatmapVisible, setHeatmapVisible] = useState(true);
@@ -35,11 +36,11 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
   
   const chatMessagesEndRef = useRef(null);
 
+  // Reset to the latest scan only when a different patient is opened (not after approving a scan)
   useEffect(() => {
-    if (scans.length > 0) {
-      setSelectedScanIndex(scans.length - 1);
-    }
-  }, [patient]);
+    setSelectedScanIndex(0);
+    setCompareScanIndex(scans.length > 1 ? 1 : 0);
+  }, [patient?.id]);
 
   useEffect(() => {
     if (activeScan) {
@@ -50,11 +51,17 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
           id: 1,
           sender: 'ai',
           name: 'SSV AI Yordamchi',
-          text: `Tahlil yakunlandi! Bemor ${patient.name} uchun ${activeScan.diagnosis} (${activeScan.probability}%) aniqlanmoqda. SSV davolash bayonnomalari va dori dozalari haqida maslahatlar bera olaman.`
+          text: `Tahlil yakunlandi. Bemor ${patient.name}: AI belgisi ${activeScan.diagnosis} (model bahosi ${activeScan.probability}%), shifokor tasdiqlashi kerak. SSV davolash bayonnomalari va dori dozalari haqida maslahatlar bera olaman.`
         }
       ]);
     }
-  }, [selectedScanIndex, patient]);
+  }, [selectedScanIndex, patient?.id]);
+
+  const [showDisapproveModal, setShowDisapproveModal] = useState(false);
+  const [correctDisease, setCorrectDisease] = useState("Surunkali Obstruktiv O'pka Kasalligi (SOO'K / XOBL)");
+  const [customDiseaseInput, setCustomDiseaseInput] = useState('');
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [isSubmittingDisapproval, setIsSubmittingDisapproval] = useState(false);
 
   if (!patient) return null;
 
@@ -62,7 +69,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
     setSelectedDisease(diseaseName);
     setLoadingHeatmap(true);
     try {
-      const res = await fetch(`/api/gradcam/${patient.id}/${encodeURIComponent(diseaseName)}`);
+      const res = await apiFetch(`/api/gradcam/${patient.id}/${encodeURIComponent(diseaseName)}?scan_id=${encodeURIComponent(activeScan.scan_id || '')}`);
       if (res.ok) {
         const blob = await res.blob();
         const objectUrl = URL.createObjectURL(blob);
@@ -78,17 +85,17 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
 
   const handleApprove = async () => {
     try {
-      const res = await fetch(`/api/approve/${patient.id}`, {
+      const res = await apiFetch(`/api/approve/${patient.id}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ doctor_name: "Dr. A. Karimov" })
+        body: JSON.stringify({ scan_id: activeScan.scan_id })
       });
       if (res.ok) {
         const updatedPatient = await res.json();
         onApproveSuccess(updatedPatient);
-        alert("Hisobot muvaffaqiyatli elektron imzolandi va tizimda tasdiqlandi!");
+        alert("AI natijasi shifokor tomonidan tasdiqlandi.");
       } else {
         alert("Tasdiqlashda xatolik yuzaga keldi.");
       }
@@ -97,24 +104,18 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
     }
   };
 
-  const [showDisapproveModal, setShowDisapproveModal] = useState(false);
-  const [correctDisease, setCorrectDisease] = useState("Surunkali Obstruktiv O'pka Kasalligi (SOO'K / XOBL)");
-  const [customDiseaseInput, setCustomDiseaseInput] = useState('');
-  const [rejectionReason, setRejectionReason] = useState('');
-  const [isSubmittingDisapproval, setIsSubmittingDisapproval] = useState(false);
-
   const handleDisapproveSubmit = async (e) => {
     e.preventDefault();
     const finalDiagnosis = correctDisease === 'CUSTOM' ? (customDiseaseInput.trim() || "Klinik Tashxis") : correctDisease;
     setIsSubmittingDisapproval(true);
     try {
-      const res = await fetch(`/api/disapprove/${patient.id}`, {
+      const res = await apiFetch(`/api/disapprove/${patient.id}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          doctor_name: "Dr. A. Karimov",
+          scan_id: activeScan.scan_id,
           correct_diagnosis: finalDiagnosis,
           rejection_reason: rejectionReason
         })
@@ -135,7 +136,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
   };
 
   const handleDownloadPdf = () => {
-    window.location.href = `/api/pdf/${patient.id}`;
+    openReport(patient.id);
   };
 
   const handlePrint = () => {
@@ -158,7 +159,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
     setTimeout(scrollToBottom, 50);
 
     try {
-      const res = await fetch('/api/chat', {
+      const res = await apiFetch('/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -166,7 +167,8 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
         body: JSON.stringify({
           message: msgText,
           diagnosis: activeScan.diagnosis,
-          patient_id: patient.id
+          patient_id: patient.id,
+          lang
         })
       });
 
@@ -198,21 +200,29 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
     chatMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  // A missing image is hidden, never replaced: showing a stock X-ray would present someone else's scan as this patient's
   const handleImgError = (e) => {
-    e.target.src = "https://lh3.googleusercontent.com/aida-public/AB6AXuDMcQ36_FVVhgPn67Es1UG6qy-D_zHw2_IlVjrF0vAtjCdjnJV4G9rJHka8kiIHMcJYHdWPVb2CY78O_KC32vF04-wGVZyC3Kj41CYsPetxqRBO52OzLWVPXFA5p-wEvYOn-cbV1bVb2Y4BtCf-1XpOULFJe_vI4hCwGO5jgkVOU7Q5nPTWgXw_OobYMyPh-MGtEw7ZO6Kid31-tQSoMtDHs1ve7Etjp1reCkxBkLRbFR_j-jTo9cryHg";
+    e.target.style.visibility = 'hidden';
   };
 
   const isApproved = activeScan.status === 'Tasdiqlangan';
-  const riskClass = activeScan.diagnosis === 'Norma'
+  // diagnosis_eng is "Norma" for normal scans (also after a doctor corrects a scan to normal)
+  const isNormal = (activeScan.diagnosis_eng || activeScan.diagnosis) === 'Norma';
+  const urgencyCode = activeScan.urgency?.urgency_code;
+  const isUrgent = !isNormal && (urgencyCode === 'CRITICAL' || urgencyCode === 'HIGH');
+  const riskClass = isNormal
     ? 'bg-success/10 border-success/30 text-success'
     : 'bg-error/10 border-error/30 text-error';
 
   const rawScores = activeScan.raw_scores || [];
   const selectedDiseaseUz = getUzName(selectedDisease);
 
-  // Comparison objects
-  const pastScan = scans[compareScanIndex] || scans[0];
-  const currentScan = activeScan;
+  // Comparison: whichever two scans are chosen, the older one is "past" (left) and the newer one "current" (right).
+  // Scans are newest first, so a higher index is older.
+  const compareScan = scans[compareScanIndex] || scans[0];
+  const [currentScan, pastScan] = selectedScanIndex <= compareScanIndex
+    ? [activeScan, compareScan]
+    : [compareScan, activeScan];
 
   return (
     <div className="flex-1 flex flex-col gap-6">
@@ -274,42 +284,46 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
 
           <div className={`px-4 py-2 rounded-full border ${riskClass}`}>
             <span className="text-xs font-bold flex items-center gap-2">
-              <span className={`w-2 h-2 rounded-full ${activeScan.diagnosis === 'Norma' ? 'bg-success' : 'bg-error animate-pulse'}`}></span>
+              <span className={`w-2 h-2 rounded-full ${isNormal ? 'bg-success' : 'bg-error animate-pulse'}`}></span>
               <span>{activeScan.diagnosis}: {activeScan.probability}%</span>
             </span>
           </div>
         </div>
       </div>
 
-      {/* Urgency Alert Banner (When NOT Norma) */}
-      {activeScan.diagnosis !== 'Norma' ? (
-        <div className="bg-gradient-to-r from-error/15 via-amber-500/10 to-surface-container-lowest p-5 rounded-3xl border-2 border-error/40 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4 animate-in fade-in duration-300">
+      {/* AI review-priority banner. Red only for HIGH/CRITICAL priority; MODERATE findings are amber. */}
+      {!isNormal ? (
+        <div className={`p-5 rounded-3xl border-2 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4 animate-in fade-in duration-300 ${
+          isUrgent
+            ? 'bg-gradient-to-r from-error/15 via-amber-500/10 to-surface-container-lowest border-error/40'
+            : 'bg-amber-500/10 border-amber-500/40'
+        }`}>
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-error/20 text-error flex items-center justify-center font-bold text-2xl shrink-0 animate-pulse">
-              🚨
+            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-2xl shrink-0 ${isUrgent ? 'bg-error/20 text-error animate-pulse' : 'bg-amber-500/20 text-amber-700'}`}>
+              {isUrgent ? '🚨' : '⚠️'}
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="bg-error text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                  SHOSHILINCH HOLLAT / URGENCY
+                <span className={`text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${isUrgent ? 'bg-error' : 'bg-amber-600'}`}>
+                  AI ko'rik ustuvorligi / AI review priority
                 </span>
-                <span className="font-geist font-bold text-xs text-error bg-error/10 px-2 py-0.5 rounded-md border border-error/20">
-                  {activeScan.urgency?.urgency_badge || "O'ta Shoshilinch 🚨"}
+                <span className={`font-geist font-bold text-xs px-2 py-0.5 rounded-md border ${isUrgent ? 'text-error bg-error/10 border-error/20' : 'text-amber-700 bg-amber-500/10 border-amber-500/20'}`}>
+                  {activeScan.urgency?.urgency_badge}
                 </span>
               </div>
               <h3 className="font-geist text-base font-bold text-on-surface mt-1">
-                {activeScan.diagnosis} ({activeScan.probability}% ishonchlilik) aniqlandi
+                AI belgisi: {activeScan.diagnosis} (model bahosi {activeScan.probability}%)
               </h3>
               <p className="text-xs text-on-surface-variant font-medium mt-0.5">
-                {activeScan.urgency?.action_required || "Zudlik bilan shifoxona / pulmonolog vrach ko'rigi va shoshilinch muolaja talab etiladi!"}
+                {activeScan.urgency?.action_required}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 self-end md:self-auto">
-            <span className="px-3 py-1.5 bg-error/15 text-error rounded-xl text-xs font-bold border border-error/30 flex items-center gap-1.5">
+            <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${isUrgent ? 'bg-error/15 text-error border-error/30' : 'bg-amber-500/15 text-amber-700 border-amber-500/30'}`}>
               <span className="material-symbols-outlined text-base">warning</span>
-              Zudlik Bilan Vrach Ko'rigi Zarur
+              Shifokor tasdiqlashi shart
             </span>
           </div>
         </div>
@@ -321,17 +335,17 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
           <div>
             <div className="flex items-center gap-2">
               <span className="bg-success text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                ME'YORDA / NORMAL
+                AI belgisi yo'q / NO AI FLAG
               </span>
               <span className="text-xs font-bold text-success bg-success/15 px-2 py-0.5 rounded-md">
-                Shoshilinchlik yo'q
+                Shifokor tasdiqlashi shart
               </span>
             </div>
             <h3 className="font-geist text-base font-bold text-on-surface mt-1">
-              Rentgenogramma bo'yicha me'yorda (Sog'lom)
+              Model hech bir patologiyani ishonch chegarasidan yuqori aniqlamadi
             </h3>
             <p className="text-xs text-on-surface-variant font-medium mt-0.5">
-              Sun'iy intellekt o'pka to'qimalarida hech qanday yaqqol patologiyani aniqlamadi. O'pka a'zolari me'yorda.
+              Bu "sog'lom" degan tibbiy xulosa emas. Yakuniy xulosani rentgenogrammani ko'rgan shifokor beradi.
             </p>
           </div>
         </div>
@@ -362,7 +376,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
                   }`}
                 >
                   <span className="material-symbols-outlined text-[14px]">
-                    {idx === scans.length - 1 ? 'new_releases' : 'event'}
+                    {idx === 0 ? 'new_releases' : 'event'}
                   </span>
                   <span>{scan.timestamp}</span>
                   <span className={`text-[10px] px-1.5 py-0.5 rounded-md ${isSelected ? 'bg-white/20' : 'bg-surface-container-high'}`}>
@@ -468,7 +482,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
                   <span className="w-2.5 h-2.5 rounded-full bg-primary"></span>
                   Yangi Tahlil: {currentScan.timestamp}
                 </span>
-                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${currentScan.diagnosis === 'Norma' ? 'bg-success/10 text-success border-success/20' : 'bg-error/10 text-error border-error/20'}`}>
+                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${(currentScan.diagnosis_eng || currentScan.diagnosis) === 'Norma' ? 'bg-success/10 text-success border-success/20' : 'bg-error/10 text-error border-error/20'}`}>
                   {currentScan.diagnosis} ({currentScan.probability}%)
                 </span>
               </div>
@@ -901,7 +915,8 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
                 </span>
               </div>
 
-              {patient.status !== 'Tasdiqlangan' && !patient.status?.includes('Rad') ? (
+              {/* Review buttons follow the scan on screen, not the patient's latest scan */}
+              {activeScan.status !== 'Tasdiqlangan' && !activeScan.status?.includes('Rad') ? (
                 <div className="flex flex-col gap-2.5">
                   <button
                     onClick={handleApprove}
@@ -992,7 +1007,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
                   <option value="Plevral efuziya">Plevral efuziya</option>
                   <option value="Fibroz">Fibroz</option>
                   <option value="Kardiomegaliya">Kardiomegaliya</option>
-                  <option value="Norma (Me'yorda)">Norma (Me'yorda)</option>
+                  <option value="Norma">Norma (Me'yorda)</option>
                   <option value="CUSTOM">Boshqa... (O'zingiz kiriting)</option>
                 </select>
               </div>

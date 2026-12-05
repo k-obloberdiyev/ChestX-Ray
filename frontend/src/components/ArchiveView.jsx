@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
+import { apiFetch, openReport } from '../api';
 
 export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
@@ -13,7 +14,7 @@ export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
   const fetchScans = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/scans');
+      const res = await apiFetch('/api/scans');
       if (res.ok) {
         const data = await res.json();
         setScans(data);
@@ -51,17 +52,8 @@ export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
       if (pathologyFilter === 'tasdiqlangan') return scan.status === 'Tasdiqlangan';
       return true;
     })
-    .sort((a, b) => {
-      const getVal = (item) => {
-        const ts = String(item.timestamp || '');
-        if (ts.includes('Bugun')) return '9999-99-99 ' + ts;
-        if (ts.includes('Kecha')) return '9999-99-98 ' + ts;
-        return ts;
-      };
-      const valA = getVal(a);
-      const valB = getVal(b);
-      return sortOrder === 'newest' ? valB.localeCompare(valA) : valA.localeCompare(valB);
-    });
+    // Scan ids increase with every upload, so they give the true upload order
+    .sort((a, b) => (sortOrder === 'newest' ? b.id - a.id : a.id - b.id));
 
   return (
     <div className="flex-1 flex flex-col gap-6">
@@ -327,7 +319,7 @@ export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
                           </button>
 
                           <button
-                            onClick={() => window.open(`/api/pdf/${scan.patient_id}`, '_blank')}
+                            onClick={() => openReport(scan.patient_id)}
                             title="PDF Hisobot"
                             className="p-2 bg-primary/10 text-primary hover:bg-primary/20 rounded-xl text-xs font-bold transition-all cursor-pointer"
                           >
@@ -435,7 +427,7 @@ export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
                 Yopish
               </button>
               <button
-                onClick={() => window.open(`/api/pdf/${selectedScanModal.patient_id}`, '_blank')}
+                onClick={() => openReport(selectedScanModal.patient_id)}
                 className="px-5 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-container shadow-md flex items-center gap-1.5 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-base">picture_as_pdf</span>

@@ -23,7 +23,7 @@ export const translations = {
     dash_dropzone_title: "O'pka rentgen suratini bu yerga tashlang",
     dash_dropzone_desc: "yoki kompyuter o'zidan tanlang. PNG, JPG, DICOM (.dcm) va PDF (.pdf) formatlari qo'llab-quvvatlanadi.",
     dash_btn_select_file: "Kompyuterdan tanlash",
-    dash_privacy_notice: "Bemor ma'lumotlari HIPAA standarti asosida shifrlangan.",
+    dash_privacy_notice: "Bemor ma'lumotlari faqat shu klinika serverida saqlanadi.",
     dash_ai_calculating: "AvicennaX AI tahlil modellari hisoblamoqda.",
     
     // Patient Match Modal
@@ -123,7 +123,7 @@ export const translations = {
     dash_dropzone_title: "Перетащите рентгеновский снимок сюда",
     dash_dropzone_desc: "или выберите с компьютера. Поддерживаются форматы PNG, JPG, DICOM (.dcm) и PDF (.pdf).",
     dash_btn_select_file: "Выбрать с компьютера",
-    dash_privacy_notice: "Данные пациентов зашифрованы по стандарту HIPAA.",
+    dash_privacy_notice: "Данные пациентов хранятся только на сервере клиники.",
     dash_ai_calculating: "Модели ИИ AvicennaX выполняют вычисления.",
 
     // Patient Match Modal
@@ -223,7 +223,7 @@ export const translations = {
     dash_dropzone_title: "Drag and drop chest X-ray image here",
     dash_dropzone_desc: "or choose from your computer. Formats supported: PNG, JPG, DICOM (.dcm), and PDF (.pdf).",
     dash_btn_select_file: "Select from Computer",
-    dash_privacy_notice: "Patient data is encrypted under HIPAA standards.",
+    dash_privacy_notice: "Patient data is stored only on this clinic's server.",
     dash_ai_calculating: "AvicennaX AI inference models are processing.",
 
     // Patient Match Modal

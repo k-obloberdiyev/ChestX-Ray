@@ -6,25 +6,23 @@ import logging
 from typing import Optional, List, Dict, Any
 from sqlalchemy.orm import Session
 
-from backend.config import MAX_IMAGE_SIZE_BYTES
+from backend.config import (
+    UPLOAD_DIR, FINDING_THRESHOLD, HIGH_THRESHOLD, CRITICAL_THRESHOLD, HIGH_RISK_FINDINGS
+)
 from backend.config.translations import get_pathology_uz, get_pathology_en
 from backend.core.ml.inference_engine import run_inference
 from backend.core.ml.cam_generator import generate_gradcam
 from backend.database.models import Patient, Scan, User
 from backend.repositories.patient_repository import PatientRepository
 from backend.repositories.scan_repository import ScanRepository
-from backend.repositories.user_repository import UserRepository
 from backend.services.mappers import patient_to_dict
-from backend.utils import validate_and_load_image
+from backend.utils import validate_and_load_image, check_plausible_xray
 
 logger = logging.getLogger("chest_xray_backend")
 
-# Resolve directories relative to this file path
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.dirname(os.path.dirname(BASE_DIR))
-UPLOAD_DIR = os.path.join(PROJECT_ROOT, "uploads")
-
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+SCAN_TIME_FORMAT = "%d.%m.%Y, %H:%M"
 
 
 class InferenceOrchestrator:
@@ -35,40 +33,42 @@ class InferenceOrchestrator:
 
     @staticmethod
     def get_urgency_info(disease_eng: str, score: float) -> Dict[str, Any]:
-        """Evaluate clinical urgency status and recommended immediate actions."""
-        if disease_eng == "Norma" or score < 0.20:
+        """
+        AI review priority for the reading worklist. This is a triage suggestion for the physician,
+        not a clinical urgency decision; every result requires physician confirmation.
+        """
+        if disease_eng == "Norma" or score < FINDING_THRESHOLD:
             return {
                 "urgency_code": "NORMAL",
-                "urgency_badge": "Me'yorda ✅",
+                "urgency_badge": "AI belgisi yo'q",
                 "urgency_color": "success",
-                "urgency_title": "Me'yorda (Shoshilinchlik yo'q)",
-                "action_required": "✅ Shoshilinchlik holati aniqlanmadi. Bemor salomatlik ko'rsatkichlari me'yorda."
+                "urgency_title": "AI: patologiya belgisi aniqlanmadi",
+                "action_required": "Model ishonch chegarasidan yuqori patologiya aniqlamadi. Shifokor rentgenogrammani ko'rib tasdiqlashi shart."
             }
 
-        high_risk = ["Pneumothorax", "Pneumonia", "Edema", "Consolidation", "Effusion"]
-        if score >= 0.60 or (disease_eng in high_risk and score >= 0.45):
+        if score >= CRITICAL_THRESHOLD or (disease_eng in HIGH_RISK_FINDINGS and score >= HIGH_THRESHOLD):
             return {
                 "urgency_code": "CRITICAL",
-                "urgency_badge": "O'TA SHOSHILINCH 🚨",
+                "urgency_badge": "Eng yuqori ustuvorlik 🚨",
                 "urgency_color": "error",
-                "urgency_title": "🚨 O'TA SHOSHILINCH (Zudlik bilan pulmonolog ko'rigi zarur!)",
-                "action_required": "🚨 Zudlik bilan shoshilinch tibbiy yordam va pulmonolog vrach ko'rigi talab etiladi!"
+                "urgency_title": "🚨 AI: eng yuqori ustuvorlikdagi ko'rik tavsiya etiladi",
+                "action_required": "🚨 AI natijasi tasdiqlanmagan. Rentgenogrammani shifokor imkon qadar tezroq ko'rib chiqishi tavsiya etiladi."
             }
-        elif score >= 0.35:
+        elif score >= HIGH_THRESHOLD:
             return {
                 "urgency_code": "HIGH",
-                "urgency_badge": "Yuqori Shoshilinchlik ⚠️",
+                "urgency_badge": "Yuqori ustuvorlik ⚠️",
                 "urgency_color": "amber",
-                "urgency_title": "⚠️ YUQORI SHOSHILINCHLIK (Vrach nazorati talab etiladi)",
-                "action_required": "⚠️ Vrach-pulmonolog nazorati va qo'shimcha laboratoriya tekshiruvi zarur."
+                "urgency_title": "⚠️ AI: ustuvor ko'rik tavsiya etiladi",
+                "action_required": "⚠️ AI natijasi tasdiqlanmagan. Shifokor ko'rigi navbatda ustuvor bo'lishi tavsiya etiladi."
             }
         else:
             return {
                 "urgency_code": "MODERATE",
-                "urgency_badge": "O'rta Shoshilinchlik ⚡",
+                "urgency_badge": "O'rta ustuvorlik ⚡",
                 "urgency_color": "yellow",
-                "urgency_title": "⚡ O'RTA SHOSHILINCHLIK",
-                "action_required": "⚡ Ambulator kuzatuv va 7 kun ichida takroriy tahlil tavsiya etiladi."
+                "urgency_title": "⚡ AI: odatiy navbatda ko'rik",
+                "action_required": "⚡ AI natijasi tasdiqlanmagan. Rentgenogramma odatiy navbatda shifokor tomonidan ko'rib chiqilsin."
             }
 
     @classmethod
@@ -80,25 +80,23 @@ class InferenceOrchestrator:
         last_name: Optional[str] = None,
         age: Optional[int] = None,
         gender: Optional[str] = None,
-        existing_patient_id: Optional[str] = None,
-        user_email: Optional[str] = None
+        existing_patient_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Process uploaded chest X-ray bytes, run ML and Grad-CAM, match or register a patient,
         save a scan record, and return the serialized patient object.
         """
-        # 1. Update/Verify User Subscription Settings
-        if user_email:
-            user = UserRepository.get_by_email(db, user_email)
-            if user:
-                user.is_subscribed = 1
-                user.plan_name = "SaaS Obunasi (Cheksiz)"
-                user.scan_tokens = 99999
-                db.commit()
+        # 1. Resolve an explicitly chosen existing patient before doing any work
+        patient = None
+        if existing_patient_id:
+            patient = PatientRepository.get_by_id(db, existing_patient_id)
+            if not patient:
+                raise ValueError(f"Bemor topilmadi: {existing_patient_id}")
 
-        # 2. Validate Image and generate web-compatible PNG bytes
+        # 2. Validate Image, reject obvious non-radiographs, and generate web-compatible PNG bytes
         try:
-            _, pil_img = validate_and_load_image(image_bytes)
+            img_np, pil_img = validate_and_load_image(image_bytes)
+            check_plausible_xray(img_np)
             buf = io.BytesIO()
             pil_img.save(buf, format="PNG")
             web_png_bytes = buf.getvalue()
@@ -124,7 +122,7 @@ class InferenceOrchestrator:
         pathology_preds = [p for p in raw_predictions if p["disease"] != "Norma"]
         top_pathology = max(pathology_preds, key=lambda p: p["score"]) if pathology_preds else None
 
-        if top_pathology and top_pathology["score"] >= 0.20:
+        if top_pathology and top_pathology["score"] >= FINDING_THRESHOLD:
             top_pred = top_pathology
             top_disease_eng = top_pred["disease"]
             top_disease_uz = top_pred.get("disease_uz", get_pathology_uz(top_disease_eng))
@@ -132,7 +130,7 @@ class InferenceOrchestrator:
         else:
             top_pred = next((p for p in raw_predictions if p["disease"] == "Norma"), raw_predictions[0])
             top_disease_eng = "Norma"
-            top_disease_uz = "Norma (Me'yorda)"
+            top_disease_uz = "Norma"  # The UI and seed data identify normal scans by exactly "Norma"
             top_score = top_pred["score"]
 
         prob_percentage = round(float(top_score) * 100, 1)
@@ -151,20 +149,23 @@ class InferenceOrchestrator:
         except Exception as e:
             logger.error(f"Grad-CAM generation error in orchestrator: {e}", exc_info=True)
             with open(heatmap_dest_path, "wb") as h_buffer:
-                h_buffer.write(image_bytes)
+                h_buffer.write(web_png_bytes)  # plain PNG of the X-ray (raw upload may be DICOM/PDF)
 
         # 7. Compile Narrative Findings & Recommendations
         if top_disease_eng == "Norma":
-            summary_text = f"TorchXRayVision DenseNet-121 tahliliga ko'ra o'pka to'qimalari ME'YORDA (Norma: {prob_percentage}%)."
-            simple_text = f"Sun'iy intellekt rentgenogrammada hech qanday yaqqol patologiyani aniqlamadi. O'pka a'zolari me'yorda."
-            precautions = ["Sog'lom turmush tarziga rioya qiling.", "Har yillik profilaktik rentgen ko'rigidan o'tib turing."]
+            summary_text = f"TorchXRayVision DenseNet-121 modeli hech bir patologiyani ishonch chegarasidan ({FINDING_THRESHOLD}) yuqori aniqlamadi."
+            simple_text = "Sun'iy intellekt yaqqol patologiya belgisini topmadi. Bu yakuniy tibbiy xulosa emas: shifokor tasdiqlashi shart."
+            precautions = [
+                "Yakuniy xulosa uchun shifokor ko'rigini kuting.",
+                "Sog'lom turmush tarziga rioya qiling.",
+            ]
         else:
-            summary_text = f"TorchXRayVision DenseNet-121 tahliliga ko'ra asosiy patologiya: {top_disease_uz} ({top_disease_eng}, raw score: {top_score:.3f}). {urgency_info['urgency_title']}"
-            simple_text = f"Sun'iy intellekt rentgen tasvirida {top_disease_uz} alomatlarini aniqladi ({prob_percentage}%). {urgency_info['action_required']}"
+            summary_text = f"TorchXRayVision DenseNet-121 modeli belgisi: {top_disease_uz} ({top_disease_eng}, model bahosi: {top_score:.3f}). {urgency_info['urgency_title']}"
+            simple_text = f"Sun'iy intellekt rentgen tasvirida {top_disease_uz} belgilarini taxmin qildi (model bahosi {prob_percentage}%). Bu tashxis emas: shifokor tasdiqlashi shart."
             precautions = [
                 urgency_info['action_required'],
                 "Shifokor-pulmonolog ko'rigiga murojaat qiling.",
-                "Qon va balg'am laboratoriya tahlillarini topshiring.",
+                "Qo'shimcha tekshiruvlar zarurligini shifokor belgilaydi.",
                 "Nafas olish holatini va tana haroratini kuzatib boring."
             ]
 
@@ -182,16 +183,8 @@ class InferenceOrchestrator:
         l_name = (last_name or "").strip()
         full_name = f"{l_name} {f_name}".strip() or "Yangi Bemor"
 
-        patient = None
-        if existing_patient_id:
-            patient = PatientRepository.get_by_id(db, existing_patient_id)
-
-        if not patient and f_name and l_name:
-            patient = PatientRepository.get_by_names(db, f_name, l_name)
-
-        if not patient and full_name and full_name != "Yangi Bemor":
-            patient = PatientRepository.get_by_full_name(db, full_name)
-
+        # A scan is only added to an existing patient when the doctor picked that patient explicitly.
+        # Matching by name would merge different people who share a name.
         if patient:
             patient.diagnosis = top_disease_uz
             patient.probability = prob_percentage
@@ -201,7 +194,7 @@ class InferenceOrchestrator:
             if l_name and not patient.last_name:
                 patient.last_name = l_name
         else:
-            pid = existing_patient_id or f"MX-{uuid.uuid4().hex[:4].upper()}"
+            pid = PatientRepository.new_unique_id(db)
             patient = Patient(
                 id=pid,
                 first_name=f_name,
@@ -220,7 +213,7 @@ class InferenceOrchestrator:
             db.flush()
 
         # 9. Register Scan Record
-        timestamp_str = datetime.datetime.now().strftime("Bugun, %H:%M")
+        timestamp_str = datetime.datetime.now().strftime(SCAN_TIME_FORMAT)
         scan_id = f"SCAN-{uuid.uuid4().hex[:6].upper()}"
 
         new_scan = Scan(

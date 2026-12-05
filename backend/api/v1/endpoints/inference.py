@@ -1,12 +1,15 @@
 import logging
+import os
 from typing import Optional
 from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException, Response, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
-from backend.config import MODEL_NAME, MAX_IMAGE_SIZE_BYTES
+from backend.config import MODEL_NAME, MAX_IMAGE_SIZE_BYTES, PROJECT_ROOT, UPLOAD_DIR
 from backend.core.ml.model_manager import get_device
 from backend.core.ml.inference_engine import run_inference
 from backend.core.ml.cam_generator import generate_gradcam
+from backend.core.security import get_current_user
 from backend.database.connection import get_db
 from backend.repositories.patient_repository import PatientRepository
 from backend.services.mappers import patient_to_dict
@@ -52,7 +55,7 @@ async def predict(file: UploadFile = File(...)):
     if len(contents) > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds maximum limit.")
 
-    result = run_inference(contents)
+    result = await run_in_threadpool(run_inference, contents)
     return PredictResponse(**result)
 
 
@@ -75,7 +78,7 @@ async def analyze(file: UploadFile = File(...)):
     if len(contents) > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds maximum limit.")
 
-    raw_result = run_inference(contents)
+    raw_result = await run_in_threadpool(run_inference, contents)
     return AnalyzeResponse(
         model=raw_result["model"],
         pathologies=raw_result["predictions"]
@@ -105,7 +108,7 @@ async def gradcam(
     if len(contents) > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds maximum limit.")
 
-    png_bytes, selected_disease = generate_gradcam(contents, disease=disease)
+    png_bytes, selected_disease = await run_in_threadpool(generate_gradcam, contents, disease=disease)
     return Response(
         content=png_bytes,
         media_type="image/png",
@@ -113,8 +116,10 @@ async def gradcam(
     )
 
 
-@router.get("/api/gradcam/{patient_id}/{disease}")
-async def dynamic_gradcam_for_disease(patient_id: str, disease: str, db: Session = Depends(get_db)):
+@router.get("/api/gradcam/{patient_id}/{disease}", dependencies=[Depends(get_current_user)])
+async def dynamic_gradcam_for_disease(
+    patient_id: str, disease: str, scan_id: Optional[str] = None, db: Session = Depends(get_db)
+):
     """
     Generate dynamic Grad-CAM heatmap overlay for a specific requested disease on a patient's X-ray.
     """
@@ -122,13 +127,14 @@ async def dynamic_gradcam_for_disease(patient_id: str, disease: str, db: Session
     if not patient:
         raise HTTPException(status_code=404, detail="Bemor topilmadi")
 
+    # Use the scan the doctor is viewing; default to the latest
     patient_dict = patient_to_dict(patient)
-    # Get PROJECT_ROOT by resolving it relative to this file path
-    import os
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(BASE_DIR)))
-    original_rel_path = patient_dict["original_image"].lstrip("/")
-    original_full_path = os.path.join(PROJECT_ROOT, original_rel_path)
+    scan_dict = next((s for s in patient_dict["scans"] if s["scan_id"] == scan_id), None) if scan_id else None
+    image_url = (scan_dict or patient_dict)["original_image"] or ""
+    if image_url.startswith("/uploads/"):
+        original_full_path = os.path.join(UPLOAD_DIR, image_url[len("/uploads/"):])
+    else:
+        original_full_path = os.path.join(PROJECT_ROOT, image_url.lstrip("/"))
 
     if not os.path.exists(original_full_path):
         raise HTTPException(status_code=404, detail="Original rentgen fayli topilmadi")
@@ -137,7 +143,7 @@ async def dynamic_gradcam_for_disease(patient_id: str, disease: str, db: Session
         image_bytes = f.read()
 
     try:
-        gradcam_bytes, selected_disease = generate_gradcam(image_bytes, disease=disease)
+        gradcam_bytes, selected_disease = await run_in_threadpool(generate_gradcam, image_bytes, disease=disease)
         return Response(
             content=gradcam_bytes,
             media_type="image/png",

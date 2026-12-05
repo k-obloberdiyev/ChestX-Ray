@@ -13,22 +13,22 @@ export default function GuideView() {
       num: '02',
       icon: 'layers',
       title: "AI Tahlili va Grad-CAM Xaritasi",
-      description: "Sun'iy intellektingiz tasvirdan o'pka segmentatsiyasi va patologiyani (Pnevmoniya, Tuberkuloz yoki Norma) % ehtimoli bilan aniqlaydi.",
+      description: "DenseNet-121 modeli 18 ta patologiya belgisi bo'yicha baho beradi. Baho ehtimollik emas; 0.5 dan yuqori baholar AI belgisi sifatida ko'rsatiladi.",
       detail: "Grad-CAM faollashuv xaritasi patologiya zonalarini issiqlik ranglarida ko'rsatadi. Qatlam shaffofligini o'zingizga moslab boshqara olasiz."
     },
     {
       num: '03',
       icon: 'smart_toy',
       title: "Klinik Chatbot va Chuqur Maslahatlar",
-      description: "Tahlil tugagandan so'ng, bemordagi isitma, yo'tal, balg'am, nafas qisishi yoki boshqa muammolarni botga yozib chuqur differential tahlil oling.",
-      detail: "Chatbot SSV bayonnomalari va dori ko'rsatkichlariga ko'ra o'pka tashxisi bilan uyg'unlashgan aniq davolash maslahatlarini taqdim qiladi."
+      description: "Tahlildan so'ng savolingizni yozing: chatbot SSV klinik protokollaridan tegishli bo'limlarni topib beradi.",
+      detail: "Javoblar yordamchi ma'lumot. Har qanday dori va dozani shifokor rasmiy protokol bo'yicha tekshirishi shart."
     },
     {
       num: '04',
       icon: 'assignment_turned_in',
       title: "Tasdiqlash va PDF Chop Etish",
-      description: "Natijalar shifokor nazoratidan o'tgach, 'Tasdiqlash va Elektron Imzolash' orqali hujjat rasmiylashtiriladi.",
-      detail: "Tasdiqlangan hisobot ostida davolash choralari va elektron imzo shakllanadi. Tayyor PDF varag'ini bevosita yuklash va chop etish mumkin."
+      description: "Shifokor rentgenogrammani ko'rib, AI natijasini tasdiqlaydi yoki rad etib to'g'ri tashxisni kiritadi.",
+      detail: "Tasdiqlash shifokor ismi va vaqtini qayd etadi (bu yuridik elektron imzo emas). Hisobotni chop etish mumkin."
     }
   ];
 
@@ -77,13 +77,13 @@ export default function GuideView() {
         <div className="flex items-center gap-3">
           <span className="material-symbols-outlined text-primary text-[28px]">shield</span>
           <div className="flex flex-col">
-            <span className="text-xs font-bold text-on-surface">HIPAA va ISO 27001 Axborot Xavfsizligi standarti</span>
-            <span className="text-[11px] text-on-surface-variant">Barcha bemor rasmlari va shaxsiy ma'lumotlar uzatish va saqlash vaqtida to'liq shifrlangan.</span>
+            <span className="text-xs font-bold text-on-surface">Ma'lumotlar xavfsizligi</span>
+            <span className="text-[11px] text-on-surface-variant">Ma'lumotlar shu klinika serverida saqlanadi. Haqiqiy bemorlar bilan ishlashdan oldin HTTPS va disk shifrlashini sozlang.</span>
           </div>
         </div>
         <div className="px-4 py-2 bg-success/10 text-success rounded-full border border-success/20 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap">
           <span className="w-1.5 h-1.5 rounded-full bg-success"></span>
-          Xavfsiz ulanish
+          Mahalliy server
         </div>
       </div>
     </div>

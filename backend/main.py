@@ -14,6 +14,7 @@ PROJECT_ROOT = os.path.dirname(BASE_DIR)
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+from backend.config import UPLOAD_DIR
 from backend.core.ml.model_manager import load_model
 from backend.init_db import init_db
 from backend.api.v1.router import api_router
@@ -25,7 +26,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger("chest_xray_backend")
 
-UPLOAD_DIR = os.path.join(PROJECT_ROOT, "uploads")
 STATIC_DIR = os.path.join(PROJECT_ROOT, "static")
 FRONTEND_DIST_DIR = os.path.join(PROJECT_ROOT, "frontend", "dist")
 

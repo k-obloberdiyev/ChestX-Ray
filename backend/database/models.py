@@ -41,6 +41,7 @@ class Scan(Base):
     status = Column(String, nullable=False, default="Ko'rik kutilmoqda")
     approved_by = Column(String, nullable=True)
     approved_time = Column(String, nullable=True)
+    rejection_reason = Column(String, nullable=True)
     raw_scores = Column(JSON, nullable=False)
     findings = Column(JSON, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
@@ -62,3 +63,13 @@ class User(Base):
     scan_tokens = Column(Integer, default=0)
     card_number = Column(String, default="4916 9903 3783 3237")
     created_at = Column(String, nullable=True)
+
+
+class AuthSession(Base):
+    """Login session. Only a SHA-256 hash of the bearer token is stored."""
+    __tablename__ = "auth_sessions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    token_hash = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
