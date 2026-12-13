@@ -92,3 +92,15 @@ def test_script_debug_run(tmp_path):
     page = (out / "open_answers.md").read_text()
     assert all(part in page for part in ("## en", "## uz", "## ru", "translated:", "direct:", "## Blank image"))
     assert "DenseNet was trained on data that includes this dataset" in res.stdout
+
+
+def test_kaggle_notebook_is_clean_and_matches_the_script():
+    cells = json.loads((ROOT / "notebooks" / "kaggle_chat_test.ipynb").read_text())["cells"]
+    code = [c for c in cells if c["cell_type"] == "code"]
+    assert all(c["outputs"] == [] and c["execution_count"] is None for c in code)  # no results or tokens in git
+    text = "".join(line for c in code for line in c["source"])
+    script = (ROOT / "scripts" / "chat_eval.py").read_text()
+    command = next(line for line in text.splitlines() if "scripts/chat_eval.py" in line)
+    flags = [word for word in command.split() if word.startswith("--")]
+    assert flags and all(f'"{flag}"' in script for flag in flags)
+    assert "hf_" not in text and "mimic" not in text.lower()

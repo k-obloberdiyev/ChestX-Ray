@@ -214,3 +214,19 @@ All roadmap phases are written and tested on CPU. What remains needs your resour
 access, the MedGemma terms, a GPU, and a radiologist (see "Your manual items" and each phase's
 checks).
 
+## Phase 9: Real VLM chat (Stage A code done 2026-12-13; Kaggle run pending)
+Goal: a chat that looks at the X-ray, instead of pasting protocol text. Test first, then connect.
+- `src/cxr/vlm/chat.py`, `configs/chat.yaml`, `configs/prompts/chat.txt`: conversation with the image in
+  every call, short history, streamed answers that can be stopped, English first and then translated.
+- `scripts/chat_eval.py`: balanced yes/no questions on IU X-ray scored against its own labels, next to the
+  DenseNet, plus a blank image and open answers in English, Uzbek and Russian.
+  - The question is the same for every image and half the answers are "yes", so a model that ignores the
+    picture scores 0.50. This replaces the planned image-swap test.
+  - It uses the "train" split: nothing is trained on IU X-ray, and "test" stays untouched.
+- `notebooks/kaggle_chat_test.ipynb`: runs it on a free Kaggle GPU with public images only. Dry-run here with
+  the tiny model and a fake Kaggle folder; not yet run on Kaggle or with the real MedGemma.
+
+**Your items:** follow the steps at the top of the notebook, then send back the output of its last cell.
+
+**Decision point:** Stage B (model server, `/api/xray-chat`, chat panel) starts only if the scores and the
+answers look good enough to pay for a GPU.
