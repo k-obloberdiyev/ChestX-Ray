@@ -1,6 +1,6 @@
 # MedGemma inference (Phase 4). Run on the GPU machine with the [vlm] extra installed.
 model_id: google/medgemma-1.5-4b-it   # gated: accept the terms on Hugging Face, then `hf auth login`
-dtype: bfloat16          # bf16 needs an Ampere+ GPU (A100, L4, RTX 30xx+); use float16 on a T4
+dtype: bfloat16          # keep bf16 even on a T4 (slower there): Gemma 3 can return empty text in float16
 load_in_4bit: false      # true on <16 GB GPUs: ~3 GB of weights instead of ~8 GB (needs CUDA + bitsandbytes)
 batch_size: 4
 max_new_tokens: 400      # MIMIC findings+impression are usually < 200 tokens; leaves headroom

@@ -1,0 +1,51 @@
+# Chat with MedGemma about an X-ray. Model loading settings (model_id, dtype) come from vlm.yaml.
+prompt: chat                 # configs/prompts/chat.txt, used as the system prompt
+max_turns: 4                 # doctor questions kept per call. MedGemma 1.5 was not optimised for
+                             # multi-turn chat, so long histories are more likely to hurt than help
+max_new_tokens: 300
+languages: {uz: "Uzbek (Latin script)", ru: Russian}   # English needs no translation step
+
+# scripts/chat_eval.py: is zero-shot chat good enough to build on? IU X-ray only.
+eval:
+  split: train               # nothing is trained on IU X-ray; "test" stays untouched for final numbers
+  seed: 0
+  n_per_class: 20            # X-rays with and X-rays without each finding
+  min_per_class: 8           # fewer than this -> the finding is skipped, the score would be noise
+  yes_no_tokens: 8
+  # question: what the model is asked. mesh: the dataset's own labels (MeSH headings, before any "/").
+  # classifier: the DenseNet output for the same finding.
+  findings:
+    Pleural Effusion:
+      question: Is there a pleural effusion?
+      mesh: [Pleural Effusion]
+      classifier: Effusion
+    Cardiomegaly:
+      question: Is the heart enlarged?
+      mesh: [Cardiomegaly]
+      classifier: Cardiomegaly
+    Atelectasis:
+      question: Is there atelectasis?
+      mesh: [Pulmonary Atelectasis, Atelectasis]
+      classifier: Atelectasis
+    Pneumothorax:
+      question: Is there a pneumothorax?
+      mesh: [Pneumothorax]
+      classifier: Pneumothorax
+    Lung Opacity:
+      question: Is there an opacity in the lungs?
+      mesh: [Opacity, Consolidation, Infiltrate, Airspace Disease]
+      classifier: Lung Opacity
+  # Open questions for a person to read. Each case is one conversation, so the last question tests
+  # whether the model can follow up on its own answer.
+  open_cases: {en: 5, uz: 2, ru: 2}
+  open_questions:
+    en:
+      - What do you see in this X-ray?
+      - Is there any fluid around the lungs?
+      - What in the image supports your last answer?
+    uz:
+      - Ushbu rentgen suratida nimalarni ko'ryapsiz?
+      - O'pka atrofida suyuqlik bormi?
+    ru:
+      - Что вы видите на этом рентгеновском снимке?
+      - Есть ли жидкость вокруг лёгких?
