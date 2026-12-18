@@ -9,6 +9,9 @@ thinking_markers:
   - ["<unused94>", "<unused95>"]
   - ["<|channel>", "<channel|>"]      # Gemma 4 / MedGemma 2: "<|channel>thought ... <channel|>"
 languages: {uz: "Uzbek (Latin script)", ru: Russian}   # English needs no translation step
+# Languages the app shows answers in. Uzbek is left out: in the Kaggle test MedGemma 1.5's Uzbek looped
+# and once reversed a finding. The Uzbek interface shows the English answer and says so.
+answer_languages: [en, ru]
 
 # scripts/chat_eval.py: is zero-shot chat good enough to build on? IU X-ray only.
 eval:

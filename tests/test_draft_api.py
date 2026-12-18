@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from backend.main import app
 from backend.services.draft_service import DRAFTER, ReportDrafter
 from cxr.eval.metrics import CHEXBERT_LABELS
+from cxr.vlm.serving import VLMUnavailable
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 CURRENT = (FIXTURES / "synthetic_0.png").read_bytes()
@@ -56,6 +57,7 @@ def test_failed_model_load_degrades(monkeypatch):
 def tiny_drafter(monkeypatch):
     pytest.importorskip("transformers")
     from cxr.vlm.infer import load_template, load_vlm
+    from cxr.vlm.serving import LocalVLM
 
     model, processor = load_vlm(TINY, dtype="float32", device="cpu")
     prompts = Path(__file__).resolve().parent.parent / "configs" / "prompts"
@@ -72,12 +74,22 @@ def tiny_drafter(monkeypatch):
         calls.append({"record": dict(record), "base_model": base_model})
         return generate(record, template, image_root, base_model)
 
-    for name, value in {"model": model, "processor": processor, "template": load_template("prior", prompts),
+    for name, value in {"vlm": LocalVLM(model, processor, TINY), "template": load_template("prior", prompts),
                         "box_template": load_template("boxes", prompts), "labeler": labeler,
                         "vlm_reason": None, "flags_reason": None, "_generate": spy}.items():
         monkeypatch.setattr(DRAFTER, name, value)
     monkeypatch.setitem(DRAFTER.vlm_cfg, "max_new_tokens", 8)
     return calls
+
+
+def test_draft_keeps_classifier_when_the_server_drops(client, tiny_drafter, monkeypatch):
+    def lost(*args, **kwargs):
+        raise VLMUnavailable("the connection ended before the answer was complete")
+
+    monkeypatch.setattr(DRAFTER.vlm, "stream", lost)
+    body = client.post("/api/draft", files={"file": ("x.png", CURRENT, "image/png")}).json()
+    assert body["report"] is None and body["vlm_available"] is False
+    assert "before the answer was complete" in body["vlm_reason"] and len(body["classifier"]["raw"]) == 18
 
 
 def test_draft_with_tiny_vlm(client, tiny_drafter):

@@ -1,11 +1,10 @@
 import logging
-import os
 from typing import Optional
 from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException, Response, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
-from backend.config import MODEL_NAME, MAX_IMAGE_SIZE_BYTES, PROJECT_ROOT, UPLOAD_DIR
+from backend.config import MODEL_NAME, MAX_IMAGE_SIZE_BYTES
 from backend.core.ml.model_manager import get_device
 from backend.core.ml.inference_engine import run_inference
 from backend.core.ml.cam_generator import generate_gradcam
@@ -13,6 +12,7 @@ from backend.core.security import get_current_user
 from backend.database.connection import get_db
 from backend.repositories.patient_repository import PatientRepository
 from backend.services.mappers import patient_to_dict
+from backend.services.scan_images import read_scan_image
 from backend.schemas import HealthResponse, PredictResponse, AnalyzeResponse, ErrorResponse
 
 logger = logging.getLogger("chest_xray_backend")
@@ -130,17 +130,9 @@ async def dynamic_gradcam_for_disease(
     # Use the scan the doctor is viewing; default to the latest
     patient_dict = patient_to_dict(patient)
     scan_dict = next((s for s in patient_dict["scans"] if s["scan_id"] == scan_id), None) if scan_id else None
-    image_url = (scan_dict or patient_dict)["original_image"] or ""
-    if image_url.startswith("/uploads/"):
-        original_full_path = os.path.join(UPLOAD_DIR, image_url[len("/uploads/"):])
-    else:
-        original_full_path = os.path.join(PROJECT_ROOT, image_url.lstrip("/"))
-
-    if not os.path.exists(original_full_path):
+    image_bytes = read_scan_image((scan_dict or patient_dict)["original_image"])
+    if image_bytes is None:
         raise HTTPException(status_code=404, detail="Original rentgen fayli topilmadi")
-
-    with open(original_full_path, "rb") as f:
-        image_bytes = f.read()
 
     try:
         gradcam_bytes, selected_disease = await run_in_threadpool(generate_gradcam, image_bytes, disease=disease)

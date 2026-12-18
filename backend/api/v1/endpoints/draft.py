@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from backend.config import MAX_IMAGE_SIZE_BYTES
 from backend.core.security import get_current_user
 from backend.schemas.draft import DraftResponse, DraftStatus
-from backend.services.draft_service import DRAFTER
+from backend.services.draft_service import DRAFTER, require_remote_consent
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -23,7 +23,7 @@ async def _read(file: Optional[UploadFile]) -> Optional[bytes]:
 
 
 @router.get("/api/draft/status", response_model=DraftStatus, summary="Is the draft report model available?")
-async def draft_status():
+def draft_status():  # plain def: it may wait for the model server
     return DRAFTER.status()
 
 
@@ -33,7 +33,9 @@ async def draft_report(
     prior: Optional[UploadFile] = File(None, description="Prior frontal X-ray of the same patient"),
     indication: Optional[str] = Form(None),
     prior_report: Optional[str] = Form(None),
+    remote_ok: bool = Form(False),
 ):
+    require_remote_consent(remote_ok)
     current = await _read(file)
     if current is None:
         raise HTTPException(status_code=400, detail="Missing uploaded image file.")
