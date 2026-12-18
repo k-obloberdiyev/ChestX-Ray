@@ -5,7 +5,7 @@ time instead of relying on what it said earlier. Answers are produced in English
 evaluated mostly in English, and our answer check reads only English) and translated afterwards.
 """
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 
 import torch
 from PIL import Image
@@ -59,9 +59,45 @@ def translation_messages(text: str, language: str) -> list[dict]:
         f"left/right exactly. Output only the translation.\n\n{text}")]}]
 
 
+def hide_thinking(pieces: Iterable[str], markers: Sequence[Sequence[str]]) -> Iterator[str]:
+    """Drop the model's reasoning notes from a stream of text pieces.
+
+    Some models think before answering, between a start and an end marker (MedGemma 1.5:
+    <unused94> ... <unused95>). Those notes are not meant for the reader. A marker can arrive split
+    across two pieces, so text that might be the start of one is held back until it is clear.
+    Notes with no end marker (the token limit came first) are dropped to the end.
+    """
+    buf, end = "", None
+    for piece in pieces:
+        buf += piece
+        while True:
+            if end is None:
+                hits = [(buf.find(s), s, e) for s, e in markers if s in buf]
+                if hits:
+                    i, start, end = min(hits)
+                    if buf[:i]:
+                        yield buf[:i]
+                    buf = buf[i + len(start):]
+                    continue
+                # Hold back the longest tail that could still grow into a start marker.
+                hold = max((k for s, _ in markers for k in range(1, len(s)) if buf.endswith(s[:k])), default=0)
+                if buf[:len(buf) - hold]:
+                    yield buf[:len(buf) - hold]
+                buf = buf[len(buf) - hold:]
+            elif end in buf:
+                buf, end = buf[buf.index(end) + len(end):].lstrip(), None
+                continue
+            else:
+                buf = buf[-(len(end) - 1):] if len(end) > 1 else ""  # keep a possibly split end marker
+            break
+    if end is None and buf:
+        yield buf
+
+
 def stream_chat(model, processor, messages: list[dict], max_new_tokens: int,
-                stop: threading.Event | None = None) -> Iterator[str]:
-    """Yield the answer piece by piece. Setting `stop`, or closing the iterator, ends generation."""
+                stop: threading.Event | None = None, thinking: Sequence[Sequence[str]] = ()) -> Iterator[str]:
+    """Yield the answer piece by piece, without reasoning notes between `thinking` markers.
+    Setting `stop`, or closing the iterator, ends generation."""
     from transformers import StoppingCriteria, StoppingCriteriaList, TextIteratorStreamer
 
     stop = stop or threading.Event()
@@ -72,8 +108,9 @@ def stream_chat(model, processor, messages: list[dict], max_new_tokens: int,
 
     inputs = processor.apply_chat_template(
         messages, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt").to(model.device)
-    if "pixel_values" in inputs:  # absent for text-only requests
-        inputs["pixel_values"] = inputs["pixel_values"].to(model.dtype)
+    for key, value in inputs.items():  # image tensors (none for text-only requests) in the model's dtype
+        if torch.is_floating_point(value):
+            inputs[key] = value.to(model.dtype)
     streamer = TextIteratorStreamer(processor.tokenizer, skip_prompt=True, skip_special_tokens=True)
     errors: list[Exception] = []
 
@@ -90,9 +127,7 @@ def stream_chat(model, processor, messages: list[dict], max_new_tokens: int,
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
     try:
-        for piece in streamer:
-            if piece:
-                yield piece
+        yield from hide_thinking(streamer, thinking)
     finally:
         stop.set()
         thread.join()
@@ -100,5 +135,6 @@ def stream_chat(model, processor, messages: list[dict], max_new_tokens: int,
         raise errors[0]
 
 
-def answer(model, processor, messages: list[dict], max_new_tokens: int) -> str:
-    return "".join(stream_chat(model, processor, messages, max_new_tokens)).strip()
+def answer(model, processor, messages: list[dict], max_new_tokens: int,
+           thinking: Sequence[Sequence[str]] = ()) -> str:
+    return "".join(stream_chat(model, processor, messages, max_new_tokens, thinking=thinking)).strip()

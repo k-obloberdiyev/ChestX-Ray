@@ -9,6 +9,7 @@ from cxr.vlm.chat import (
     ANSWER_IN_ENGLISH,
     answer,
     build_chat_messages,
+    hide_thinking,
     stream_chat,
     translation_messages,
     trim_history,
@@ -104,3 +105,34 @@ def test_model_error_reaches_the_caller(tiny, monkeypatch):
     msgs = build_chat_messages([q("Hi")], [], "rules", 4)
     with pytest.raises(RuntimeError, match="out of memory"):
         list(stream_chat(model, processor, msgs, 4))
+
+
+MEDGEMMA_1_5 = [["<unused94>", "<unused95>"]]
+LEAK = "<unused94>thought The user asks about fluid. 1. Examine the X-ray...<unused95>На снимке нет жидкости."
+
+
+def _pieces(text, size):
+    return [text[i:i + size] for i in range(0, len(text), size)]
+
+
+@pytest.mark.parametrize("size", [1, 3, 7, 1000])  # markers split across pieces at every position
+def test_hide_thinking_removes_the_leak_seen_on_kaggle(size):
+    assert "".join(hide_thinking(_pieces(LEAK, size), MEDGEMMA_1_5)) == "На снимке нет жидкости."
+
+
+def test_hide_thinking_keeps_text_around_notes_and_drops_unfinished_notes():
+    text = "Before. <unused94>notes<unused95>After. <unused94>cut off by the token lim"
+    assert "".join(hide_thinking(_pieces(text, 2), MEDGEMMA_1_5)) == "Before. After. "
+    assert "".join(hide_thinking(["a < b and <unused9 is not a marker"], MEDGEMMA_1_5)) == \
+        "a < b and <unused9 is not a marker"
+    assert "".join(hide_thinking(_pieces(LEAK, 4), [])) == LEAK  # no markers: unchanged
+
+
+def test_hide_thinking_streams_without_waiting_for_the_end():
+    stream = hide_thinking(iter(["No effusion.", " Heart normal.", "<unused9", "4>x"]), MEDGEMMA_1_5)
+    assert next(stream) == "No effusion."  # yielded at once, not held to the end
+    assert list(stream) == [" Heart normal."]
+
+
+def test_thinking_markers_are_configured():
+    assert ["<unused94>", "<unused95>"] in CFG["thinking_markers"]

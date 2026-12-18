@@ -3,6 +3,10 @@ prompt: chat                 # configs/prompts/chat.txt, used as the system prom
 max_turns: 4                 # doctor questions kept per call. MedGemma 1.5 was not optimised for
                              # multi-turn chat, so long histories are more likely to hurt than help
 max_new_tokens: 300
+# Reasoning notes some models write before answering, hidden from the reader: [start, end] markers.
+# MedGemma 1.5 leaked these in a Russian answer on Kaggle (2026-12-18).
+thinking_markers:
+  - ["<unused94>", "<unused95>"]
 languages: {uz: "Uzbek (Latin script)", ru: Russian}   # English needs no translation step
 
 # scripts/chat_eval.py: is zero-shot chat good enough to build on? IU X-ray only.

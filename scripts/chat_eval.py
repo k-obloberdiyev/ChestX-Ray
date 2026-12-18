@@ -184,11 +184,11 @@ def main() -> None:
             def ask(history: list[dict], instruction: str = "Answer in English.", image: Image.Image = image) -> str:
                 return answer(model, processor,
                               build_chat_messages(history, [(CAPTION, image)], system, cfg["max_turns"], instruction),
-                              max_new)
+                              max_new, cfg["thinking_markers"])
 
             turns = open_conversation(
                 ask, ev["open_questions"][lang], cfg["languages"].get(lang),
-                lambda text, language: answer(model, processor, translation_messages(text, language), max_new))
+                lambda text, language: answer(model, processor, translation_messages(text, language), max_new, cfg["thinking_markers"]))
             report = reports.loc[case["study_id"]]
             lines += [f"## {lang}: study {case['study_id']}", "",
                       f"**Radiologist report:** {report['findings']} {report['impression']}", ""]
@@ -200,7 +200,7 @@ def main() -> None:
             print(f"  open questions: {lang} study {case['study_id']} done", flush=True)
     first = ev["open_questions"]["en"][0]
     seen = answer(model, processor, build_chat_messages([{"role": "user", "text": first}], [(CAPTION, blank)], system, 1),
-                  max_new)
+                  max_new, cfg["thinking_markers"])
     lines += ["## Blank image", "", f"**Q: {first}**", f"- english: {' '.join(seen.split())}", ""]
     (args.out / "open_answers.md").write_text("\n".join(lines))
 
