@@ -10,10 +10,12 @@ from cxr.vlm.chat import (
     answer,
     build_chat_messages,
     hide_thinking,
+    single_token_ids,
     special_tokens,
     stream_chat,
     translation_messages,
     trim_history,
+    yes_probability,
 )
 from cxr.vlm.infer import load_config, load_template
 
@@ -167,3 +169,25 @@ def test_image_tokens_refused_for_models_without_the_setting():
 
     with pytest.raises(ValueError, match="fixed number of image tokens"):
         load_vlm(TINY, dtype="float32", device="cpu", image_tokens=280)
+
+
+def test_yes_probability_is_a_probability_and_deterministic(tiny):
+    model, processor = tiny
+    msgs = build_chat_messages([q("Is there an effusion?")], [("Current:", IMAGE)], "rules", 1, "Yes or no.")
+    p = yes_probability(model, processor, msgs, ["Yes", "yes"], ["No", "no"])
+    assert 0 <= p <= 1 and p == yes_probability(model, processor, msgs, ["Yes", "yes"], ["No", "no"])
+
+
+def test_yes_no_words_need_single_tokens(tiny):
+    model, processor = tiny
+    assert single_token_ids(processor.tokenizer, ["Yes", "certainly-not-one-token-xyz"])
+    assert single_token_ids(processor.tokenizer, ["certainly-not-one-token-xyz"]) == []
+    msgs = build_chat_messages([q("Is there an effusion?")], [], "rules", 1)
+    with pytest.raises(ValueError, match="single token"):
+        yes_probability(model, processor, msgs, ["certainly-not-one-token-xyz"], ["No"])
+
+
+def test_configured_yes_no_words_are_single_tokens(tiny):
+    _, processor = tiny
+    ev = CFG["eval"]
+    assert single_token_ids(processor.tokenizer, ev["yes_words"]) and single_token_ids(processor.tokenizer, ev["no_words"])

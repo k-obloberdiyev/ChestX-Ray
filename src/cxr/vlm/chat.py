@@ -150,6 +150,32 @@ def stream_chat(model, processor, messages: list[dict], max_new_tokens: int,
         raise errors[0]
 
 
+def single_token_ids(tokenizer, words: Iterable[str]) -> list[int]:
+    """Token ids of the words that are one token each (others cannot be scored in one step)."""
+    encoded = [tokenizer.encode(w, add_special_tokens=False) for w in words]
+    return sorted({ids[0] for ids in encoded if len(ids) == 1})
+
+
+def yes_probability(model, processor, messages: list[dict], yes_words: Sequence[str], no_words: Sequence[str]) -> float:
+    """P(answer starts with yes) / (P(yes) + P(no)), read from the model's first answer token.
+
+    Scoring the first token instead of parsing the text measures what the model thinks even when it
+    ignores "answer with one word" and starts with a preamble (MedGemma 2 does). Above 0.5 means yes.
+    """
+    yes, no = (single_token_ids(processor.tokenizer, words) for words in (yes_words, no_words))
+    if not yes or not no:
+        raise ValueError("none of the yes or no words is a single token for this tokenizer")
+    inputs = processor.apply_chat_template(
+        messages, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt").to(model.device)
+    for key, value in inputs.items():
+        if torch.is_floating_point(value):
+            inputs[key] = value.to(model.dtype)
+    with torch.inference_mode():
+        probs = torch.softmax(model(**inputs).logits[0, -1].float(), dim=-1)
+    p_yes, p_no = probs[yes].sum().item(), probs[no].sum().item()
+    return p_yes / (p_yes + p_no) if p_yes + p_no > 0 else 0.5
+
+
 def answer(model, processor, messages: list[dict], max_new_tokens: int,
            thinking: Sequence[Sequence[str]] = ()) -> str:
     return "".join(stream_chat(model, processor, messages, max_new_tokens, thinking=thinking)).strip()

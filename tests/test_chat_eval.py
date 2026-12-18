@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
 TINY = "trl-internal-testing/tiny-Gemma3ForConditionalGeneration"
 sys.path.insert(0, str(ROOT / "scripts"))
-from chat_eval import headings, open_conversation, parse_yes_no, sample_cases, score
+from chat_eval import auc, headings, open_conversation, parse_yes_no, sample_cases, score
 
 FINDINGS = {"Pleural Effusion": {"mesh": ["Pleural Effusion"]}, "Pneumothorax": {"mesh": ["Pneumothorax"]}}
 
@@ -46,6 +46,13 @@ def test_score_gives_half_to_a_model_that_ignores_the_image():
     assert score(labels, [1, 1, 0, 0])["balanced_accuracy"] == 1.0
     unclear = score(labels, [None, 1, None, 0])
     assert unclear["balanced_accuracy"] == 0.5 and unclear["unclear"] == 2  # unclear counts as wrong
+
+
+def test_auc_ranks_without_a_cut_off():
+    assert auc([1, 1, 0, 0], [0.9, 0.8, 0.2, 0.1]) == 1.0
+    assert auc([1, 1, 0, 0], [0.1, 0.2, 0.8, 0.9]) == 0.0
+    assert auc([1, 0], [0.4, 0.4]) == 0.5  # ties count half
+    assert auc([1, 1, 0, 0], [0.6, 0.7, 0.55, 0.52]) == 1.0  # all below 0.5 accuracy-wise, still ranked right
 
 
 def test_open_conversation_carries_history_and_both_language_routes():
@@ -87,8 +94,14 @@ def test_script_debug_run(tmp_path):
     assert res.returncode == 0, res.stderr[-3000:]
     results = json.loads((out / "results.json").read_text())
     assert set(results["findings"]) == {"Pleural Effusion", "Cardiomegaly"}  # the others have no X-rays here
-    assert results["overall"]["medgemma"]["n"] == 4
-    assert len(pd.read_csv(out / "yes_no.csv")) == 4
+    overall = results["overall"]
+    assert overall["medgemma"]["n"] == 4 and 0 <= overall["medgemma"]["auc"] <= 1
+    assert overall["medgemma"]["unclear"] == 0  # forced choice always answers
+    assert {"medgemma_free_text", "densenet"} <= set(overall) and "auc" in overall["densenet"]
+    assert 0 <= results["findings"]["Cardiomegaly"]["blank_image"]["p_yes"] <= 1
+    table = pd.read_csv(out / "yes_no.csv")
+    assert len(table) == 4 and table["p_yes"].between(0, 1).all()
+    assert (table["vlm"] == (table["p_yes"] >= 0.5).astype(int)).all()
     page = (out / "open_answers.md").read_text()
     assert all(part in page for part in ("## en", "## uz", "## ru", "translated:", "direct:", "## Blank image"))
     assert "DenseNet was trained on data that includes this dataset" in res.stdout
