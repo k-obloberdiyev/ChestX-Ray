@@ -226,28 +226,33 @@ Goal: a chat that looks at the X-ray, instead of pasting protocol text. Test fir
 - `notebooks/kaggle_chat_test.ipynb`: runs it on a free Kaggle GPU with public images only. Dry-run here with
   the tiny model and a fake Kaggle folder; not yet run on Kaggle or with the real MedGemma.
 
-**First Kaggle run (2026-12-18, MedGemma 1.5 4B zero-shot, T4, IU X-ray train split, 20 + 20 X-rays per
-finding):** results in `results/chat_eval/medgemma-1.5-4b-it/`. Balanced accuracy, 0.50 = ignores the image:
+**Kaggle runs (2026-12-18/19, zero-shot, T4, IU X-ray train split, 20 + 20 X-rays per finding).** Results in
+`results/chat_eval/`. Yes/no is scored by forced choice: is "yes" or "no" more likely as the first answer word.
+Text parsing scored MedGemma 2 near 0 only because it opens every answer with "Based on the provided chest X-ray".
 
-| Finding | MedGemma | DenseNet* | MedGemma on a blank image |
+| Finding | MedGemma 1.5: acc / AUC | MedGemma 2 E4B: acc / AUC | DenseNet*: acc / AUC |
 |---|---|---|---|
-| Pleural effusion | 0.90 | 0.90 | no |
-| Cardiomegaly | 0.82 | 0.80 | no |
-| Pneumothorax | 0.59 (finds 3 of 16) | 0.75 | no |
-| Atelectasis | 0.50 (always "yes") | 0.72 | yes |
-| Lung opacity | 0.53 (almost always "yes") | 0.65 | yes |
-| Overall | 0.67 | 0.77 | |
+| Pleural effusion | 0.90 / 0.93 | 0.78 / 0.90 | 0.90 / 0.98 |
+| Cardiomegaly | 0.82 / 0.88 | 0.60 / 0.75 | 0.80 / 0.88 |
+| Atelectasis | 0.50 / 0.79 (always "yes") | 0.60 / 0.79 | 0.72 / 0.79 |
+| Pneumothorax | 0.59 / 0.68 | 0.50 / 0.69 | 0.75 / 0.83 |
+| Lung opacity | 0.53 / 0.79 (always "yes") | 0.60 / 0.61 | 0.65 / 0.79 |
+| Overall | 0.67 / 0.78 | 0.62 / 0.69 | 0.77 / 0.85 |
 
-*DenseNet saw this dataset in training, so its scores are optimistic. Margins are about +/-0.10.
-- Open answers: fluent English but often "lungs clear" when the report has findings. It missed a moderate
-  pneumothorax with rib fractures, and described a normal chest for a blank image.
-- Uzbek is unusable: translation loops, and a direct Uzbek answer said fluid *is* present where its English
-  answer said none. Russian through translation is readable, with some wrong anatomy terms.
-- Bug to fix: a direct Russian answer leaked the model's hidden reasoning (`<unused94>thought ...`).
-- Speed: about 5 s per short answer on one T4, asking one X-ray at a time (4 at once ran out of memory).
+*DenseNet saw this dataset in training, so its scores are optimistic. 0.50 = ignores the image; margins about +/-0.10.
+- MedGemma 1.5 reads the image better (AUC 0.78 vs 0.69). Its atelectasis and opacity answers rank X-rays
+  well (AUC 0.79) but sit on the wrong side of 0.5: a per-finding cut-off fitted on validation would help.
+- MedGemma 2 leans to "no": it catches about 1 in 3 findings. On a blank image it says "no", where 1.5 says
+  "yes" to atelectasis and opacity. It obeyed "answer with one word" in 1 of 192 answers (1.5: all 192).
+- Both missed a moderate pneumothorax in open questions, invented lines or clips, and described a normal
+  chest for a blank image.
+- Language: MedGemma 2's English-then-translate Uzbek is fluent and mostly correct; 1.5's Uzbek is unusable
+  (loops, and one answer reversed the finding). Russian is readable from both, with a few wrong terms.
+- Fixed: MedGemma 1.5's hidden reasoning (`<unused94>thought ...`) no longer reaches the answer.
+- Practical: MedGemma 2 E4B needs 16 GB (two T4s), 280 image tokens (1120 ran out of memory) and transformers 5.
 
-**Verdict:** good on large, obvious findings, not reliable enough to answer alone. Before Stage B, try
-MedGemma 2 4B on the same test, and keep the classifier check as a hard requirement.
+**Verdict:** neither model is reliable enough to answer alone; the classifier is still better on every
+finding. MedGemma 1.5 is the better image reader, MedGemma 2 the better Uzbek writer.
 
 **Decision point:** Stage B (model server, `/api/xray-chat`, chat panel) starts only if the scores and the
 answers look good enough to pay for a GPU.

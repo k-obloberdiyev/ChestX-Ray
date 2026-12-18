@@ -1,9 +1,19 @@
 {
   "model": "google/medgemma-1.5-4b-it",
+  "image_tokens": null,
   "split": "train",
   "skipped": {},
   "overall": {
     "medgemma": {
+      "balanced_accuracy": 0.672,
+      "margin_95": 0.065,
+      "sensitivity": 0.76,
+      "specificity": 0.583,
+      "n": 192,
+      "unclear": 0,
+      "auc": 0.777
+    },
+    "medgemma_free_text": {
       "balanced_accuracy": 0.672,
       "margin_95": 0.065,
       "sensitivity": 0.76,
@@ -17,12 +27,22 @@
       "sensitivity": 0.708,
       "specificity": 0.823,
       "n": 192,
-      "unclear": 0
+      "unclear": 0,
+      "auc": 0.846
     }
   },
   "findings": {
     "Pleural Effusion": {
       "medgemma": {
+        "balanced_accuracy": 0.9,
+        "margin_95": 0.088,
+        "sensitivity": 0.8,
+        "specificity": 1.0,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.93
+      },
+      "medgemma_free_text": {
         "balanced_accuracy": 0.9,
         "margin_95": 0.088,
         "sensitivity": 0.8,
@@ -36,12 +56,25 @@
         "sensitivity": 0.9,
         "specificity": 0.9,
         "n": 40,
-        "unclear": 0
+        "unclear": 0,
+        "auc": 0.98
       },
-      "blank_image_answer": "no"
+      "blank_image": {
+        "p_yes": 0.0182,
+        "text": "no"
+      }
     },
     "Cardiomegaly": {
       "medgemma": {
+        "balanced_accuracy": 0.825,
+        "margin_95": 0.111,
+        "sensitivity": 0.7,
+        "specificity": 0.95,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.884
+      },
+      "medgemma_free_text": {
         "balanced_accuracy": 0.825,
         "margin_95": 0.111,
         "sensitivity": 0.7,
@@ -55,12 +88,25 @@
         "sensitivity": 0.85,
         "specificity": 0.75,
         "n": 40,
-        "unclear": 0
+        "unclear": 0,
+        "auc": 0.882
       },
-      "blank_image_answer": "No."
+      "blank_image": {
+        "p_yes": 0.0094,
+        "text": "No."
+      }
     },
     "Atelectasis": {
       "medgemma": {
+        "balanced_accuracy": 0.5,
+        "margin_95": 0.0,
+        "sensitivity": 1.0,
+        "specificity": 0.0,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.791
+      },
+      "medgemma_free_text": {
         "balanced_accuracy": 0.5,
         "margin_95": 0.0,
         "sensitivity": 1.0,
@@ -74,12 +120,25 @@
         "sensitivity": 0.75,
         "specificity": 0.7,
         "n": 40,
-        "unclear": 0
+        "unclear": 0,
+        "auc": 0.792
       },
-      "blank_image_answer": "yes"
+      "blank_image": {
+        "p_yes": 0.9266,
+        "text": "yes"
+      }
     },
     "Pneumothorax": {
       "medgemma": {
+        "balanced_accuracy": 0.594,
+        "margin_95": 0.096,
+        "sensitivity": 0.188,
+        "specificity": 1.0,
+        "n": 32,
+        "unclear": 0,
+        "auc": 0.682
+      },
+      "medgemma_free_text": {
         "balanced_accuracy": 0.594,
         "margin_95": 0.096,
         "sensitivity": 0.188,
@@ -93,12 +152,25 @@
         "sensitivity": 0.562,
         "specificity": 0.938,
         "n": 32,
-        "unclear": 0
+        "unclear": 0,
+        "auc": 0.828
       },
-      "blank_image_answer": "no"
+      "blank_image": {
+        "p_yes": 0.0041,
+        "text": "no"
+      }
     },
     "Lung Opacity": {
       "medgemma": {
+        "balanced_accuracy": 0.525,
+        "margin_95": 0.048,
+        "sensitivity": 1.0,
+        "specificity": 0.05,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.792
+      },
+      "medgemma_free_text": {
         "balanced_accuracy": 0.525,
         "margin_95": 0.048,
         "sensitivity": 1.0,
@@ -112,9 +184,13 @@
         "sensitivity": 0.45,
         "specificity": 0.85,
         "n": 40,
-        "unclear": 0
+        "unclear": 0,
+        "auc": 0.785
       },
-      "blank_image_answer": "yes"
+      "blank_image": {
+        "p_yes": 0.9825,
+        "text": "yes"
+      }
     }
   }
 }
