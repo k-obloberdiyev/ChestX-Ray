@@ -89,7 +89,7 @@ def _parse_boxes(text: str) -> list[dict]:
 
 
 def load_vlm(model_id: str, dtype: str = "bfloat16", load_in_4bit: bool = False, device: str | None = None,
-             device_map: str | None = None):
+             device_map: str | None = None, max_memory: dict | None = None, image_tokens: int | None = None):
     """(model, processor) ready for batched generation."""
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
@@ -106,10 +106,19 @@ def load_vlm(model_id: str, dtype: str = "bfloat16", load_in_4bit: bool = False,
         # "auto" spreads the layers over every visible GPU: a model too big for one GPU (MedGemma 2 E4B,
         # 16 GB in bf16) fits on two 15 GB T4s. Each step then passes activations from GPU to GPU.
         kwargs["device_map"] = device_map
+        if max_memory:
+            # Cap per GPU so the first one keeps room for the image encoder's attention, which runs there.
+            kwargs["max_memory"] = max_memory
     model = AutoModelForImageTextToText.from_pretrained(model_id, **kwargs)
     if "device_map" not in kwargs:
         model = model.to(device)
     processor = AutoProcessor.from_pretrained(model_id)
+    if image_tokens:
+        # Gemma 4 / MedGemma 2 cut each image into a chosen number of tokens (70 to 1120). More tokens
+        # show more detail, but the encoder's attention memory grows with the square of the patch count.
+        if not hasattr(processor.image_processor, "max_soft_tokens"):
+            raise ValueError(f"{model_id} has a fixed number of image tokens; set image_tokens to null")
+        processor.image_processor.max_soft_tokens = image_tokens
     # Decoder-only batching: pad on the left so every prompt ends right where generation starts.
     processor.tokenizer.padding_side = "left"
     return model.eval(), processor

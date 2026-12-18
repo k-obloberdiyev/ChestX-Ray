@@ -132,7 +132,7 @@ def main() -> None:
 
     model, processor = load_vlm(args.model or vlm["model_id"], "float32" if args.debug else vlm["dtype"],
                                 vlm["load_in_4bit"] and not args.debug, "cpu" if args.debug else None,
-                                None if args.debug else vlm["device_map"])
+                                None if args.debug else vlm["device_map"], vlm["max_memory"], vlm["image_tokens"])
     system = load_template(cfg["prompt"], ROOT / vlm["prompt_dir"])
     max_new = 8 if args.debug else cfg["max_new_tokens"]
     blank = Image.new("RGB", (896, 896), "black")
@@ -167,7 +167,8 @@ def main() -> None:
         y = [r["label"] for r in rows]
         return {"medgemma": score(y, [r["vlm"] for r in rows]), "densenet": score(y, [r["densenet"] for r in rows])}
 
-    results = {"model": args.model or vlm["model_id"], "split": ev["split"], "skipped": skipped,
+    results = {"model": args.model or vlm["model_id"], "image_tokens": vlm["image_tokens"], "split": ev["split"],
+               "skipped": skipped,
                "overall": scores(cases),
                "findings": {f: {**scores([c for c in cases if c["finding"] == f]), "blank_image_answer": blanks[f]}
                             for f in names}}

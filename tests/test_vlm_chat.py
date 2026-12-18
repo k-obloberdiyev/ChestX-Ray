@@ -155,6 +155,15 @@ def test_streamed_answer_has_no_special_tokens(tiny):
 
 def test_medgemma2_config_matches_the_base_config():
     base, m2 = (load_config(ROOT / "configs" / name) for name in ("vlm.yaml", "vlm_medgemma2.yaml"))
+    own = ("model_id", "device_map", "max_memory", "image_tokens")
     assert m2["model_id"] == "google/medgemma-2-E4B-it" and m2["device_map"] == "auto"
-    assert {k: v for k, v in m2.items() if k not in ("model_id", "device_map")} == \
-        {k: v for k, v in base.items() if k not in ("model_id", "device_map")}
+    assert m2["max_memory"] == {0: "7GiB", 1: "14GiB"} and m2["image_tokens"] == 280
+    assert {k: v for k, v in m2.items() if k not in own} == {k: v for k, v in base.items() if k not in own}
+    assert all(base[k] is None for k in own[1:])  # MedGemma 1.5 keeps its old behaviour
+
+
+def test_image_tokens_refused_for_models_without_the_setting():
+    from cxr.vlm.infer import load_vlm
+
+    with pytest.raises(ValueError, match="fixed number of image tokens"):
+        load_vlm(TINY, dtype="float32", device="cpu", image_tokens=280)

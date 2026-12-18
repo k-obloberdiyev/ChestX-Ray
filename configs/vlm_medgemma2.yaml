@@ -4,6 +4,8 @@ model_id: google/medgemma-2-E4B-it   # gated: accept the terms on Hugging Face. 
 dtype: bfloat16          # keep bf16 even on a T4 (slower there): Gemma 3 can return empty text in float16
 load_in_4bit: false      # true on <16 GB GPUs: ~3 GB of weights instead of ~8 GB (needs CUDA + bitsandbytes)
 device_map: auto         # 8B stored parameters, ~16 GB in bf16: split over Kaggle's two 15 GB T4s
+max_memory: {0: 7GiB, 1: 14GiB}  # GPU 0 runs the image encoder: 4 GB+ attention at 1120 tokens
+image_tokens: 280        # Gemma 4 default. 1120 (used for the model card) ran out of memory on a T4
 batch_size: 4
 max_new_tokens: 400      # MIMIC findings+impression are usually < 200 tokens; leaves headroom
 do_sample: false         # greedy decoding: deterministic, so prompt comparisons are fair

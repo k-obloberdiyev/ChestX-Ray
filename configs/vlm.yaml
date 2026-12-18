@@ -3,6 +3,8 @@ model_id: google/medgemma-1.5-4b-it   # gated: accept the terms on Hugging Face,
 dtype: bfloat16          # keep bf16 even on a T4 (slower there): Gemma 3 can return empty text in float16
 load_in_4bit: false      # true on <16 GB GPUs: ~3 GB of weights instead of ~8 GB (needs CUDA + bitsandbytes)
 device_map: null         # "auto" to spread a model over several GPUs; null = one device
+max_memory: null         # with device_map: per-GPU limit, e.g. {0: 7GiB, 1: 14GiB}
+image_tokens: null       # tokens per image where the model lets you choose; null = its default
 batch_size: 4
 max_new_tokens: 400      # MIMIC findings+impression are usually < 200 tokens; leaves headroom
 do_sample: false         # greedy decoding: deterministic, so prompt comparisons are fair
