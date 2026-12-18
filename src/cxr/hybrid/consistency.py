@@ -6,6 +6,7 @@ disagreement becomes a flag with its reason. Neither model is treated as ground 
 asks the radiologist to look, it does not say which side is right.
 """
 import json
+import re
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
@@ -92,6 +93,52 @@ def check(scores: dict[str, float], report_row: Sequence[int] | np.ndarray,
         flags.append({"label": label, "kind": kind, "score": round(score, 4), "threshold": round(t, 4),
                       "reason": reason})
     return sorted(flags, key=lambda f: abs(f["score"] - f["threshold"]), reverse=True)
+
+
+def answer_mentions(labeler, text: str, terms: Sequence[Sequence[str]]) -> dict[str, str]:
+    """What a chat answer says: {CheXbert label: "present" | "absent" | "uncertain"}.
+
+    labeler: a CheXbertLabeler. Its normal output folds "denied" and "not mentioned" into one 0, which
+    is right for scoring reports but not here: denying a finding can be wrong, silence is not a claim.
+    CheXbert's own "classification" mode keeps them apart.
+    terms: [(pattern, report term)]. CheXbert learned from reports and does not recognise everyday
+    words such as "fluid around the lungs", so they are replaced first.
+    """
+    for pattern, term in terms:
+        text = re.sub(pattern, term, text, flags=re.IGNORECASE)
+    words = {1: "present", 0: "absent", -1: "uncertain"}
+    row = labeler._model.get_label(text, mode="classification")
+    # "No Finding" is dropped: CheXbert also gives it to "Yes." and to "I cannot judge this."
+    return {label: words[v] for label, v in zip(CHEXBERT_LABELS, row, strict=True) if v != "" and label != "No Finding"}
+
+
+def check_answer(scores: dict[str, float], mentions: dict[str, str], thresholds: dict[str, float]) -> dict:
+    """Compare a chat answer with the classifier: {"status", "flags"}, contradictions first.
+
+    Unlike `check` for full reports, silence is not a contradiction: an answer about the heart need not
+    mention the lungs. A high score the answer is silent about is still listed (not_mentioned), because
+    the worst failure we measured is an abnormal X-ray described as "the lungs are clear".
+    "no_conflict" does not mean correct: both models can miss the same finding.
+    """
+    flags, compared = [], False
+    for label, score in scores.items():
+        t, said = thresholds[label], mentions.get(label)
+        compared = compared or said in ("present", "absent")
+        if score >= t and said == "absent":
+            kind = "answer_denies"
+        elif score < t and said == "present":
+            kind = "answer_reports"
+        elif score >= t and said is None:
+            kind = "not_mentioned"
+        else:
+            continue
+        flags.append({"label": label, "kind": kind, "score": round(score, 4), "threshold": round(t, 4)})
+    flags.sort(key=lambda f: (f["kind"] == "not_mentioned", -abs(f["score"] - f["threshold"])))
+    if any(f["kind"] != "not_mentioned" for f in flags):
+        status = "conflict"
+    else:
+        status = "no_conflict" if compared else "not_checked"
+    return {"status": status, "flags": flags}
 
 
 def classifier_hint(scores: dict[str, float], thresholds: dict[str, float]) -> str:

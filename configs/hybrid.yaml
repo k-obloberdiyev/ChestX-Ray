@@ -22,3 +22,12 @@ label_map:
 default_threshold: 0.5
 min_positives: 10                     # fewer positive validation studies -> keep the default
 thresholds_path: outputs/hybrid/thresholds.json
+
+# Chat answers use everyday words that CheXbert, trained on reports, does not recognise: it finds no
+# label in "there is no fluid around the lungs". [pattern, report term], applied before labelling.
+# Wording not covered here ends up as "not checked" in the app, never as agreement.
+answer_terms:
+  - ['\b(?:pleural )?fluid (?:is |seen |visible |present |collecting |accumulation )*(?:around|surrounding|outside) (?:the |your |either |both |one )*(?:left |right )?lungs?\b', pleural effusion]
+  - ['\bfluid (?:accumulation |collection )?in the (?:left |right )?pleural (?:space|cavity)\b', pleural effusion]
+  - ['\bcollapsed (?:left |right )?lung\b', pneumothorax]
+  - ['\bair (?:in|within) the (?:left |right )?pleural (?:space|cavity)\b', pneumothorax]
