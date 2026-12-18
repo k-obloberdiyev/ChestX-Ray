@@ -1,0 +1,120 @@
+{
+  "model": "google/medgemma-1.5-4b-it",
+  "split": "train",
+  "skipped": {},
+  "overall": {
+    "medgemma": {
+      "balanced_accuracy": 0.672,
+      "margin_95": 0.065,
+      "sensitivity": 0.76,
+      "specificity": 0.583,
+      "n": 192,
+      "unclear": 0
+    },
+    "densenet": {
+      "balanced_accuracy": 0.766,
+      "margin_95": 0.059,
+      "sensitivity": 0.708,
+      "specificity": 0.823,
+      "n": 192,
+      "unclear": 0
+    }
+  },
+  "findings": {
+    "Pleural Effusion": {
+      "medgemma": {
+        "balanced_accuracy": 0.9,
+        "margin_95": 0.088,
+        "sensitivity": 0.8,
+        "specificity": 1.0,
+        "n": 40,
+        "unclear": 0
+      },
+      "densenet": {
+        "balanced_accuracy": 0.9,
+        "margin_95": 0.093,
+        "sensitivity": 0.9,
+        "specificity": 0.9,
+        "n": 40,
+        "unclear": 0
+      },
+      "blank_image_answer": "no"
+    },
+    "Cardiomegaly": {
+      "medgemma": {
+        "balanced_accuracy": 0.825,
+        "margin_95": 0.111,
+        "sensitivity": 0.7,
+        "specificity": 0.95,
+        "n": 40,
+        "unclear": 0
+      },
+      "densenet": {
+        "balanced_accuracy": 0.8,
+        "margin_95": 0.123,
+        "sensitivity": 0.85,
+        "specificity": 0.75,
+        "n": 40,
+        "unclear": 0
+      },
+      "blank_image_answer": "No."
+    },
+    "Atelectasis": {
+      "medgemma": {
+        "balanced_accuracy": 0.5,
+        "margin_95": 0.0,
+        "sensitivity": 1.0,
+        "specificity": 0.0,
+        "n": 40,
+        "unclear": 0
+      },
+      "densenet": {
+        "balanced_accuracy": 0.725,
+        "margin_95": 0.138,
+        "sensitivity": 0.75,
+        "specificity": 0.7,
+        "n": 40,
+        "unclear": 0
+      },
+      "blank_image_answer": "yes"
+    },
+    "Pneumothorax": {
+      "medgemma": {
+        "balanced_accuracy": 0.594,
+        "margin_95": 0.096,
+        "sensitivity": 0.188,
+        "specificity": 1.0,
+        "n": 32,
+        "unclear": 0
+      },
+      "densenet": {
+        "balanced_accuracy": 0.75,
+        "margin_95": 0.135,
+        "sensitivity": 0.562,
+        "specificity": 0.938,
+        "n": 32,
+        "unclear": 0
+      },
+      "blank_image_answer": "no"
+    },
+    "Lung Opacity": {
+      "medgemma": {
+        "balanced_accuracy": 0.525,
+        "margin_95": 0.048,
+        "sensitivity": 1.0,
+        "specificity": 0.05,
+        "n": 40,
+        "unclear": 0
+      },
+      "densenet": {
+        "balanced_accuracy": 0.65,
+        "margin_95": 0.134,
+        "sensitivity": 0.45,
+        "specificity": 0.85,
+        "n": 40,
+        "unclear": 0
+      },
+      "blank_image_answer": "yes"
+    }
+  }
+}

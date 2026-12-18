@@ -226,7 +226,28 @@ Goal: a chat that looks at the X-ray, instead of pasting protocol text. Test fir
 - `notebooks/kaggle_chat_test.ipynb`: runs it on a free Kaggle GPU with public images only. Dry-run here with
   the tiny model and a fake Kaggle folder; not yet run on Kaggle or with the real MedGemma.
 
-**Your items:** follow the steps at the top of the notebook, then send back the output of its last cell.
+**First Kaggle run (2026-12-18, MedGemma 1.5 4B zero-shot, T4, IU X-ray train split, 20 + 20 X-rays per
+finding):** results in `results/chat_eval/medgemma-1.5-4b-it/`. Balanced accuracy, 0.50 = ignores the image:
+
+| Finding | MedGemma | DenseNet* | MedGemma on a blank image |
+|---|---|---|---|
+| Pleural effusion | 0.90 | 0.90 | no |
+| Cardiomegaly | 0.82 | 0.80 | no |
+| Pneumothorax | 0.59 (finds 3 of 16) | 0.75 | no |
+| Atelectasis | 0.50 (always "yes") | 0.72 | yes |
+| Lung opacity | 0.53 (almost always "yes") | 0.65 | yes |
+| Overall | 0.67 | 0.77 | |
+
+*DenseNet saw this dataset in training, so its scores are optimistic. Margins are about +/-0.10.
+- Open answers: fluent English but often "lungs clear" when the report has findings. It missed a moderate
+  pneumothorax with rib fractures, and described a normal chest for a blank image.
+- Uzbek is unusable: translation loops, and a direct Uzbek answer said fluid *is* present where its English
+  answer said none. Russian through translation is readable, with some wrong anatomy terms.
+- Bug to fix: a direct Russian answer leaked the model's hidden reasoning (`<unused94>thought ...`).
+- Speed: about 5 s per short answer on one T4, asking one X-ray at a time (4 at once ran out of memory).
+
+**Verdict:** good on large, obvious findings, not reliable enough to answer alone. Before Stage B, try
+MedGemma 2 4B on the same test, and keep the classifier check as a hard requirement.
 
 **Decision point:** Stage B (model server, `/api/xray-chat`, chat panel) starts only if the scores and the
 answers look good enough to pay for a GPU.
