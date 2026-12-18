@@ -202,8 +202,30 @@ python scripts/score_classifier.py --data <validate.jsonl> --dataset mimic
 python scripts/fit_thresholds.py --data outputs/hybrid/validate_scored.jsonl
 python scripts/check_consistency.py --pred <preds.jsonl> --data <scored test.jsonl>
 python scripts/export_review.py --data <iu test.jsonl> --dataset iu_xray --pred <zs> <ft>   # radiologist packet
-AVICENNA_VLM=1 uvicorn main:app                    # the app with the draft-report model
+AVICENNA_VLM=1 uvicorn main:app                    # the app with the model on this machine
 ```
+
+### X-ray chat, with the model on a GPU machine
+
+The result page has an **X-ray** tab: MedGemma 1.5 looks at the image and answers, and the classifier
+checks the answer. The model needs a GPU with about 12 GB or more; the app runs on a laptop.
+
+```bash
+# 1. GPU machine: copy the repo there, accept the MedGemma terms on Hugging Face, log in, start the server
+pip install -e ".[vlm]" && hf auth login
+python scripts/serve_vlm.py                        # listens on 127.0.0.1:8001 only
+# 2. Laptop: open the tunnel and leave it running
+ssh -N -L 8001:127.0.0.1:8001 <user>@<gpu machine>
+# 3. Laptop, second terminal: start the app
+AVICENNA_VLM_URL=http://127.0.0.1:8001 uvicorn main:app
+```
+
+- **What leaves the laptop:** the image's pixels and the question. No name, ID or file metadata, but text
+  printed on the image goes with it. The app asks the doctor before the first image of a session.
+  Use public X-rays only: never MIMIC-CXR or real patients on a rented machine.
+- **No disagreement is not confirmation.** In our test both models missed the same moderate pneumothorax.
+- Answers are in English and Russian. MedGemma 1.5's Uzbek was not reliable enough to show.
+- To test the link without a GPU: `python scripts/serve_vlm.py --debug` (tiny random model, nonsense text).
 
 ### Results (MIMIC-CXR test split, 500 seeded studies; to be filled in)
 

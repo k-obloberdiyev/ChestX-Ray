@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { translations } from '../i18n';
-import { apiFetch } from '../api';
+import { apiFetch, remoteAccepted } from '../api';
+import RemoteConsent from './RemoteConsent';
 
 // Draft report (research): current + optional prior X-ray -> draft Findings/Impression, boxes,
 // Grad-CAM, and flags where the classifier and the draft disagree. Nothing here is stored.
@@ -45,6 +46,7 @@ export default function DraftView({ lang = 'uz' }) {
   const [active, setActive] = useState(null); // {kind: 'sentence' | 'box', key}
   const [editing, setEditing] = useState(false);
   const [editedText, setEditedText] = useState('');
+  const [accepted, setAccepted] = useState(remoteAccepted());
 
   useEffect(() => {
     apiFetch('/api/draft/status').then((r) => (r.ok ? r.json() : null)).then(setStatus).catch(() => {});
@@ -60,6 +62,7 @@ export default function DraftView({ lang = 'uz' }) {
 
   useEffect(() => () => camUrl && URL.revokeObjectURL(camUrl), [camUrl]);
 
+  const needsConsent = status?.remote && !accepted;
   const report = result?.report;
   const boxes = report?.boxes || [];
   const sections = useMemo(
@@ -81,6 +84,7 @@ export default function DraftView({ lang = 'uz' }) {
     setEditing(false);
     const form = new FormData();
     form.append('file', current);
+    form.append('remote_ok', accepted);
     if (prior) form.append('prior', prior);
     if (indication.trim()) form.append('indication', indication.trim());
     if (prior && priorReport.trim()) form.append('prior_report', priorReport.trim());
@@ -142,6 +146,8 @@ export default function DraftView({ lang = 'uz' }) {
         </div>
       )}
 
+      {needsConsent && <RemoteConsent lang={lang} onAccept={() => setAccepted(true)} />}
+
       <form onSubmit={submit} className="bg-surface-container-lowest rounded-3xl p-5 border border-outline-variant/20 shadow-sm grid grid-cols-1 lg:grid-cols-2 gap-4">
         <FileField label={t.draft_current} onChange={setCurrent} required />
         <FileField label={t.draft_prior} onChange={setPrior} />
@@ -167,7 +173,7 @@ export default function DraftView({ lang = 'uz' }) {
         <div className="lg:col-span-2 flex items-center gap-3">
           <button
             type="submit"
-            disabled={!current || busy}
+            disabled={!current || busy || needsConsent}
             className="px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-2"
           >
             {busy && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}

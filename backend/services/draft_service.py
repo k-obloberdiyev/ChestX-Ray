@@ -77,9 +77,7 @@ class ReportDrafter:
                 return
             self.vlm = RemoteVLM(url, self.server_cfg["connect_timeout"], self.server_cfg["read_timeout"])
             self.remote, self.vlm_reason = True, None
-        elif not self.enabled():
-            return
-        elif not self._load_local():
+        elif not self.enabled() or not self._load_local():
             return
         self._load_labeler()
 

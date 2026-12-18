@@ -214,7 +214,7 @@ All roadmap phases are written and tested on CPU. What remains needs your resour
 access, the MedGemma terms, a GPU, and a radiologist (see "Your manual items" and each phase's
 checks).
 
-## Phase 9: Real VLM chat (Stage A code done 2026-12-13; Kaggle run pending)
+## Phase 9: Real VLM chat (Stage A tested on Kaggle 2026-12-19; Stage B code done 2026-12-19, GPU run pending)
 Goal: a chat that looks at the X-ray, instead of pasting protocol text. Test first, then connect.
 - `src/cxr/vlm/chat.py`, `configs/chat.yaml`, `configs/prompts/chat.txt`: conversation with the image in
   every call, short history, streamed answers that can be stopped, English first and then translated.
@@ -223,8 +223,7 @@ Goal: a chat that looks at the X-ray, instead of pasting protocol text. Test fir
   - The question is the same for every image and half the answers are "yes", so a model that ignores the
     picture scores 0.50. This replaces the planned image-swap test.
   - It uses the "train" split: nothing is trained on IU X-ray, and "test" stays untouched.
-- `notebooks/kaggle_chat_test.ipynb`: runs it on a free Kaggle GPU with public images only. Dry-run here with
-  the tiny model and a fake Kaggle folder; not yet run on Kaggle or with the real MedGemma.
+- `notebooks/kaggle_chat_test.ipynb`: runs it on a free Kaggle GPU with public images only.
 
 **Kaggle runs (2026-12-18/19, zero-shot, T4, IU X-ray train split, 20 + 20 X-rays per finding).** Results in
 `results/chat_eval/`. Yes/no is scored by forced choice: is "yes" or "no" more likely as the first answer word.
@@ -254,5 +253,26 @@ Text parsing scored MedGemma 2 near 0 only because it opens every answer with "B
 **Verdict:** neither model is reliable enough to answer alone; the classifier matches or beats both on every
 finding. MedGemma 1.5 is the better image reader, MedGemma 2 the better Uzbek writer.
 
-**Decision point:** Stage B (model server, `/api/xray-chat`, chat panel) starts only if the scores and the
-answers look good enough to pay for a GPU.
+**Decision (2026-12-19):** MedGemma 1.5, with the classifier checking every answer.
+
+### Stage B: chat in the app
+- `src/cxr/vlm/serving.py`, `scripts/serve_vlm.py`: the model here or on a GPU machine, same interface. The
+  server listens on localhost only and is reached through an SSH tunnel. A reply without its end marker is an
+  error, so a cut-off answer is never shown as complete. Chat runs without the report adapter.
+- `POST /api/xray-chat` (`backend/services/xray_chat.py`): English answer, then the check, then Russian.
+  The draft page uses the same server.
+- `check_answer` (`src/cxr/hybrid/consistency.py`): flags contradictions, lists high scores the answer does not
+  mention, says "not checked" when there is nothing to compare. CheXbert does not recognise "fluid around the
+  lungs", so `answer_terms` in `configs/hybrid.yaml` maps everyday wording to report terms first.
+- `ChatPanel.jsx`: "X-ray" and "Protocols" tabs, stop button, warnings, English original, remote notice.
+- Differs from the plan: no Uzbek answers (1.5 reversed a finding); the previous X-ray is sent only when the
+  doctor ticks "compare", because only single images were tested.
+
+Tested here with a scripted model server and the tiny model, in the browser and through `serve_vlm.py`.
+**Not yet run with the real MedGemma inside the app:** that needs a GPU machine (steps in README.md).
+
+**Known limits**
+- The check cannot catch what both models miss: on study 3378 (moderate pneumothorax) the classifier scored 0.11.
+- The classifier's cut-off is 0.5 for every finding until `fit_thresholds.py` has run on validation data, so
+  expect false warnings.
+- Next: a cut-off for MedGemma's own yes/no on atelectasis and opacity, fitted on validation X-rays.

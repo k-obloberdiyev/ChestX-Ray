@@ -49,7 +49,9 @@ Frontend: React + Vite. Experiments logged to `results/experiments.csv`.
 - Review: `python scripts/export_review.py --data <jsonl> --dataset iu_xray --pred <a> <b>`, then
   `python scripts/review_summary.py --dir <packet>`
 - App: `uvicorn main:app --reload` (serves the built frontend from `frontend/dist`);
-  `AVICENNA_VLM=1` loads the draft-report model (settings in `configs/app.yaml`)
+  `AVICENNA_VLM=1` loads the model for draft reports and X-ray chat (settings in `configs/app.yaml`)
+- Model on another machine: `python scripts/serve_vlm.py` there (localhost only), an SSH tunnel, then
+  `AVICENNA_VLM_URL=http://127.0.0.1:8001 uvicorn main:app` here (steps in README.md)
 - Frontend: `cd frontend && npm run dev` / `npm run build`
 
 ## Working style
