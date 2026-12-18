@@ -12,6 +12,8 @@ eval:
   n_per_class: 20            # X-rays with and X-rays without each finding
   min_per_class: 8           # fewer than this -> the finding is skipped, the score would be noise
   yes_no_tokens: 8
+  batch_size: 1              # X-rays per step. On a T4, 4 ran out of memory: its attention kernels keep
+                             # the full 4096x4096 image-patch attention in memory, ~1 GB per X-ray
   # question: what the model is asked. mesh: the dataset's own labels (MeSH headings, before any "/").
   # classifier: the DenseNet output for the same finding.
   findings:

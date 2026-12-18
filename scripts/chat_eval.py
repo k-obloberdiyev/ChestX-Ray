@@ -147,8 +147,8 @@ def main() -> None:
     # 1. Yes/no on real X-rays, with the DenseNet on the same images
     start = time.time()
     texts: list[str] = []
-    for i in range(0, len(cases), vlm["batch_size"]):
-        chunk = cases[i:i + vlm["batch_size"]]
+    for i in range(0, len(cases), ev["batch_size"]):
+        chunk = cases[i:i + ev["batch_size"]]
         texts += generate(model, processor, [question(c["finding"], open_image(c)) for c in chunk], ev["yes_no_tokens"])
         print(f"  yes/no {len(texts)}/{len(cases)}  ({(time.time() - start) / len(texts):.1f} s each)", flush=True)
     for case, text in zip(cases, texts, strict=True):
