@@ -88,7 +88,8 @@ def _parse_boxes(text: str) -> list[dict]:
     return boxes
 
 
-def load_vlm(model_id: str, dtype: str = "bfloat16", load_in_4bit: bool = False, device: str | None = None):
+def load_vlm(model_id: str, dtype: str = "bfloat16", load_in_4bit: bool = False, device: str | None = None,
+             device_map: str | None = None):
     """(model, processor) ready for batched generation."""
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
@@ -101,8 +102,12 @@ def load_vlm(model_id: str, dtype: str = "bfloat16", load_in_4bit: bool = False,
         kwargs["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=getattr(torch, dtype))
         kwargs["device_map"] = {"": 0}
+    elif device_map:
+        # "auto" spreads the layers over every visible GPU: a model too big for one GPU (MedGemma 2 E4B,
+        # 16 GB in bf16) fits on two 15 GB T4s. Each step then passes activations from GPU to GPU.
+        kwargs["device_map"] = device_map
     model = AutoModelForImageTextToText.from_pretrained(model_id, **kwargs)
-    if not load_in_4bit:
+    if "device_map" not in kwargs:
         model = model.to(device)
     processor = AutoProcessor.from_pretrained(model_id)
     # Decoder-only batching: pad on the left so every prompt ends right where generation starts.
@@ -114,7 +119,9 @@ def generate(model, processor, batch: list[list[dict]], max_new_tokens: int, do_
     inputs = processor.apply_chat_template(
         batch, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt", padding=True,
     ).to(model.device)
-    inputs["pixel_values"] = inputs["pixel_values"].to(model.dtype)
+    for key, value in inputs.items():  # image tensors in the model's dtype; their names differ per model
+        if torch.is_floating_point(value):
+            inputs[key] = value.to(model.dtype)
     with torch.inference_mode():
         out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=do_sample)
     return processor.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)

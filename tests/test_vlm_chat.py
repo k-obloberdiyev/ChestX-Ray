@@ -10,6 +10,7 @@ from cxr.vlm.chat import (
     answer,
     build_chat_messages,
     hide_thinking,
+    special_tokens,
     stream_chat,
     translation_messages,
     trim_history,
@@ -136,3 +137,24 @@ def test_hide_thinking_streams_without_waiting_for_the_end():
 
 def test_thinking_markers_are_configured():
     assert ["<unused94>", "<unused95>"] in CFG["thinking_markers"]
+
+
+def test_special_tokens_are_removed_but_markers_kept(tiny):
+    _, processor = tiny
+    found = special_tokens(processor.tokenizer, keep=["<eos>"])
+    assert "<end_of_turn>" in found and "<eos>" not in found
+    assert found == sorted(found, key=len, reverse=True)  # longest first, so no token is cut in half
+
+
+def test_streamed_answer_has_no_special_tokens(tiny):
+    model, processor = tiny
+    msgs = build_chat_messages([q("What do you see?")], [("Current:", IMAGE)], "rules", 4)
+    text = answer(model, processor, msgs, 30, thinking=MEDGEMMA_1_5)
+    assert not any(token in text for token in special_tokens(processor.tokenizer))
+
+
+def test_medgemma2_config_matches_the_base_config():
+    base, m2 = (load_config(ROOT / "configs" / name) for name in ("vlm.yaml", "vlm_medgemma2.yaml"))
+    assert m2["model_id"] == "google/medgemma-2-E4B-it" and m2["device_map"] == "auto"
+    assert {k: v for k, v in m2.items() if k not in ("model_id", "device_map")} == \
+        {k: v for k, v in base.items() if k not in ("model_id", "device_map")}

@@ -131,7 +131,8 @@ def main() -> None:
         raise SystemExit("no finding has enough X-rays: check --data-root and the mesh names in configs/chat.yaml")
 
     model, processor = load_vlm(args.model or vlm["model_id"], "float32" if args.debug else vlm["dtype"],
-                                vlm["load_in_4bit"] and not args.debug, "cpu" if args.debug else None)
+                                vlm["load_in_4bit"] and not args.debug, "cpu" if args.debug else None,
+                                None if args.debug else vlm["device_map"])
     system = load_template(cfg["prompt"], ROOT / vlm["prompt_dir"])
     max_new = 8 if args.debug else cfg["max_new_tokens"]
     blank = Image.new("RGB", (896, 896), "black")

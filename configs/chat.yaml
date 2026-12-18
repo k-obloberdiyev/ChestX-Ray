@@ -7,6 +7,7 @@ max_new_tokens: 300
 # MedGemma 1.5 leaked these in a Russian answer on Kaggle (2026-12-18).
 thinking_markers:
   - ["<unused94>", "<unused95>"]
+  - ["<|channel>", "<channel|>"]      # Gemma 4 / MedGemma 2: "<|channel>thought ... <channel|>"
 languages: {uz: "Uzbek (Latin script)", ru: Russian}   # English needs no translation step
 
 # scripts/chat_eval.py: is zero-shot chat good enough to build on? IU X-ray only.

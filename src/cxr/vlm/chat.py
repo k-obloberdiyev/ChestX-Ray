@@ -94,6 +94,13 @@ def hide_thinking(pieces: Iterable[str], markers: Sequence[Sequence[str]]) -> It
         yield buf
 
 
+def special_tokens(tokenizer, keep: Iterable[str] = ()) -> list[str]:
+    """Strings of the tokenizer's special tokens, longest first, except those in `keep`."""
+    found = set(tokenizer.all_special_tokens)
+    found |= {t.content for t in getattr(tokenizer, "added_tokens_decoder", {}).values() if t.special}
+    return sorted(found - set(keep), key=len, reverse=True)
+
+
 def stream_chat(model, processor, messages: list[dict], max_new_tokens: int,
                 stop: threading.Event | None = None, thinking: Sequence[Sequence[str]] = ()) -> Iterator[str]:
     """Yield the answer piece by piece, without reasoning notes between `thinking` markers.
@@ -111,7 +118,11 @@ def stream_chat(model, processor, messages: list[dict], max_new_tokens: int,
     for key, value in inputs.items():  # image tensors (none for text-only requests) in the model's dtype
         if torch.is_floating_point(value):
             inputs[key] = value.to(model.dtype)
-    streamer = TextIteratorStreamer(processor.tokenizer, skip_prompt=True, skip_special_tokens=True)
+    # Special tokens are kept while decoding: a model's thinking markers may be special tokens (Gemma 4:
+    # <|channel> ... <channel|>), and dropping them first would leave the notes in the answer unmarked.
+    # The remaining special tokens (end of turn and so on) are removed after the notes are hidden.
+    streamer = TextIteratorStreamer(processor.tokenizer, skip_prompt=True, skip_special_tokens=False)
+    specials = special_tokens(processor.tokenizer, keep=[m for pair in thinking for m in pair])
     errors: list[Exception] = []
 
     def run() -> None:
@@ -127,7 +138,11 @@ def stream_chat(model, processor, messages: list[dict], max_new_tokens: int,
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
     try:
-        yield from hide_thinking(streamer, thinking)
+        for piece in hide_thinking(streamer, thinking):
+            for token in specials:
+                piece = piece.replace(token, "")
+            if piece:
+                yield piece
     finally:
         stop.set()
         thread.join()
