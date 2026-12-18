@@ -251,7 +251,7 @@ Text parsing scored MedGemma 2 near 0 only because it opens every answer with "B
 - Fixed: MedGemma 1.5's hidden reasoning (`<unused94>thought ...`) no longer reaches the answer.
 - Practical: MedGemma 2 E4B needs 16 GB (two T4s), 280 image tokens (1120 ran out of memory) and transformers 5.
 
-**Verdict:** neither model is reliable enough to answer alone; the classifier is still better on every
+**Verdict:** neither model is reliable enough to answer alone; the classifier matches or beats both on every
 finding. MedGemma 1.5 is the better image reader, MedGemma 2 the better Uzbek writer.
 
 **Decision point:** Stage B (model server, `/api/xray-chat`, chat panel) starts only if the scores and the
