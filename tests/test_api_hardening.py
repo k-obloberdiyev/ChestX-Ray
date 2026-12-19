@@ -343,3 +343,65 @@ def test_multi_frame_file_gets_a_clear_message(client, modality):
     res = _upload(client, _dicom(modality, frames=3), name="scan.dcm")
     assert res.status_code == 400 and "3 ta kadr" in res.json()["detail"]
     assert _upload(client, _dicom(modality, frames=1), name="scan.dcm").status_code == 200
+
+
+# ---------- The report claims a correction only when there was one ----------
+
+CORRECTED = "shifokor tuzatgan"
+
+
+def _report(client, pid):
+    res = client.get(f"/api/pdf/{pid}")
+    assert res.status_code == 200, res.text
+    return res.text
+
+
+@pytest.mark.parametrize("disease, score", [("Pneumonia", 0.2), ("Pneumonia", 0.87654321), ("Effusion", 0.5)])
+def test_uncorrected_scan_is_never_called_corrected(client, monkeypatch, disease, score):
+    from tests.test_fixes import _fake_scores
+
+    _fake_scores(monkeypatch, disease, score)
+    patient = _upload(client).json()
+    assert (patient["diagnosis"] == "Norma") == (score < 0.5)
+    for _ in ("new", "approved"):
+        html = _report(client, patient["id"])
+        assert CORRECTED not in html and f"({patient['probability']}%)" in html
+        client.post(f"/api/approve/{patient['id']}", json={})
+
+
+@pytest.mark.parametrize("scores", [[], None, [{"disease": "Pneumonia", "score": 0.3}]])
+def test_old_scan_without_matching_scores_is_not_called_corrected(client, scores):
+    patient = _upload(client).json()
+    with SessionLocal() as db:
+        db.query(Scan).filter(Scan.patient_id == patient["id"]).one().raw_scores = scores
+        db.commit()
+    assert CORRECTED not in _report(client, patient["id"])
+
+
+@pytest.mark.parametrize("reason", [{}, {"rejection_reason": ""}, {"rejection_reason": "Artefakt"}])
+def test_correction_stays_visible_after_approval(client, reason):
+    pid = _upload(client).json()["id"]
+    client.post(f"/api/disapprove/{pid}", json={"correct_diagnosis": "Silikoz"} | reason)
+    assert CORRECTED in _report(client, pid)
+    client.post(f"/api/approve/{pid}", json={})
+    assert CORRECTED in _report(client, pid)
+
+
+def test_seeded_patients_are_not_called_corrected():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from backend.database.connection import Base
+    from backend.database.models import Patient
+    from backend.init_db import seed_initial_data
+    from backend.services.mappers import patient_to_dict
+    from backend.services.report_generator import ReportGenerator
+
+    engine = create_engine("sqlite://")  # a fresh copy: other tests review the shared demo patients
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        seed_initial_data(db)
+        patients = db.query(Patient).all()
+        assert len(patients) == 2
+        for patient in patients:
+            assert CORRECTED not in ReportGenerator.compile_html_report(patient_to_dict(patient))

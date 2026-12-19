@@ -230,7 +230,7 @@ async def disapprove_report(
     scan.diagnosis = req.correct_diagnosis
     # Keep the English key in sync so statistics count the doctor's diagnosis, not the AI's
     scan.diagnosis_eng = get_pathology_en(req.correct_diagnosis)
-    scan.rejection_reason = req.rejection_reason
+    scan.rejection_reason = req.rejection_reason or ""  # never None: the report knows a corrected scan by it
     scan.approved_by = f"{current_user.username} (Tuzatish: {req.correct_diagnosis})"
     scan.approved_time = datetime.datetime.now().strftime(SCAN_TIME_FORMAT)
     if scan is patient.scans[0]:

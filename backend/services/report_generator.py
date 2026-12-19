@@ -18,7 +18,7 @@ class ReportGenerator:
         Generate a styled HTML diagnostic report based on patient profiles and scan predictions.
         """
         # Filter feasible scores (>= 0.05 or matching the primary diagnosis)
-        raw_scores = patient.get('raw_scores', [])
+        raw_scores = patient.get('raw_scores') or []
         feasible_scores = [
             p for p in raw_scores
             if p.get('score', 0) >= 0.05 or p.get('disease') == patient.get('diagnosis') or p.get('disease_uz') == patient.get('diagnosis')
@@ -41,10 +41,8 @@ class ReportGenerator:
         # The model's score and text describe the model's finding, so they must not stand next to a doctor's correction
         scan = patient['scans'][0] if patient['scans'] else None
         conclusion = f"<strong>{_esc(patient['diagnosis'])}</strong>"
-        is_ai_finding = scan and "Rad etilgan" not in scan['status'] and any(
-            p.get('disease') == scan['diagnosis_eng'] and round(p['score'] * 100, 1) == scan['probability']
-            for p in scan['raw_scores'])
-        if scan and not is_ai_finding:
+        # A later approval replaces the status, but only a correction ever sets rejection_reason (maybe to "")
+        if scan and ("Rad etilgan" in scan['status'] or scan['rejection_reason'] is not None):
             conclusion += " (shifokor tuzatgan, AI natijasi rad etilgan)"
             note_label, note = "Rad etish sababi", scan['rejection_reason'] or "ko'rsatilmagan"
         else:
