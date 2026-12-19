@@ -1,5 +1,9 @@
 # Chest X-Ray VLM Web Integration Guide
 
+> **Outdated. Kept only as an early design note.** AvicennaX does not use Qwen2.5-VL or the code below. The current model server is
+> `scripts/serve_vlm.py` (MedGemma, localhost only): see "X-ray chat" in the [README](README.md). Do not copy the server example: it
+> has no login and accepts connections from any computer.
+
 This guide outlines how to integrate the fine-tuned **Qwen2.5-VL 7B** vision-language model (Stage 2) into your web application backend and frontend.
 
 ---

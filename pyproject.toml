@@ -26,6 +26,7 @@ dependencies = [
     "pdf2image>=1.16.0",
     "pyyaml>=6.0",
     "pandas>=2.0",
+    "scikit-learn",          # the consistency check imports it when the app starts
 ]
 
 [project.optional-dependencies]
@@ -44,7 +45,6 @@ eval = [
     "f1chexbert==0.0.2",
     "radgraph==0.1.18",
     "transformers>=4.50,<5",
-    "scikit-learn",
     "sacrebleu",
     "rouge-score",
 ]
