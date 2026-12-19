@@ -1,7 +1,8 @@
 """Run the VLM here or on another machine, behind one interface.
 
 LocalVLM holds the model. create_app() puts it behind a small HTTP server for the GPU machine, and
-RemoteVLM talks to that server. Both have info() and stream(), so the web app does not care which it has.
+RemoteVLM talks to that server. Both have info(), stream() and yes_probability(), so the web app does not
+care which it has.
 
 The server's reply is one JSON object per line: {"text": piece}, then {"done": true} or {"error": why}.
 The last line matters: an answer cut off by a lost connection can read as a complete one ("No effusion"
@@ -21,7 +22,7 @@ from fastapi.responses import StreamingResponse
 from PIL import Image
 from pydantic import BaseModel
 
-from cxr.vlm.chat import stream_chat
+from cxr.vlm.chat import stream_chat, yes_probability
 
 
 class VLMUnavailable(RuntimeError):
@@ -58,14 +59,19 @@ class LocalVLM:
     def info(self) -> dict:
         return {"model": self.model_id, "adapter": self.adapter}
 
+    def _adapter(self, use: bool):
+        return self.model.disable_adapter() if self.adapter and not use else contextlib.nullcontext()
+
     def stream(self, messages: list[dict], max_new_tokens: int, thinking: Sequence[Sequence[str]] = (),
                use_adapter: bool = False) -> Iterator[str]:
         """use_adapter: the LoRA adapter only learned to write reports, so chat leaves it off."""
-        with self._lock:
-            off = self.model.disable_adapter() if self.adapter and not use_adapter else contextlib.nullcontext()
-            with off, contextlib.closing(
-                    stream_chat(self.model, self.processor, messages, max_new_tokens, thinking=thinking)) as pieces:
-                yield from pieces
+        with self._lock, self._adapter(use_adapter), contextlib.closing(
+                stream_chat(self.model, self.processor, messages, max_new_tokens, thinking=thinking)) as pieces:
+            yield from pieces
+
+    def yes_probability(self, messages: list[dict], yes_words: Sequence[str], no_words: Sequence[str]) -> float:
+        with self._lock, self._adapter(False):
+            return yes_probability(self.model, self.processor, messages, yes_words, no_words)
 
 
 class RemoteVLM:
@@ -101,12 +107,25 @@ class RemoteVLM:
             raise VLMUnavailable(f"model server failed ({type(e).__name__})") from e
         raise VLMUnavailable("the connection ended before the answer was complete")
 
+    def yes_probability(self, messages: list[dict], yes_words: Sequence[str], no_words: Sequence[str]) -> float:
+        body = {"messages": encode_messages(messages), "yes_words": list(yes_words), "no_words": list(no_words)}
+        try:
+            return float(self.client.post("/yes-probability", json=body).raise_for_status().json()["p_yes"])
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            raise VLMUnavailable(f"model server failed ({type(e).__name__})") from e
+
 
 class GenerateRequest(BaseModel):
     messages: list[dict]
     max_new_tokens: int
     thinking: list[list[str]] = []
     use_adapter: bool = False
+
+
+class YesNoRequest(BaseModel):
+    messages: list[dict]
+    yes_words: list[str]
+    no_words: list[str]
 
 
 def create_app(vlm) -> FastAPI:
@@ -130,6 +149,10 @@ def create_app(vlm) -> FastAPI:
                 yield json.dumps({"error": f"{type(e).__name__}: {e}"}) + "\n"
 
         return StreamingResponse(closing_stream(lines(), pieces), media_type="application/x-ndjson")
+
+    @app.post("/yes-probability")
+    def yes_no(req: YesNoRequest) -> dict:
+        return {"p_yes": vlm.yes_probability(decode_messages(req.messages), req.yes_words, req.no_words)}
 
     return app
 

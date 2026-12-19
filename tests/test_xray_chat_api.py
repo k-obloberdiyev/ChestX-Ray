@@ -1,4 +1,5 @@
 """POST /api/xray-chat: answers about a stored X-ray, checked against the classifier."""
+import hashlib
 import json
 from pathlib import Path
 
@@ -19,6 +20,7 @@ PREVIOUS_THEN_CURRENT = ("synthetic_0.png", "synthetic_1.png")
 class FakeVLM:
     def __init__(self, answer="The heart is enlarged.", error=None):
         self.answer, self.error, self.calls = answer, error, []
+        self.p_yes, self.yes_no_calls = 0.9, []
 
     def info(self):
         return {"model": "fake", "adapter": None}
@@ -30,6 +32,13 @@ class FakeVLM:
             yield word + " "
         if self.error:
             raise self.error
+
+
+    def yes_probability(self, messages, yes_words, no_words):
+        self.yes_no_calls.append(messages)
+        if isinstance(self.p_yes, Exception):
+            raise self.p_yes
+        return self.p_yes
 
 
 class FakeLabeler:
@@ -62,6 +71,21 @@ def scans(client):
                           data={"existing_patient_id": PATIENT})
         assert res.status_code == 200, res.text
     return res.json()["scans"]
+
+
+@pytest.fixture
+def cutoffs(monkeypatch, tmp_path):
+    """Write a cut-offs file that matches the running model, prompt and question, with changes if asked."""
+    def write(top=None, **finding):
+        row = {"question": "Is the heart enlarged?", "cutoff": 0.95, "sensitivity": 0.7, "specificity": 0.8, "n": 70}
+        path = tmp_path / "cutoffs.json"
+        path.write_text(json.dumps({"model": "fake", "findings": {"Cardiomegaly": row | finding},
+                                    "system_prompt_sha256": hashlib.sha256(CHAT.prompt.strip().encode()).hexdigest()}
+                                   | (top or {})))
+        monkeypatch.setitem(CHAT.cfg, "yes_cutoffs", str(path))
+
+    monkeypatch.setitem(CHAT.cfg, "yes_cutoffs", str(tmp_path / "missing.json"))
+    return write
 
 
 def ask(client, scan_id, lang="en", text="Is the heart enlarged?", **extra):
@@ -197,3 +221,91 @@ def test_remote_url_must_be_a_tunnel_or_https(monkeypatch, url, ok):
 
 def test_chat_settings():
     assert CHAT.cfg["answer_languages"] == ["en", "ru"]
+
+
+def ready_made(client, scan_id, question_id, text="Yurak kattalashganmi?", **extra):
+    history = [{"role": "user", "text": text, "question_id": question_id}]
+    return ask(client, scan_id, history=history, **extra)
+
+
+def yes_no(evs):
+    return next((e for e in evs if e["type"] == "yes_no"), None)
+
+
+def test_status_lists_the_ready_made_questions_even_without_a_model(client):
+    status = client.get("/api/xray-chat/status").json()
+    assert status["available"] is False
+    groups = [g["id"] for g in status["question_groups"]]
+    assert {"compare", "followup"} <= set(groups) and {q["group"] for q in status["questions"]} == set(groups)
+    assert all(q["id"] and set(q["text"]) == {"uz", "ru", "en"} for q in status["questions"])
+
+
+def test_model_gets_ready_made_questions_in_english(client, vlm, scans, cutoffs):
+    """Also the earlier ones: the page sends the conversation in the doctor's language."""
+    history = [{"role": "user", "text": "Yurak kattalashganmi?", "question_id": "cardiomegaly"},
+               {"role": "assistant", "text": "No."},
+               {"role": "user", "text": "Plevral suyuqlik bormi?", "question_id": "effusion"}]
+    events(ask(client, scans[0]["scan_id"], lang="uz", history=history))
+    texts = [p["text"] for m in vlm.calls[0]["messages"] for p in m["content"] if p["type"] == "text"]
+    assert "Is the heart enlarged?" in texts and any(t.startswith("Is there a pleural effusion?") for t in texts)
+    assert not any("bormi" in t or "kattalashganmi" in t for t in texts)
+
+
+def test_unknown_ready_made_question_is_refused(client, vlm, scans):
+    assert ready_made(client, scans[0]["scan_id"], "no-such-question").status_code == 400
+    assert not vlm.calls
+
+
+def test_tuned_yes_no_comes_before_the_check(client, vlm, scans, cutoffs):
+    """The answer says yes; P(yes) 0.9 is above 0.5 but below the cut-off fitted for this question."""
+    cutoffs()
+    evs = events(ready_made(client, scans[0]["scan_id"], "cardiomegaly", compare=True))
+    assert yes_no(evs) == {"type": "yes_no", "finding": "Cardiomegaly", "p_yes": 0.9, "cutoff": 0.95, "says": "no",
+                           "sensitivity": 0.7, "specificity": 0.8, "n": 70, "answer_says": "yes"}
+    assert [e["type"] for e in evs][-3:] == ["yes_no", "check", "done"]
+    # Asked the way it was measured: one image, no conversation, English.
+    content = vlm.yes_no_calls[0][-1]["content"]
+    assert [p.get("text") for p in content] == [
+        "Chest X-ray (frontal view):", None, "Is the heart enlarged?\nAnswer with one word: yes or no."]
+    current = Image.open(FIXTURES / PREVIOUS_THEN_CURRENT[1]).convert("RGB")
+    assert content[1]["image"].tobytes() == current.tobytes()
+
+
+def test_p_yes_on_the_cut_off_is_a_yes(client, vlm, scans, cutoffs):
+    cutoffs(cutoff=0.9)
+    assert yes_no(events(ready_made(client, scans[0]["scan_id"], "cardiomegaly")))["says"] == "yes"
+
+
+@pytest.mark.parametrize("answer, says", [
+    ("No, the heart is not enlarged.", "no"),  # the first word wins over the stand-in labeler's "enlarged"
+    ("The heart is enlarged.", "yes"), ("This cannot be judged here.", None), ("Nothing to add.", None),
+])
+def test_what_the_written_answer_says(client, vlm, scans, cutoffs, answer, says):
+    cutoffs()
+    vlm.answer = answer
+    assert yes_no(events(ready_made(client, scans[0]["scan_id"], "cardiomegaly")))["answer_says"] == says
+
+
+@pytest.mark.parametrize("top, finding", [
+    ({"model": "another"}, {}), ({"system_prompt_sha256": "0" * 64}, {}), ({"findings": {}}, {}),
+    ({}, {"question": "Is the heart big?"}), ({"findings": None}, {}), ({}, {"cutoff": None}),
+])
+def test_cut_off_for_something_else_is_not_used(client, vlm, scans, cutoffs, top, finding):
+    cutoffs(top, **finding)
+    evs = events(ready_made(client, scans[0]["scan_id"], "cardiomegaly"))
+    assert yes_no(evs) is None and evs[-1]["type"] == "done" and joined(evs, "text")
+
+
+def test_no_tuned_result_without_a_file_or_for_a_typed_question(client, vlm, scans, cutoffs):
+    assert yes_no(events(ready_made(client, scans[0]["scan_id"], "cardiomegaly"))) is None
+    cutoffs()
+    assert yes_no(events(ask(client, scans[0]["scan_id"]))) is None
+    assert not vlm.yes_no_calls
+
+
+def test_failed_yes_no_keeps_the_answer_and_the_check(client, vlm, scans, cutoffs):
+    cutoffs()
+    vlm.p_yes = VLMUnavailable("model server failed")
+    evs = events(ready_made(client, scans[0]["scan_id"], "cardiomegaly"))
+    assert yes_no(evs) is None and joined(evs, "text")
+    assert [e["type"] for e in evs][-2:] == ["check", "done"]
