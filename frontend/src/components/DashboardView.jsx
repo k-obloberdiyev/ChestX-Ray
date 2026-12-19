@@ -213,7 +213,7 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
           <div role="dialog" aria-modal="true" aria-labelledby="patient-modal-title" className="bg-surface-container-lowest rounded-3xl p-4 sm:p-6 shadow-2xl max-w-xl w-full border border-outline-variant/30 flex flex-col gap-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-surface-container-high pb-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+                <div className="w-10 h-10 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary">
                   <span aria-hidden="true" className="material-symbols-outlined">badge</span>
                 </div>
                 <div>
@@ -442,7 +442,7 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
           <div className="bg-surface-container-lowest rounded-[2rem] shadow-lg p-6 flex flex-col h-[560px] lg:h-auto lg:absolute lg:inset-0 border border-primary/10">
             {/* Chatbot Header */}
             <div className="flex items-center gap-3 mb-6 pb-4 border-b border-surface-container-high">
-              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+              <div className="w-10 h-10 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary">
                 <span aria-hidden="true" className="material-symbols-outlined">smart_toy</span>
               </div>
               <div className="flex flex-col">

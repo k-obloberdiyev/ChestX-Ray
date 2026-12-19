@@ -63,7 +63,7 @@ export default function PricingView({ currentUser, lang = 'uz' }) {
       </div>
 
       {/* Pricing Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch pt-4">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8 items-stretch pt-4">
         {plans.map((plan) => (
           <div
             key={plan.id}
@@ -86,7 +86,7 @@ export default function PricingView({ currentUser, lang = 'uz' }) {
               </p>
 
               <div className="mb-6">
-                <div className="flex items-baseline gap-1">
+                <div className="flex flex-wrap items-baseline gap-1 whitespace-nowrap">
                   <span className={`text-3xl font-bold font-geist ${plan.highlight ? 'text-white' : 'text-on-surface'}`}>
                     {plan.price}
                   </span>
