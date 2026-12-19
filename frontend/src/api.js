@@ -32,6 +32,9 @@ export async function apiFetch(url, options = {}) {
 // The server words its errors in Uzbek (a few in English): translate the ones a doctor can meet.
 const SERVER_ERRORS = [
   ['Rasm rangli', 'err_not_xray'],
+  ['Bu DICOM fayl rentgen emas', 'err_not_xray_dicom'],
+  ['DICOM faylda', 'err_dicom_frames'],
+  ['Rasm juda kichik', 'err_image_small'],
   ['Rasm deyarli', 'err_blank_image'],
   ["Qo'llab-quvvatlanmaydigan fayl", 'err_file_type'],
   ['Fayl hajmi', 'err_file_size'],
@@ -41,7 +44,7 @@ const SERVER_ERRORS = [
   ["PDF faylini o'qishda", 'err_file_bad'],
 ];
 
-// What to show for a failed response. `detail` is a list, not text, when the server rejects the form itself.
+// What to show for a failed response. The server's own failures (5xx) have no useful text.
 export async function errorText(res, t) {
   const { detail } = await res.json().catch(() => ({}));
   if (typeof detail !== 'string' || res.status >= 500) return t.err_server;

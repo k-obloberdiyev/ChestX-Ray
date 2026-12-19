@@ -22,6 +22,9 @@ export const translations = {
     err_file_bad: "Faylni o'qib bo'lmadi: u shikastlangan yoki rasm emas.",
     err_not_xray: "Rasm rangli, rentgen suratiga o'xshamaydi. Ko'krak qafasi rentgenini yuklang.",
     err_blank_image: "Rasm deyarli bo'sh. Ko'krak qafasi rentgenini yuklang.",
+    err_not_xray_dicom: "Bu DICOM fayl rentgen emas (masalan, MRT yoki KT). Ko'krak qafasi rentgenini yuklang.",
+    err_dicom_frames: "DICOM faylda bir nechta kadr bor. Bitta tasvirli rentgen faylini yuklang.",
+    err_image_small: "Rasm juda kichik. Ko'krak qafasi rentgenini yuklang.",
     // Login
     login_tagline: "Ko'krak rentgeni bo'yicha tadqiqot prototipi",
     login_title: "Tizimga kirish",
@@ -295,6 +298,9 @@ export const translations = {
     err_file_bad: "Не удалось прочитать файл: он повреждён или не является изображением.",
     err_not_xray: "Изображение цветное и не похоже на рентгеновский снимок. Загрузите снимок грудной клетки.",
     err_blank_image: "Изображение почти пустое. Загрузите снимок грудной клетки.",
+    err_not_xray_dicom: "Этот файл DICOM не рентген (например, МРТ или КТ). Загрузите рентгенограмму грудной клетки.",
+    err_dicom_frames: "В файле DICOM несколько кадров. Загрузите файл с одним снимком.",
+    err_image_small: "Изображение слишком маленькое. Загрузите рентгенограмму грудной клетки.",
     // Login
     login_tagline: "Исследовательский прототип для рентгена грудной клетки",
     login_title: "Вход в систему",
@@ -568,6 +574,9 @@ export const translations = {
     err_file_bad: "The file could not be read: it is damaged or not an image.",
     err_not_xray: "The image is in colour and does not look like an X-ray. Upload a chest X-ray.",
     err_blank_image: "The image is almost blank. Upload a chest X-ray.",
+    err_not_xray_dicom: "This DICOM file is not an X-ray (for example, it may be an MRI or CT). Upload a chest X-ray.",
+    err_dicom_frames: "This DICOM file has several frames. Upload a file with a single X-ray.",
+    err_image_small: "The image is too small. Upload a chest X-ray.",
     // Login
     login_tagline: "Chest X-ray research prototype",
     login_title: "Sign in",

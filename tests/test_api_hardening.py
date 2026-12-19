@@ -267,7 +267,10 @@ def test_the_disease_in_the_question_wins_over_the_patients_diagnosis(client):
     assert all("COPD" in c for c in cited(message="Лечение ХОБЛ", diagnosis="Pnevmoniya"))
 
 
-@pytest.mark.parametrize("message", ["Kardiomegaliyani davolash", "лечение туберкулёза", "lung cancer treatment"])
+@pytest.mark.parametrize("message", [
+    "Kardiomegaliyani davolash", "лечение туберкулёза", "lung cancer treatment",
+    "yurak yetishmovchiligi dorilari", "препараты при сердечной недостаточности", "Astma dorilari dozasi", "bronxit antibiotiklari",
+])
 def test_assistant_never_offers_another_diseases_protocol(client, monkeypatch, message):
     # A language model without a protocol would answer from memory, so it must not be asked
     monkeypatch.setattr("backend.core.rag.rag_engine.generate_qwen_response", lambda **_: pytest.fail("LLM was asked"))

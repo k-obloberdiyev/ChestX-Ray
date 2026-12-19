@@ -24,6 +24,9 @@ DISEASE_NAMES = [re.compile(p) for p in (
     r"\bsil\b|\bsilni|tuberkul|туберкул|tubercul",
     r"saraton|\bрак(а|ом|е|у)?\b|опухол|cancer|tumou?r",
     r"qovurg.?a sin|перелом|fracture",
+    r"yurak yetishmov|сердечн\w* недостаточ|heart failure",
+    r"astma|астм|asthma",
+    r"bronxit|бронхит|bronchit",
 )]
 
 
