@@ -1,7 +1,8 @@
 import io
+
+import numpy as np
 import pytest
 import torch
-import numpy as np
 from PIL import Image
 
 from backend.core.ml.preprocessor import preprocess_image
@@ -57,3 +58,37 @@ def test_preprocess_corrupted_image_bytes():
     corrupted_bytes = img_bytes[: len(img_bytes) // 2]
     with pytest.raises(ValueError):
         preprocess_image(corrupted_bytes, device="cpu")
+
+
+def test_dicom_monochrome1_is_inverted():
+    """MONOCHROME1 DICOMs store bright structures as LOW values; they must come out bright."""
+    import pydicom
+    from pydicom.dataset import Dataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+
+    from backend.utils import validate_and_load_image
+
+    arr = np.zeros((64, 64), dtype=np.uint16)
+    arr[:, 32:] = 4000  # right half: high raw values
+
+    meta = FileMetaDataset()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.1"
+    meta.MediaStorageSOPInstanceUID = generate_uid()
+    ds = Dataset()
+    ds.file_meta = meta
+    ds.SOPClassUID = meta.MediaStorageSOPClassUID
+    ds.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
+    ds.Rows, ds.Columns = arr.shape
+    ds.SamplesPerPixel = 1
+    ds.PhotometricInterpretation = "MONOCHROME1"
+    ds.BitsAllocated, ds.BitsStored, ds.HighBit = 16, 16, 15
+    ds.PixelRepresentation = 0
+    ds.PixelData = arr.tobytes()
+    buf = io.BytesIO()
+    pydicom.dcmwrite(buf, ds, enforce_file_format=True)
+
+    img_np, _ = validate_and_load_image(buf.getvalue())
+    gray = img_np[..., 0]
+    assert gray[:, :32].mean() > 200   # low raw values -> bright
+    assert gray[:, 32:].mean() < 50    # high raw values -> dark

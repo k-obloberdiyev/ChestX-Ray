@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "avicennax"
+version = "0.2.0"
+description = "AvicennaX: chest X-ray drafting aid (DenseNet-121 classifier + MedGemma report drafts). Research only, not for clinical use."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "torch>=2.0.0",
+    "torchvision>=0.15.0",
+    "torchxrayvision>=1.0.0",
+    "fastapi>=0.100.0",
+    "uvicorn>=0.22.0",
+    "pydantic>=2.0.0",
+    "opencv-python>=4.8.0",
+    "pillow>=9.5.0",
+    "matplotlib>=3.7.0",
+    "python-multipart>=0.0.6",
+    "httpx>=0.24.0",
+    "sqlalchemy>=2.0.0",
+    "reportlab>=4.0.0",
+    "pydicom>=2.4.0",
+    "pypdfium2>=4.0.0",
+    "pdf2image>=1.16.0",
+    "pyyaml>=6.0",
+    "pandas>=2.0",
+    "scikit-learn",          # the consistency check imports it when the app starts
+]
+
+[project.optional-dependencies]
+# Installed only on the GPU machine (Phases 4-5). bitsandbytes 4-bit loading needs CUDA.
+vlm = [
+    "transformers>=4.50,<5",
+    "peft",
+    "trl",
+    "accelerate",
+    "bitsandbytes; platform_system != 'Darwin'",
+]
+# Phase 3 scorers. f1chexbert 0.0.2 and radgraph 0.1.18 call tokenizer.encode_plus, which
+# transformers 5 removed, hence the <5 pin. Weights (~1.2 GB CheXbert, ~0.9 GB RadGraph)
+# download to the user cache on first use, not at install.
+eval = [
+    "f1chexbert==0.0.2",
+    "radgraph==0.1.18",
+    "transformers>=4.50,<5",
+    "sacrebleu",
+    "rouge-score",
+]
+dev = ["pytest>=7.4.0", "ruff", "avicennax[eval]"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"

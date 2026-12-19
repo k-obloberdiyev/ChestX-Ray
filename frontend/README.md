@@ -1,16 +1,19 @@
-# React + Vite
+# AvicennaX frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 + Vite 8 + Tailwind CSS 4. Plain JavaScript, no router and no state library: `src/App.jsx` picks the page.
 
-Currently, two official plugins are available:
+| File | What it does |
+|---|---|
+| `src/components/` | One file per page or panel |
+| `src/api.js` | Requests to the backend, with the login token |
+| `src/i18n.js` | Interface text in Uzbek, Russian and English |
+| `dist/` | The built app. It is committed, because `python main.py` serves it |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm ci             # needs Node.js 20.19+ or 22.12+
+npm run dev        # http://localhost:5173, sends API requests to http://localhost:8000
+npx oxlint src     # lint
+npm run build      # rebuild dist/; commit it with your src/ changes
+```
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+How to start the backend is in the [main README](../README.md).

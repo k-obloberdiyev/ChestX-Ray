@@ -1,0 +1,208 @@
+# Chat with MedGemma about an X-ray. Model loading settings (model_id, dtype) come from vlm.yaml.
+prompt: chat                 # configs/prompts/chat.txt, used as the system prompt
+max_turns: 4                 # doctor questions kept per call. MedGemma 1.5 was not optimised for
+                             # multi-turn chat, so long histories are more likely to hurt than help
+max_new_tokens: 300
+# Reasoning notes some models write before answering, hidden from the reader: [start, end] markers.
+# MedGemma 1.5 leaked these in a Russian answer on Kaggle (2026-12-18).
+thinking_markers:
+  - ["<unused94>", "<unused95>"]
+  - ["<|channel>", "<channel|>"]      # Gemma 4 / MedGemma 2: "<|channel>thought ... <channel|>"
+languages: {uz: "Uzbek (Latin script)", ru: Russian}   # English needs no translation step
+# Languages the app shows answers in. Uzbek is left out: in the Kaggle test MedGemma 1.5's Uzbek looped
+# and once reversed a finding. The Uzbek interface shows the English answer and says so.
+answer_languages: [en, ru]
+
+# Cut-offs for the tuned yes/no of ready-made questions that have a `finding`. A missing file, or one made for
+# another model, system prompt or question, means no tuned result is shown.
+yes_cutoffs: configs/chat_cutoffs.json
+
+# Ready-made questions of the X-ray chat, in display order. The doctor sees their own language, the model
+# always gets the English text. Keep them neutral ("Is there ...?"): a question that assumes a finding makes
+# the model agree with it. finding: also ask the yes/no question of eval.findings, so `en` must be the same.
+# The app shows "compare" only when there is an earlier X-ray and "followup" only after an answer.
+question_groups:                  # short names: the panel is about 290 px wide on a laptop
+  - {id: overview, name: {uz: Umumiy, ru: Обзор, en: Overview}}
+  - {id: lungs, name: {uz: "O'pka", ru: Лёгкие, en: Lungs}}
+  - {id: pleura, name: {uz: Plevra, ru: Плевра, en: Pleura}}
+  - {id: heart, name: {uz: Yurak, ru: Сердце, en: Heart}}            # and the mediastinum
+  - {id: bones, name: {uz: "Suyak, moslama", ru: "Кости, устройства", en: "Bones, devices"}}
+  - {id: quality, name: {uz: Surat sifati, ru: Качество, en: Quality}}
+  - {id: compare, name: {uz: Solishtirish, ru: Сравнение, en: Compare}}
+  - {id: followup, name: {uz: Oxirgi javob, ru: Последний ответ, en: Last answer}}
+questions:
+  - id: describe
+    group: overview
+    text:
+      uz: Bu suratda nima ko'rinadi?
+      ru: Что видно на этом снимке?
+      en: What do you see in this X-ray?
+  - id: normal
+    group: overview
+    text:
+      uz: Bu surat me'yordami yoki o'zgarishlar bormi?
+      ru: На снимке норма или есть отклонения?
+      en: Does this X-ray look normal or abnormal?
+  - id: opacity
+    group: lungs
+    finding: Lung Opacity
+    text:
+      uz: O'pkada xiralashish bormi?
+      ru: Есть ли затемнение в лёгких?
+      en: Is there an opacity in the lungs?
+  - id: atelectasis
+    group: lungs
+    finding: Atelectasis
+    text:
+      uz: Atelektaz bormi?
+      ru: Есть ли ателектаз?
+      en: Is there atelectasis?
+  - id: nodule
+    group: lungs
+    text:
+      uz: O'pkada tugun yoki hajmli hosila bormi?
+      ru: Есть ли узел или объёмное образование в лёгких?
+      en: Is there a nodule or a mass in the lungs?
+  - id: edema
+    group: lungs
+    text:
+      uz: O'pka shishi belgilari bormi?
+      ru: Есть ли признаки отёка лёгких?
+      en: Are there signs of pulmonary edema?
+  - id: effusion
+    group: pleura
+    finding: Pleural Effusion
+    text:
+      uz: Plevra bo'shlig'ida suyuqlik bormi?
+      ru: Есть ли плевральный выпот?
+      en: Is there a pleural effusion?
+  - id: pneumothorax
+    group: pleura
+    finding: Pneumothorax
+    text:
+      uz: Pnevmotoraks bormi?
+      ru: Есть ли пневмоторакс?
+      en: Is there a pneumothorax?
+  - id: angles
+    group: pleura
+    text:
+      uz: Qovurg'a-diafragma burchaklari o'tkirmi yoki to'mtoqlashganmi?
+      ru: Рёберно-диафрагмальные углы острые или сглажены?
+      en: Are the costophrenic angles sharp or blunted?
+  - id: cardiomegaly
+    group: heart
+    finding: Cardiomegaly
+    text:
+      uz: Yurak kattalashganmi?
+      ru: Увеличено ли сердце?
+      en: Is the heart enlarged?
+  - id: mediastinum
+    group: heart
+    text:
+      uz: Ko'ks oralig'i kengaymaganmi yoki kengayganmi?
+      ru: Средостение обычной ширины или расширено?
+      en: Is the mediastinum normal in width or widened?
+  - id: trachea
+    group: heart
+    text:
+      uz: Traxeya o'rtadami yoki siljiganmi?
+      ru: Трахея расположена по центру или смещена?
+      en: Is the trachea central or shifted?
+  - id: fracture
+    group: bones
+    text:
+      uz: Qovurg'a yoki o'mrov suyagi sinishi ko'rinadimi?
+      ru: Виден ли перелом рёбер или ключицы?
+      en: Is there a visible rib or clavicle fracture?
+  - id: devices
+    group: bones
+    text:
+      uz: Naycha, kateter yoki o'rnatilgan moslama bormi?
+      ru: Есть ли трубки, катетеры или имплантированные устройства?
+      en: Are there any tubes, lines or implanted devices?
+  - id: quality
+    group: quality
+    text:
+      uz: Surat sifati o'pkani baholash uchun yetarlimi?
+      ru: Достаточно ли качество снимка для оценки лёгких?
+      en: Is the image quality good enough to assess the lungs?
+  - id: position
+    group: quality
+    text:
+      uz: Bemor holati va nafas olish chuqurligi to'g'rimi?
+      ru: Правильны ли укладка и глубина вдоха?
+      en: Are the patient's position and the depth of inspiration adequate?
+  - id: change
+    group: compare
+    text:
+      uz: Oldingi surat bilan solishtirganda o'zgarish bormi?
+      ru: Есть ли изменения по сравнению с предыдущим снимком?
+      en: Is there any change compared with the previous X-ray?
+  - id: heart_change
+    group: compare
+    text:
+      uz: Yurak o'lchami oldingi suratdagidekmi yoki farq qiladimi?
+      ru: Размер сердца такой же, как на предыдущем снимке, или отличается?
+      en: Is the heart size the same as on the previous X-ray or different?
+  - id: evidence
+    group: followup
+    text:
+      uz: Oxirgi javobingiz suratdagi nimaga asoslangan?
+      ru: На что на снимке опирается ваш последний ответ?
+      en: What in the image supports your last answer?
+  - id: limits
+    group: followup
+    text:
+      uz: Oxirgi javobingizda nimani bu suratdan aniq baholab bo'lmaydi?
+      ru: Что в вашем последнем ответе нельзя точно оценить по этому снимку?
+      en: What in your last answer cannot be judged reliably from this X-ray?
+
+# scripts/chat_eval.py: is zero-shot chat good enough to build on? IU X-ray only.
+eval:
+  split: train               # nothing is trained on IU X-ray; "test" stays untouched for final numbers
+  seed: 0
+  n_per_class: 20            # X-rays with and X-rays without each finding
+  min_per_class: 8           # fewer than this -> the finding is skipped, the score would be noise
+  yes_no_tokens: 8
+  # Forced choice: words whose first-token probability counts as a yes or a no answer.
+  yes_words: ["Yes", "yes", " Yes", " yes"]
+  no_words: ["No", "no", " No", " no"]
+  batch_size: 1              # X-rays per step. On a T4, 4 ran out of memory: its attention kernels keep
+                             # the full 4096x4096 image-patch attention in memory, ~1 GB per X-ray
+  # question: what the model is asked. mesh: the dataset's own labels (MeSH headings, before any "/").
+  # classifier: the DenseNet output for the same finding.
+  findings:
+    Pleural Effusion:
+      question: Is there a pleural effusion?
+      mesh: [Pleural Effusion]
+      classifier: Effusion
+    Cardiomegaly:
+      question: Is the heart enlarged?
+      mesh: [Cardiomegaly]
+      classifier: Cardiomegaly
+    Atelectasis:
+      question: Is there atelectasis?
+      mesh: [Pulmonary Atelectasis, Atelectasis]
+      classifier: Atelectasis
+    Pneumothorax:
+      question: Is there a pneumothorax?
+      mesh: [Pneumothorax]
+      classifier: Pneumothorax
+    Lung Opacity:
+      question: Is there an opacity in the lungs?
+      mesh: [Opacity, Consolidation, Infiltrate, Airspace Disease]
+      classifier: Lung Opacity
+  # Open questions for a person to read. Each case is one conversation, so the last question tests
+  # whether the model can follow up on its own answer.
+  open_cases: {en: 5, uz: 2, ru: 2}
+  open_questions:
+    en:
+      - What do you see in this X-ray?
+      - Is there any fluid around the lungs?
+      - What in the image supports your last answer?
+    uz:
+      - Ushbu rentgen suratida nimalarni ko'ryapsiz?
+      - O'pka atrofida suyuqlik bormi?
+    ru:
+      - Что вы видите на этом рентгеновском снимке?
+      - Есть ли жидкость вокруг лёгких?

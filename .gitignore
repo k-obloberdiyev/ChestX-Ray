@@ -48,3 +48,17 @@ htmlcov/
 *.jpg
 *.jpeg
 gradcam_output.png
+
+# Images the app needs at runtime (exceptions to the rules above)
+!frontend/public/logo-icon.png
+!frontend/dist/logo-icon.png
+!static/samples/*.png
+
+# Model weights / large archives (GitHub rejects files over 100 MB)
+*.zip
+
+# Synthetic test fixtures (exception to *.png above)
+!tests/fixtures/*.png
+
+# Generated reports and checkpoints (may be derived from credentialed data)
+outputs/

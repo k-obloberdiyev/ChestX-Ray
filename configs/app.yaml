@@ -1,0 +1,25 @@
+# Where the model runs, for the draft report and the X-ray chat. null: on this machine (see vlm_enabled).
+# A URL: on a GPU machine running scripts/serve_vlm.py, reached through an SSH tunnel. Only https, or
+# http on localhost, is accepted: X-rays must not cross a network unencrypted.
+# Override per run with AVICENNA_VLM_URL=http://127.0.0.1:8001
+vlm_server:
+  url: null
+  connect_timeout: 3       # seconds; a server that is off should be noticed quickly
+  read_timeout: 120        # longest wait for the next piece of text: the first answer also warms up the GPU
+
+# Draft-report feature of the web app (Phase 7). Model settings come from vlm.yaml and hybrid.yaml.
+draft:
+  # Load MedGemma at startup. Needs the [vlm] extra, accepted MedGemma terms + `hf auth login`, and
+  # realistically a GPU. Off: the app still works and the draft page shows classifier results only.
+  # Override per run with AVICENNA_VLM=1 (and AVICENNA_VLM_MODEL=<hf id> for a different model).
+  vlm_enabled: false
+  # Phase 5 LoRA adapter; used when the folder exists, otherwise the zero-shot model.
+  adapter: outputs/checkpoints/medgemma-lora/best
+  # prior: current + prior image and report. prior_hint: also the classifier scores (Phase 6).
+  prompt: prior
+  # MIMIC reports have no boxes, so the fine-tuned model never learns to draw them. A second,
+  # zero-shot pass with the boxes prompt (adapter switched off) supplies them; doubles latency.
+  box_pass: true
+  # CheXbert labels the draft so the classifier can be checked against it (needs the [eval] extra).
+  flags_enabled: true
+  notice: "DRAFT - not for clinical use. AI-generated text for a radiologist to review and edit; it is not a diagnosis."

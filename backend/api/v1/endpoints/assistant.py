@@ -1,21 +1,23 @@
-from typing import Optional
-from fastapi import APIRouter
-from pydantic import BaseModel
+from typing import Annotated, Optional
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field, StringConstraints
 
 from backend.core.rag.rag_engine import query_rag_assistant
+from backend.core.security import get_current_user
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 class ChatRequest(BaseModel):
-    message: str
-    diagnosis: Optional[str] = "Norma"
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    diagnosis: Optional[str] = Field("Norma", max_length=200)
     patient_id: Optional[str] = None
     lang: Optional[str] = "uz"
 
 
 @router.post("/api/chat")
-async def chat_assistant(req: ChatRequest):
+def chat_assistant(req: ChatRequest):
+    # Plain `def`: FastAPI runs it in a worker thread, so a slow/offline LLM server can't block other requests
     """
     Local Offline RAG Medical Q&A Assistant.
     Retrieves official SSV medical protocols & grounds advice locally for 100% data privacy.

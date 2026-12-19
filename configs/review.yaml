@@ -1,0 +1,16 @@
+# Radiologist review packet (Phase 8). Public data only (IU X-ray): MIMIC images and reports
+# may only be seen by credentialed users under the PhysioNet data use agreement.
+n_cases: 50                 # the roadmap asks for 50-100
+seed: 0
+show_reference: false       # judge the draft against the image, not against another report
+title: "AvicennaX draft report review (research, not for clinical use)"
+
+# One row per (case, draft) in ratings.csv. Keep the scale short so 50+ cases stay doable.
+rating_columns:
+  overall: "1 unusable, 2 major edits, 3 minor edits, 4 trivial edits, 5 sign as is"
+  significant_errors: "number of clinically significant errors (missed or false findings)"
+  missed_finding: "y / n: a finding visible on the image is missing"
+  false_finding: "y / n: the draft reports something that is not there"
+  prior_comparison: "y / n / na: the change since the prior is described correctly"
+  flags_useful: "y / n / na: the consistency flags pointed at something worth checking"
+  comments: "free text"

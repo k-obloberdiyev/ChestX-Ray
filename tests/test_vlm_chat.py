@@ -1,0 +1,215 @@
+"""Chat core: history trimming, where the images go, streaming, stopping and error handling."""
+import threading
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from cxr.vlm.chat import (
+    ANSWER_IN_ENGLISH,
+    answer,
+    build_chat_messages,
+    hide_thinking,
+    single_token_ids,
+    special_tokens,
+    stream_chat,
+    translation_messages,
+    trim_history,
+    yes_no_messages,
+    yes_probability,
+)
+from cxr.vlm.infer import load_config, load_template
+
+ROOT = Path(__file__).resolve().parent.parent
+CFG = load_config(ROOT / "configs" / "chat.yaml")
+TINY = "trl-internal-testing/tiny-Gemma3ForConditionalGeneration"
+IMAGE = Image.open(ROOT / "tests" / "fixtures" / "synthetic_0.png")
+
+
+def q(text):
+    return {"role": "user", "text": text}
+
+
+def a(text):
+    return {"role": "assistant", "text": text}
+
+
+@pytest.fixture(scope="module")
+def tiny():
+    pytest.importorskip("transformers")
+    from cxr.vlm.infer import load_vlm
+
+    return load_vlm(TINY, dtype="float32", device="cpu")
+
+
+def test_trim_history_keeps_last_questions_and_starts_on_one():
+    history = [a("greeting"), q("1"), a("1"), q("2"), a("2"), q("3")]
+    assert [h["text"] for h in trim_history(history, 2)] == ["2", "2", "3"]
+    assert trim_history(history, 2)[0]["role"] == "user"
+    assert len(trim_history(history, 10)) == 5  # everything but the greeting
+
+
+@pytest.mark.parametrize("history", [[], [a("hi")], [q("1"), q("2")], [q("1"), a("1")]])
+def test_trim_history_rejects_broken_conversations(history):
+    with pytest.raises(ValueError, match="alternate"):
+        trim_history(history, 4)
+
+
+def test_images_go_in_the_first_kept_turn_even_after_trimming():
+    history = [q("old"), a("old"), q("new"), a("reply"), q("follow-up")]
+    msgs = build_chat_messages(history, [("Prior:", IMAGE), ("Current:", IMAGE)], "rules", max_turns=2)
+    assert [m["role"] for m in msgs] == ["system", "user", "assistant", "user"]
+    assert [c["type"] for c in msgs[1]["content"]] == ["text", "image", "text", "image", "text"]
+    assert msgs[1]["content"][1]["image"].mode == "RGB"
+    assert msgs[1]["content"][-1]["text"] == "new"  # the instruction goes on the last question only
+    assert msgs[-1]["content"][0]["text"] == f"follow-up\n{ANSWER_IN_ENGLISH}"
+
+
+def test_system_prompt_keeps_the_safety_rules():
+    prompt = load_template(CFG["prompt"], ROOT / "configs" / "prompts")
+    for rule in ("only from what is visible", "cannot be judged", "final diagnosis", "drugs, doses"):
+        assert rule in prompt
+
+
+def test_stream_matches_blocking_answer(tiny):
+    model, processor = tiny
+    msgs = build_chat_messages([q("What do you see?")], [("Current:", IMAGE)], "rules", 4)
+    pieces = list(stream_chat(model, processor, msgs, max_new_tokens=8))
+    assert pieces and "".join(pieces).strip() == answer(model, processor, msgs, 8)
+
+
+def test_text_only_translation_request_runs(tiny):
+    model, processor = tiny
+    assert isinstance(answer(model, processor, translation_messages("No effusion.", "Russian"), 4), str)
+
+
+def test_stop_event_ends_generation_early(tiny):
+    model, processor = tiny
+    msgs = build_chat_messages([q("What do you see?")], [("Current:", IMAGE)], "rules", 4)
+    stop = threading.Event()
+    stop.set()
+    stopped = "".join(stream_chat(model, processor, msgs, max_new_tokens=20, stop=stop))
+    full = "".join(stream_chat(model, processor, msgs, max_new_tokens=20))
+    assert full.startswith(stopped) and len(stopped) < len(full) / 2  # one token instead of 20
+
+
+def test_closing_the_stream_stops_the_worker(tiny):
+    model, processor = tiny
+    msgs = build_chat_messages([q("What do you see?")], [("Current:", IMAGE)], "rules", 4)
+    before = threading.active_count()
+    stream = stream_chat(model, processor, msgs, max_new_tokens=5000)
+    next(stream)
+    stream.close()  # what happens when the browser tab closes
+    assert threading.active_count() == before
+
+
+def test_model_error_reaches_the_caller(tiny, monkeypatch):
+    model, processor = tiny
+    monkeypatch.setattr(model, "generate", lambda **_: (_ for _ in ()).throw(RuntimeError("out of memory")))
+    msgs = build_chat_messages([q("Hi")], [], "rules", 4)
+    with pytest.raises(RuntimeError, match="out of memory"):
+        list(stream_chat(model, processor, msgs, 4))
+
+
+MEDGEMMA_1_5 = [["<unused94>", "<unused95>"]]
+LEAK = "<unused94>thought The user asks about fluid. 1. Examine the X-ray...<unused95>На снимке нет жидкости."
+
+
+def _pieces(text, size):
+    return [text[i:i + size] for i in range(0, len(text), size)]
+
+
+@pytest.mark.parametrize("size", [1, 3, 7, 1000])  # markers split across pieces at every position
+def test_hide_thinking_removes_the_leak_seen_on_kaggle(size):
+    assert "".join(hide_thinking(_pieces(LEAK, size), MEDGEMMA_1_5)) == "На снимке нет жидкости."
+
+
+def test_hide_thinking_keeps_text_around_notes_and_drops_unfinished_notes():
+    text = "Before. <unused94>notes<unused95>After. <unused94>cut off by the token lim"
+    assert "".join(hide_thinking(_pieces(text, 2), MEDGEMMA_1_5)) == "Before. After. "
+    assert "".join(hide_thinking(["a < b and <unused9 is not a marker"], MEDGEMMA_1_5)) == \
+        "a < b and <unused9 is not a marker"
+    assert "".join(hide_thinking(_pieces(LEAK, 4), [])) == LEAK  # no markers: unchanged
+
+
+def test_hide_thinking_streams_without_waiting_for_the_end():
+    stream = hide_thinking(iter(["No effusion.", " Heart normal.", "<unused9", "4>x"]), MEDGEMMA_1_5)
+    assert next(stream) == "No effusion."  # yielded at once, not held to the end
+    assert list(stream) == [" Heart normal."]
+
+
+def test_thinking_markers_are_configured():
+    assert ["<unused94>", "<unused95>"] in CFG["thinking_markers"]
+
+
+def test_special_tokens_are_removed_but_markers_kept(tiny):
+    _, processor = tiny
+    found = special_tokens(processor.tokenizer, keep=["<eos>"])
+    assert "<end_of_turn>" in found and "<eos>" not in found
+    assert found == sorted(found, key=len, reverse=True)  # longest first, so no token is cut in half
+
+
+def test_streamed_answer_has_no_special_tokens(tiny):
+    model, processor = tiny
+    msgs = build_chat_messages([q("What do you see?")], [("Current:", IMAGE)], "rules", 4)
+    text = answer(model, processor, msgs, 30, thinking=MEDGEMMA_1_5)
+    assert not any(token in text for token in special_tokens(processor.tokenizer))
+
+
+def test_medgemma2_config_matches_the_base_config():
+    base, m2 = (load_config(ROOT / "configs" / name) for name in ("vlm.yaml", "vlm_medgemma2.yaml"))
+    own = ("model_id", "device_map", "max_memory", "image_tokens")
+    assert m2["model_id"] == "google/medgemma-2-E4B-it" and m2["device_map"] == "auto"
+    assert m2["max_memory"] == {0: "7GiB", 1: "14GiB"} and m2["image_tokens"] == 280
+    assert {k: v for k, v in m2.items() if k not in own} == {k: v for k, v in base.items() if k not in own}
+    assert all(base[k] is None for k in own[1:])  # MedGemma 1.5 keeps its old behaviour
+
+
+def test_image_tokens_refused_for_models_without_the_setting():
+    from cxr.vlm.infer import load_vlm
+
+    with pytest.raises(ValueError, match="fixed number of image tokens"):
+        load_vlm(TINY, dtype="float32", device="cpu", image_tokens=280)
+
+
+def test_yes_probability_is_a_probability_and_deterministic(tiny):
+    model, processor = tiny
+    msgs = build_chat_messages([q("Is there an effusion?")], [("Current:", IMAGE)], "rules", 1, "Yes or no.")
+    p = yes_probability(model, processor, msgs, ["Yes", "yes"], ["No", "no"])
+    assert 0 <= p <= 1 and p == yes_probability(model, processor, msgs, ["Yes", "yes"], ["No", "no"])
+
+
+def test_yes_no_words_need_single_tokens(tiny):
+    model, processor = tiny
+    assert single_token_ids(processor.tokenizer, ["Yes", "certainly-not-one-token-xyz"])
+    assert single_token_ids(processor.tokenizer, ["certainly-not-one-token-xyz"]) == []
+    msgs = build_chat_messages([q("Is there an effusion?")], [], "rules", 1)
+    with pytest.raises(ValueError, match="single token"):
+        yes_probability(model, processor, msgs, ["certainly-not-one-token-xyz"], ["No"])
+
+
+def test_configured_yes_no_words_are_single_tokens(tiny):
+    _, processor = tiny
+    ev = CFG["eval"]
+    assert single_token_ids(processor.tokenizer, ev["yes_words"]) and single_token_ids(processor.tokenizer, ev["no_words"])
+
+
+def test_yes_no_question_keeps_the_wording_the_cut_offs_were_fitted_on():
+    """A cut-off for P(yes) only holds for this exact request. Changing it means fitting them again."""
+    system, user = yes_no_messages("Is there atelectasis?", IMAGE, "rules")
+    assert system == {"role": "system", "content": [{"type": "text", "text": "rules"}]}
+    assert [c.get("text") for c in user["content"]] == [
+        "Chest X-ray (frontal view):", None, "Is there atelectasis?\nAnswer with one word: yes or no."]
+    assert user["content"][1]["image"].tobytes() == IMAGE.convert("RGB").tobytes()
+
+
+def test_ready_made_questions():
+    groups, questions = CFG["question_groups"], CFG["questions"]
+    assert 15 <= len(questions) <= 20 and len({x["id"] for x in questions}) == len(questions)
+    assert {x["group"] for x in questions} == {g["id"] for g in groups}
+    for text in [x["text"] for x in questions] + [g["name"] for g in groups]:
+        assert set(text) == {"uz", "ru", "en"} and all(text.values())
+    for x in questions:  # the tuned yes/no must measure the question the doctor sees
+        if "finding" in x:
+            assert x["text"]["en"] == CFG["eval"]["findings"][x["finding"]]["question"]
+    assert {x["finding"] for x in questions if "finding" in x} == set(CFG["eval"]["findings"])

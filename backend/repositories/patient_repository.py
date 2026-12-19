@@ -1,6 +1,8 @@
+import uuid
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func, desc
+from backend.database.connection import search_key
 from backend.database.models import Patient
 
 
@@ -10,21 +12,6 @@ class PatientRepository:
     def get_by_id(db: Session, patient_id: str) -> Optional[Patient]:
         """Fetch a single patient profile by ID."""
         return db.query(Patient).filter(Patient.id == patient_id).first()
-
-    @staticmethod
-    def get_by_names(db: Session, first_name: str, last_name: str) -> Optional[Patient]:
-        """Fetch a patient profile by first and last name match (case-insensitive)."""
-        return db.query(Patient).filter(
-            func.lower(Patient.first_name) == first_name.lower(),
-            func.lower(Patient.last_name) == last_name.lower()
-        ).first()
-
-    @staticmethod
-    def get_by_full_name(db: Session, name: str) -> Optional[Patient]:
-        """Fetch a patient profile by full name match (case-insensitive)."""
-        return db.query(Patient).filter(
-            func.lower(Patient.name) == name.lower()
-        ).first()
 
     @staticmethod
     def get_all(db: Session) -> List[Patient]:
@@ -39,15 +26,15 @@ class PatientRepository:
     @staticmethod
     def search(db: Session, query_str: str) -> List[Patient]:
         """Search patients by name, first name, last name, or ID."""
-        q_clean = query_str.strip().lower()
+        q_clean = search_key(query_str.strip())
         if not q_clean:
             return PatientRepository.get_recent(db)
         return db.query(Patient).filter(
             or_(
-                func.lower(Patient.name).contains(q_clean),
-                func.lower(Patient.first_name).contains(q_clean),
-                func.lower(Patient.last_name).contains(q_clean),
-                func.lower(Patient.id).contains(q_clean)
+                func.instr(func.search_key(Patient.name), q_clean) > 0,
+                func.instr(func.search_key(Patient.first_name), q_clean) > 0,
+                func.instr(func.search_key(Patient.last_name), q_clean) > 0,
+                func.instr(func.search_key(Patient.id), q_clean) > 0
             )
         ).order_by(desc(Patient.id)).all()
 
@@ -55,6 +42,14 @@ class PatientRepository:
     def count(db: Session) -> int:
         """Get the total count of patients in the database."""
         return db.query(Patient).count()
+
+    @staticmethod
+    def new_unique_id(db: Session) -> str:
+        """Generate a patient ID (MX-XXXXXX) that is not already in use."""
+        while True:
+            pid = f"MX-{uuid.uuid4().hex[:6].upper()}"
+            if not PatientRepository.get_by_id(db, pid):
+                return pid
 
     @staticmethod
     def add(db: Session, patient: Patient) -> Patient:

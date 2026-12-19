@@ -1,0 +1,33 @@
+# Hybrid consistency layer (Phase 6): classifier scores vs. findings in the draft report.
+
+# torchxrayvision pathology -> CheXbert label, only for findings both models name.
+# Left out (no CheXbert twin): Infiltration, Emphysema, Fibrosis, Nodule, Mass, Hernia,
+# Pleural_Thickening. CheXbert's Lung Lesion does cover nodules and masses, but the classifier
+# has its own Lung Lesion output trained on the same CheXpert/MIMIC definition, so we use that.
+label_map:
+  Enlarged Cardiomediastinum: Enlarged Cardiomediastinum
+  Cardiomegaly: Cardiomegaly
+  Lung Opacity: Lung Opacity
+  Lung Lesion: Lung Lesion
+  Edema: Edema
+  Consolidation: Consolidation
+  Pneumonia: Pneumonia
+  Atelectasis: Atelectasis
+  Pneumothorax: Pneumothorax
+  Effusion: Pleural Effusion
+  Fracture: Fracture
+
+# torchxrayvision outputs are calibrated so 0.5 is its own operating point. Used for a label
+# until thresholds are fitted, and for labels validation has too few positives to fit.
+default_threshold: 0.5
+min_positives: 10                     # fewer positive validation studies -> keep the default
+thresholds_path: outputs/hybrid/thresholds.json
+
+# Chat answers use everyday words that CheXbert, trained on reports, does not recognise: it finds no
+# label in "there is no fluid around the lungs". [pattern, report term], applied before labelling.
+# Wording not covered here ends up as "not checked" in the app, never as agreement.
+answer_terms:
+  - ['\b(?:pleural )?fluid (?:is |seen |visible |present |collecting |accumulation )*(?:around|surrounding|outside) (?:the |your |either |both |one )*(?:left |right )?lungs?\b', pleural effusion]
+  - ['\bfluid (?:accumulation |collection )?in the (?:left |right )?pleural (?:space|cavity)\b', pleural effusion]
+  - ['\bcollapsed (?:left |right )?lung\b', pneumothorax]
+  - ['\bair (?:in|within) the (?:left |right )?pleural (?:space|cavity)\b', pneumothorax]

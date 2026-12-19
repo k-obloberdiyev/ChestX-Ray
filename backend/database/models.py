@@ -14,7 +14,7 @@ class Patient(Base):
     name = Column(String, nullable=False, index=True)
     age = Column(Integer, nullable=False)
     gender = Column(String, nullable=False)
-    phone = Column(String, nullable=True, default="+998 90 123-45-67")
+    phone = Column(String, nullable=True)
     medical_status = Column(String, nullable=True, default="Nazoratda")
     created_at = Column(String, nullable=True)
     status = Column(String, nullable=True, default="Kutilmoqda")
@@ -41,6 +41,7 @@ class Scan(Base):
     status = Column(String, nullable=False, default="Ko'rik kutilmoqda")
     approved_by = Column(String, nullable=True)
     approved_time = Column(String, nullable=True)
+    rejection_reason = Column(String, nullable=True)
     raw_scores = Column(JSON, nullable=False)
     findings = Column(JSON, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
@@ -60,5 +61,23 @@ class User(Base):
     is_subscribed = Column(Integer, default=0)  # 1 = Subscribed, 0 = Unpaid
     plan_name = Column(String, default="None")  # "SaaS Obunasi", "Token-based", "None"
     scan_tokens = Column(Integer, default=0)
-    card_number = Column(String, default="4916 9903 3783 3237")
+    card_number = Column(String, nullable=True)  # masked: last four digits only
     created_at = Column(String, nullable=True)
+
+
+class AuthSession(Base):
+    """Login session. Only a SHA-256 hash of the bearer token is stored."""
+    __tablename__ = "auth_sessions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    token_hash = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+
+
+class AppSecret(Base):
+    """Random keys the server makes for itself on first use."""
+    __tablename__ = "app_secrets"
+
+    name = Column(String, primary_key=True)
+    value = Column(String, nullable=False)

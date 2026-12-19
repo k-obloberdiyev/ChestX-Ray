@@ -1,0 +1,196 @@
+{
+  "model": "google/medgemma-2-E4B-it",
+  "image_tokens": 280,
+  "split": "train",
+  "skipped": {},
+  "overall": {
+    "medgemma": {
+      "balanced_accuracy": 0.62,
+      "margin_95": 0.054,
+      "sensitivity": 0.323,
+      "specificity": 0.917,
+      "n": 192,
+      "unclear": 0,
+      "auc": 0.695
+    },
+    "medgemma_free_text": {
+      "balanced_accuracy": 0.005,
+      "margin_95": 0.01,
+      "sensitivity": 0.01,
+      "specificity": 0.0,
+      "n": 192,
+      "unclear": 191
+    },
+    "densenet": {
+      "balanced_accuracy": 0.766,
+      "margin_95": 0.059,
+      "sensitivity": 0.708,
+      "specificity": 0.823,
+      "n": 192,
+      "unclear": 0,
+      "auc": 0.846
+    }
+  },
+  "findings": {
+    "Pleural Effusion": {
+      "medgemma": {
+        "balanced_accuracy": 0.775,
+        "margin_95": 0.109,
+        "sensitivity": 0.55,
+        "specificity": 1.0,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.896
+      },
+      "medgemma_free_text": {
+        "balanced_accuracy": 0.0,
+        "margin_95": 0.0,
+        "sensitivity": 0.0,
+        "specificity": 0.0,
+        "n": 40,
+        "unclear": 40
+      },
+      "densenet": {
+        "balanced_accuracy": 0.9,
+        "margin_95": 0.093,
+        "sensitivity": 0.9,
+        "specificity": 0.9,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.98
+      },
+      "blank_image": {
+        "p_yes": 0.1401,
+        "text": "Based on the provided chest X-ray"
+      }
+    },
+    "Cardiomegaly": {
+      "medgemma": {
+        "balanced_accuracy": 0.6,
+        "margin_95": 0.131,
+        "sensitivity": 0.35,
+        "specificity": 0.85,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.754
+      },
+      "medgemma_free_text": {
+        "balanced_accuracy": 0.0,
+        "margin_95": 0.0,
+        "sensitivity": 0.0,
+        "specificity": 0.0,
+        "n": 40,
+        "unclear": 40
+      },
+      "densenet": {
+        "balanced_accuracy": 0.8,
+        "margin_95": 0.123,
+        "sensitivity": 0.85,
+        "specificity": 0.75,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.882
+      },
+      "blank_image": {
+        "p_yes": 0.5621,
+        "text": "Based on the provided chest X-ray"
+      }
+    },
+    "Atelectasis": {
+      "medgemma": {
+        "balanced_accuracy": 0.6,
+        "margin_95": 0.131,
+        "sensitivity": 0.35,
+        "specificity": 0.85,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.794
+      },
+      "medgemma_free_text": {
+        "balanced_accuracy": 0.0,
+        "margin_95": 0.0,
+        "sensitivity": 0.0,
+        "specificity": 0.0,
+        "n": 40,
+        "unclear": 40
+      },
+      "densenet": {
+        "balanced_accuracy": 0.725,
+        "margin_95": 0.138,
+        "sensitivity": 0.75,
+        "specificity": 0.7,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.792
+      },
+      "blank_image": {
+        "p_yes": 0.2016,
+        "text": "Based on the provided chest X-ray"
+      }
+    },
+    "Pneumothorax": {
+      "medgemma": {
+        "balanced_accuracy": 0.5,
+        "margin_95": 0.0,
+        "sensitivity": 0.0,
+        "specificity": 1.0,
+        "n": 32,
+        "unclear": 0,
+        "auc": 0.686
+      },
+      "medgemma_free_text": {
+        "balanced_accuracy": 0.0,
+        "margin_95": 0.0,
+        "sensitivity": 0.0,
+        "specificity": 0.0,
+        "n": 32,
+        "unclear": 32
+      },
+      "densenet": {
+        "balanced_accuracy": 0.75,
+        "margin_95": 0.135,
+        "sensitivity": 0.562,
+        "specificity": 0.938,
+        "n": 32,
+        "unclear": 0,
+        "auc": 0.828
+      },
+      "blank_image": {
+        "p_yes": 0.1065,
+        "text": "Based on the provided chest X-ray"
+      }
+    },
+    "Lung Opacity": {
+      "medgemma": {
+        "balanced_accuracy": 0.6,
+        "margin_95": 0.12,
+        "sensitivity": 0.3,
+        "specificity": 0.9,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.61
+      },
+      "medgemma_free_text": {
+        "balanced_accuracy": 0.025,
+        "margin_95": 0.048,
+        "sensitivity": 0.05,
+        "specificity": 0.0,
+        "n": 40,
+        "unclear": 39
+      },
+      "densenet": {
+        "balanced_accuracy": 0.65,
+        "margin_95": 0.134,
+        "sensitivity": 0.45,
+        "specificity": 0.85,
+        "n": 40,
+        "unclear": 0,
+        "auc": 0.785
+      },
+      "blank_image": {
+        "p_yes": 0.1733,
+        "text": "Based on the provided chest X-ray"
+      }
+    }
+  }
+}

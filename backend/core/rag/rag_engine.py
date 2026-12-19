@@ -1,6 +1,26 @@
 from typing import Dict, Any, List, Optional
-from backend.core.rag.vector_store import get_vector_store
+from backend.core.rag.vector_store import get_vector_store, named_diseases
 from backend.core.rag.qwen_llm import generate_qwen_response
+
+
+LLM_SAFETY_NOTICE = {
+    "uz": "⚠️ *AI tomonidan yaratilgan matn. Har qanday dori va doza shifokor tomonidan rasmiy protokol bo'yicha tekshirilishi shart.*",
+    "ru": "⚠️ *Текст сгенерирован ИИ. Любые препараты и дозировки должны быть проверены врачом по официальному протоколу.*",
+    "en": "⚠️ *AI-generated text. Any drug or dose must be verified by a physician against the official protocol.*",
+}
+
+
+NO_PROTOCOL = {
+    "uz": ("Bu savol bo'yicha bazada protokol topilmadi, shuning uchun tavsiya berilmaydi.\n\n"
+           "Bazada quyidagilar bor: pnevmoniya, pnevmotoraks, o'pka shishi, atelektaz, plevral efuziya, SOO'K. "
+           "Savolda kasallik nomini yozing yoki rasmiy protokolga murojaat qiling."),
+    "ru": ("По этому вопросу в базе нет протокола, поэтому рекомендация не даётся.\n\n"
+           "В базе есть: пневмония, пневмоторакс, отёк лёгких, ателектаз, плевральный выпот, ХОБЛ. "
+           "Укажите в вопросе название заболевания или обратитесь к официальному протоколу."),
+    "en": ("The protocol base has nothing on this question, so no recommendation is given.\n\n"
+           "It covers pneumonia, pneumothorax, pulmonary edema, atelectasis, pleural effusion and COPD. "
+           "Name the disease in your question, or consult the official protocol."),
+}
 
 
 def query_rag_assistant(
@@ -14,7 +34,8 @@ def query_rag_assistant(
     Retrieves matching SSV protocols from local vector store and synthesizes grounded answer via Qwen.
     """
     vector_store = get_vector_store()
-    search_query = f"{diagnosis} {user_message}"
+    # A disease named in the question is what the doctor is asking about, whatever this patient has
+    search_query = user_message if named_diseases(user_message) else f"{diagnosis} {user_message}"
     matched_results = vector_store.search(search_query, top_k=2, lang=lang)
 
     context_chunks = []
@@ -34,67 +55,45 @@ def query_rag_assistant(
         else:
             context_chunks.append(f"📌 {doc.get('title_uz')}:\n{doc.get('content_uz')}")
 
-    # Pass context + prompt to Qwen LLM
+    # Pass context + prompt to Qwen LLM. Without a protocol it could only answer from memory, so it is not asked.
     qwen_res = generate_qwen_response(
         user_query=user_message,
         context_chunks=context_chunks,
         diagnosis=diagnosis,
         lang=lang
-    )
+    ) if context_chunks else {"status": "no_protocol"}
 
     if qwen_res["status"] == "success" and qwen_res.get("text"):
-        reply = qwen_res["text"]
+        # LLM text can still be wrong even when grounded, so it always carries the physician-verification notice
+        reply = qwen_res["text"] + "\n\n" + LLM_SAFETY_NOTICE.get(lang, LLM_SAFETY_NOTICE["uz"])
         model_source = qwen_res["source"]
     elif context_chunks:
         model_source = "Local Vector RAG Engine"
         context_str = "\n\n".join(context_chunks)
         if lang == "ru":
             reply = (
-                f"📌 **Источник**: Национальный клинический протокол Минздрава РУз (Приказ №180, 2025)\n\n"
-                f"### 📋 Клинические Рекомендации по Диагнозу [{diagnosis}]:\n\n"
+                f"### 📋 Найдено в базе протоколов:\n\n"
                 f"{context_str}\n\n"
                 f"### 🚨 Важное Замечание:\n"
                 f"• Назначение и коррекция лекарственных средств подлежат обязательной верификации врачом-пульмонологом."
             )
         elif lang == "en":
             reply = (
-                f"📌 **Source**: Uzbekistan MOH National Clinical Protocol (Order No. 180, 2025)\n\n"
-                f"### 📋 Clinical Guideline for [{diagnosis}]:\n\n"
+                f"### 📋 Found in the protocol base:\n\n"
                 f"{context_str}\n\n"
                 f"### 🚨 Important Notice:\n"
                 f"• All medication regimens and dosage adjustments require attending physician confirmation."
             )
         else:
             reply = (
-                f"📌 **Manba**: O'zbekiston SSV Milliy Klinik Protokoli (180-sonli buyruq, 2025)\n\n"
-                f"### 📋 [{diagnosis}] Bo'yicha Milliy Klinik Tavsiyalar:\n\n"
+                f"### 📋 Protokollar bazasidan topildi:\n\n"
                 f"{context_str}\n\n"
                 f"### 🚨 Muhim Eslatma:\n"
                 f"• Barcha dori-darmon tayinlovlari va dozalash sxemalari vrach-pulmonolog ko'rigi orqali tasdiqlanishi shart."
             )
     else:
         model_source = "Local Vector RAG Engine"
-        if lang == "ru":
-            reply = (
-                f"📌 **Источник**: Минздрав РУз (Приказ №180)\n\n"
-                f"### 📋 Рекомендация при [{diagnosis}]:\n\n"
-                f"• Проведение консультации пульмонолога и повторная рентгенография ОГК через 7-10 дней.\n"
-                f"• Оценка клиники и лаборатории (СРБ, ОАК)."
-            )
-        elif lang == "en":
-            reply = (
-                f"📌 **Source**: Uzbekistan MOH Guidelines (Order No. 180)\n\n"
-                f"### 📋 Directive for [{diagnosis}]:\n\n"
-                f"• Specialist pulmonologist consultation and follow-up chest X-ray in 7-10 days.\n"
-                f"• Complete blood count and CRP inflammatory markers evaluation."
-            )
-        else:
-            reply = (
-                f"📌 **Manba**: O'zbekiston SSV Standarti (180-sonli buyruq)\n\n"
-                f"### 📋 [{diagnosis}] Bo'yicha Tavsiya:\n\n"
-                f"• Vrach-pulmonolog ko'rigi va 7-10 kundan so'ng qayta rentgen tahlili o'tkazish.\n"
-                f"• Umumiy qon va SRO (C-reaktiv oqsil) laborator tahlillarini nazorat qilish."
-            )
+        reply = NO_PROTOCOL.get(lang, NO_PROTOCOL["uz"])
 
     return {
         "message": reply,

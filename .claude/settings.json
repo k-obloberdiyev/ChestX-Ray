@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/datasets/mimic-cxr/**)",
+      "Read(./outputs/**)",
+      "Read(./uploads/**)",
+      "Read(./chest_xray.db)",
+      "Bash(*mimic-cxr*)",
+      "Bash(*outputs/*)",
+      "Bash(*uploads/*)",
+      "Bash(*chest_xray.db*)"
+    ]
+  }
+}

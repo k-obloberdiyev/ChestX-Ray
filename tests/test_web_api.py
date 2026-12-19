@@ -43,11 +43,12 @@ def test_api_history_and_details(client):
 
 def test_api_approve_and_pdf(client):
     """Test POST /api/approve/{id} and GET /api/pdf/{id} endpoints."""
-    res_appr = client.post("/api/approve/MX-8924", json={"doctor_name": "Dr. Test Doctor"})
+    res_appr = client.post("/api/approve/MX-8924", json={})
     assert res_appr.status_code == 200
     appr_data = res_appr.json()
     assert appr_data["status"] == "Tasdiqlangan"
-    assert appr_data["approved_by"] == "Dr. Test Doctor"
+    # Recorded under the logged-in doctor's name, not a name sent by the client
+    assert appr_data["approved_by"] == "Bosh Shifokor (Admin)"
 
     res_pdf = client.get("/api/pdf/MX-8924")
     assert res_pdf.status_code == 200
@@ -90,15 +91,13 @@ def test_patient_search_and_multiscan_upload(client):
 
 def test_dicom_and_pdf_upload_support(client):
     """Test POST /api/upload with .dcm and .pdf file extensions."""
-    import pypdfium2 as pdfium
-    from PIL import Image
     import io
 
-    # Create dummy PDF bytes
-    pdf = pdfium.PdfDocument.new()
-    page = pdf.new_page(width=300, height=300)
+    from PIL import Image
+
+    # PDF containing an image (a blank page is now rejected as "not an X-ray")
     pdf_bytes = io.BytesIO()
-    pdf.save(pdf_bytes)
+    Image.open(io.BytesIO(create_dummy_image_bytes(mode="L", size=(300, 300)))).save(pdf_bytes, format="PDF")
 
     files = {"file": ("xray_report.pdf", pdf_bytes.getvalue(), "application/pdf")}
     res_pdf = client.post("/api/upload", files=files)

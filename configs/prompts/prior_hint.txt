@@ -1,0 +1,16 @@
+Current frontal chest X-ray:
+<current_image>
+Prior frontal chest X-ray of the same patient:
+<prior_image>
+Prior report:
+{prior_report}
+
+Indication: {indication}
+
+Scores from an independent image classifier for the current X-ray. It can be wrong; trust what you see in the image over these scores:
+{classifier_hint}
+
+Write the report for the CURRENT X-ray and describe any change since the prior study.
+Use exactly two sections:
+FINDINGS: <findings>
+IMPRESSION: <impression>

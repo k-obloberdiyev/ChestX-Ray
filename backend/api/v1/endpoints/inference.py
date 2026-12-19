@@ -1,15 +1,17 @@
 import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException, Response, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from backend.config import MODEL_NAME, MAX_IMAGE_SIZE_BYTES
 from backend.core.ml.model_manager import get_device
 from backend.core.ml.inference_engine import run_inference
 from backend.core.ml.cam_generator import generate_gradcam
+from backend.core.security import get_current_user
 from backend.database.connection import get_db
 from backend.repositories.patient_repository import PatientRepository
-from backend.services.mappers import patient_to_dict
+from backend.services.scan_images import read_scan_image
 from backend.schemas import HealthResponse, PredictResponse, AnalyzeResponse, ErrorResponse
 
 logger = logging.getLogger("chest_xray_backend")
@@ -35,6 +37,7 @@ async def health_check():
 
 @router.post(
     "/predict",
+    dependencies=[Depends(get_current_user)],
     response_model=PredictResponse,
     responses={
         400: {"model": ErrorResponse, "description": "Invalid image or corrupted upload"},
@@ -48,16 +51,17 @@ async def predict(file: UploadFile = File(...)):
     if not file or not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing uploaded image file.")
 
-    contents = await file.read()
-    if len(contents) > MAX_IMAGE_SIZE_BYTES:
+    if file.size > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds maximum limit.")
+    contents = await file.read()
 
-    result = run_inference(contents)
+    result = await run_in_threadpool(run_inference, contents)
     return PredictResponse(**result)
 
 
 @router.post(
     "/analyze",
+    dependencies=[Depends(get_current_user)],
     response_model=AnalyzeResponse,
     responses={
         400: {"model": ErrorResponse, "description": "Invalid image or corrupted upload"},
@@ -71,11 +75,11 @@ async def analyze(file: UploadFile = File(...)):
     if not file or not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing uploaded image file.")
 
-    contents = await file.read()
-    if len(contents) > MAX_IMAGE_SIZE_BYTES:
+    if file.size > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds maximum limit.")
+    contents = await file.read()
 
-    raw_result = run_inference(contents)
+    raw_result = await run_in_threadpool(run_inference, contents)
     return AnalyzeResponse(
         model=raw_result["model"],
         pathologies=raw_result["predictions"]
@@ -84,6 +88,7 @@ async def analyze(file: UploadFile = File(...)):
 
 @router.post(
     "/gradcam",
+    dependencies=[Depends(get_current_user)],
     response_class=Response,
     responses={
         200: {"content": {"image/png": {}}, "description": "PNG image containing Grad-CAM heatmap overlay"},
@@ -101,11 +106,11 @@ async def gradcam(
     if not file or not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing uploaded image file.")
 
-    contents = await file.read()
-    if len(contents) > MAX_IMAGE_SIZE_BYTES:
+    if file.size > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds maximum limit.")
+    contents = await file.read()
 
-    png_bytes, selected_disease = generate_gradcam(contents, disease=disease)
+    png_bytes, selected_disease = await run_in_threadpool(generate_gradcam, contents, disease=disease)
     return Response(
         content=png_bytes,
         media_type="image/png",
@@ -113,8 +118,10 @@ async def gradcam(
     )
 
 
-@router.get("/api/gradcam/{patient_id}/{disease}")
-async def dynamic_gradcam_for_disease(patient_id: str, disease: str, db: Session = Depends(get_db)):
+@router.get("/api/gradcam/{patient_id}/{disease}", dependencies=[Depends(get_current_user)])
+async def dynamic_gradcam_for_disease(
+    patient_id: str, disease: str, scan_id: Optional[str] = None, db: Session = Depends(get_db)
+):
     """
     Generate dynamic Grad-CAM heatmap overlay for a specific requested disease on a patient's X-ray.
     """
@@ -122,22 +129,16 @@ async def dynamic_gradcam_for_disease(patient_id: str, disease: str, db: Session
     if not patient:
         raise HTTPException(status_code=404, detail="Bemor topilmadi")
 
-    patient_dict = patient_to_dict(patient)
-    # Get PROJECT_ROOT by resolving it relative to this file path
-    import os
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(BASE_DIR)))
-    original_rel_path = patient_dict["original_image"].lstrip("/")
-    original_full_path = os.path.join(PROJECT_ROOT, original_rel_path)
-
-    if not os.path.exists(original_full_path):
+    # Use the scan the doctor is viewing; default to the latest
+    scans = [s for s in patient.scans if not scan_id or s.scan_id == scan_id]
+    if not scans:
+        raise HTTPException(status_code=404, detail="Rentgen tahlili topilmadi")
+    image_bytes = read_scan_image(scans[0].original_image)
+    if image_bytes is None:
         raise HTTPException(status_code=404, detail="Original rentgen fayli topilmadi")
 
-    with open(original_full_path, "rb") as f:
-        image_bytes = f.read()
-
     try:
-        gradcam_bytes, selected_disease = generate_gradcam(image_bytes, disease=disease)
+        gradcam_bytes, selected_disease = await run_in_threadpool(generate_gradcam, image_bytes, disease=disease)
         return Response(
             content=gradcam_bytes,
             media_type="image/png",
