@@ -1,5 +1,6 @@
 """Zero-shot chat evaluation: label parsing, balanced sampling, scoring, and the script end to end."""
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -107,13 +108,25 @@ def test_script_debug_run(tmp_path):
     assert "DenseNet was trained on data that includes this dataset" in res.stdout
 
 
+def test_yes_no_only_on_another_split(tmp_path):
+    """What fit_chat_cutoffs.py is fed: the split asked for, and no open questions."""
+    pytest.importorskip("transformers")
+    data, out = _dataset(tmp_path / "iu"), tmp_path / "out"
+    cmd = [sys.executable, str(ROOT / "scripts" / "chat_eval.py"), "--debug", "--model", TINY, "--yes-no-only",
+           "--data-root", str(data), "--out", str(out), "--split"]
+    res = subprocess.run([*cmd, "train"], capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stderr[-3000:]
+    assert json.loads((out / "results.json").read_text())["split"] == "train"
+    assert (out / "yes_no.csv").exists() and not (out / "open_answers.md").exists()
+
+
 def test_kaggle_notebook_is_clean_and_matches_the_script():
     cells = json.loads((ROOT / "notebooks" / "kaggle_chat_test.ipynb").read_text())["cells"]
     code = [c for c in cells if c["cell_type"] == "code"]
     assert all(c["outputs"] == [] and c["execution_count"] is None for c in code)  # no results or tokens in git
     text = "".join(line for c in code for line in c["source"])
     script = (ROOT / "scripts" / "chat_eval.py").read_text()
-    command = next(line for line in text.splitlines() if "scripts/chat_eval.py" in line)
-    flags = [word for word in command.split() if word.startswith("--")]
+    cell = next("".join(c["source"]) for c in code if "scripts/chat_eval.py" in "".join(c["source"]))
+    flags = re.findall(r"--[a-z][a-z-]*", cell)
     assert flags and all(f'"{flag}"' in script for flag in flags)
     assert "hf_" not in text and "mimic" not in text.lower()
