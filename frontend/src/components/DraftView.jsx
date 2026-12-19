@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { translations } from '../i18n';
-import { apiFetch, remoteAccepted } from '../api';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getPathologyTranslation, translations } from '../i18n';
+import { apiFetch, errorText, remoteAccepted } from '../api';
 import RemoteConsent from './RemoteConsent';
 
 // Draft report (research): current + optional prior X-ray -> draft Findings/Impression, boxes,
@@ -15,7 +15,7 @@ const linked = (sentence, box) => {
   return words.length > 0 && words.every((w) => s.includes(w));
 };
 
-function FileField({ label, onChange, required }) {
+function FileField({ label, onChange, required, disabled }) {
   return (
     <label className="flex flex-col gap-1.5 text-xs font-semibold text-on-surface-variant">
       {label}
@@ -23,12 +23,15 @@ function FileField({ label, onChange, required }) {
         type="file"
         accept=".png,.jpg,.jpeg,.dcm,.dicom,.pdf,.webp,.bmp,.tif,.tiff"
         required={required}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.files?.[0] || null)}
         className="text-xs file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-primary/10 file:text-primary file:font-semibold"
       />
     </label>
   );
 }
+
+const draftText = (report) => `FINDINGS: ${report.findings}\nIMPRESSION: ${report.impression}`;
 
 export default function DraftView({ lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
@@ -43,6 +46,10 @@ export default function DraftView({ lang = 'uz' }) {
   const [imageUrl, setImageUrl] = useState(null);
   const [camTarget, setCamTarget] = useState('');
   const [camUrl, setCamUrl] = useState(null);
+  const [camBusy, setCamBusy] = useState(false);
+  const camRequest = useRef(0); // only the newest Grad-CAM answer may be shown
+  const [noPreview, setNoPreview] = useState(false);
+  const [copied, setCopied] = useState('');
   const [active, setActive] = useState(null); // {kind: 'sentence' | 'box', key}
   const [editing, setEditing] = useState(false);
   const [editedText, setEditedText] = useState('');
@@ -55,6 +62,7 @@ export default function DraftView({ lang = 'uz' }) {
   // Preview of the uploaded X-ray (browsers can't show DICOM/PDF; Grad-CAM still works for those)
   useEffect(() => {
     if (!current) return setImageUrl(null);
+    setNoPreview(false);
     const url = URL.createObjectURL(current);
     setImageUrl(url);
     return () => URL.revokeObjectURL(url);
@@ -73,15 +81,28 @@ export default function DraftView({ lang = 'uz' }) {
     [report, t],
   );
 
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!current) return;
-    setBusy(true);
+  const clearResult = () => {
+    camRequest.current++;
+    setCamBusy(false);
     setError('');
     setResult(null);
     setCamUrl(null);
     setActive(null);
     setEditing(false);
+    setCopied('');
+  };
+
+  // The old scores belong to the old X-ray: never show them next to the new one
+  const changeCurrent = (file) => {
+    clearResult();
+    setCurrent(file);
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!current) return;
+    setBusy(true);
+    clearResult();
     const form = new FormData();
     form.append('file', current);
     form.append('remote_ok', accepted);
@@ -90,31 +111,54 @@ export default function DraftView({ lang = 'uz' }) {
     if (prior && priorReport.trim()) form.append('prior_report', priorReport.trim());
     try {
       const res = await apiFetch('/api/draft', { method: 'POST', body: form });
+      if (!res.ok) return setError(`${t.draft_error}: ${await errorText(res, t)}`);
       const body = await res.json();
-      if (!res.ok) throw new Error(body.detail || res.statusText);
       setResult(body);
       setStatus(body);
       const top = Object.entries(body.classifier.raw).sort((a, b) => b[1] - a[1])[0];
       setCamTarget(top ? top[0] : '');
       if (body.report) {
-        setEditedText(`FINDINGS: ${body.report.findings}\nIMPRESSION: ${body.report.impression}`);
+        setEditedText(draftText(body.report));
       }
-    } catch (err) {
-      setError(`${t.draft_error}: ${err.message}`);
+    } catch {
+      setError(`${t.draft_error}: ${t.err_network}`);
     } finally {
       setBusy(false);
     }
   };
 
   const showGradcam = async (disease) => {
+    const request = ++camRequest.current;
     setCamTarget(disease);
-    if (!disease) return setCamUrl(null);
+    setError('');
+    setCamUrl(null);
+    setCamBusy(!!disease);
+    if (!disease) return;
     const form = new FormData();
     form.append('file', current);
     form.append('disease', disease);
-    const res = await apiFetch('/gradcam', { method: 'POST', body: form });
-    if (res.ok) setCamUrl(URL.createObjectURL(await res.blob()));
-    else setError(`Grad-CAM: ${(await res.json()).detail || res.statusText}`);
+    let image = null;
+    let problem = '';
+    try {
+      const res = await apiFetch('/gradcam', { method: 'POST', body: form });
+      if (res.ok) image = await res.blob();
+      else problem = await errorText(res, t);
+    } catch {
+      problem = t.err_network;
+    }
+    if (request !== camRequest.current) return;
+    setCamBusy(false);
+    if (image) setCamUrl(URL.createObjectURL(image));
+    else setError(`Grad-CAM: ${problem}`);
+  };
+
+  const copyDraft = async () => {
+    try {
+      await navigator.clipboard.writeText(editedText); // missing when the page is not served over https or localhost
+      setCopied(t.draft_copied);
+    } catch {
+      setCopied(t.draft_copy_failed);
+    }
   };
 
   const sentenceKey = (section, i) => `${section}-${i}`;
@@ -131,7 +175,7 @@ export default function DraftView({ lang = 'uz' }) {
     <div className="flex-1 flex flex-col gap-5">
       {/* Fixed draft banner: stays visible while scrolling */}
       <div className="sticky top-20 z-40 rounded-2xl bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 flex items-center gap-3 shadow-sm">
-        <span className="material-symbols-outlined">warning</span>
+        <span aria-hidden="true" className="material-symbols-outlined">warning</span>
         <div className="flex flex-col">
           <span className="text-sm font-bold">{t.draft_banner}</span>
           {status?.notice && <span className="text-[11px]">{status.notice}</span>}
@@ -149,8 +193,8 @@ export default function DraftView({ lang = 'uz' }) {
       {needsConsent && <RemoteConsent lang={lang} onAccept={() => setAccepted(true)} />}
 
       <form onSubmit={submit} className="bg-surface-container-lowest rounded-3xl p-5 border border-outline-variant/20 shadow-sm grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <FileField label={t.draft_current} onChange={setCurrent} required />
-        <FileField label={t.draft_prior} onChange={setPrior} />
+        <FileField label={t.draft_current} onChange={changeCurrent} disabled={busy} required />
+        <FileField label={t.draft_prior} onChange={setPrior} disabled={busy} />
         <label className="flex flex-col gap-1.5 text-xs font-semibold text-on-surface-variant">
           {t.draft_indication}
           <input
@@ -179,7 +223,7 @@ export default function DraftView({ lang = 'uz' }) {
             {busy && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
             {busy ? t.draft_generating : t.draft_generate}
           </button>
-          {error && <span className="text-xs text-red-600">{error}</span>}
+          {error && <span role="alert" className="text-xs text-red-600">{error}</span>}
         </div>
       </form>
 
@@ -190,18 +234,25 @@ export default function DraftView({ lang = 'uz' }) {
             <div className="flex items-center gap-3 text-xs">
               <span className="font-semibold text-on-surface-variant">{t.draft_gradcam}</span>
               <select
-                value={camUrl ? camTarget : ''}
+                aria-label={t.draft_gradcam}
+                value={camUrl || camBusy ? camTarget : ''}
                 onChange={(e) => showGradcam(e.target.value)}
                 className="rounded-xl border border-outline-variant/40 px-2 py-1.5"
               >
                 <option value="">{t.draft_view_xray}</option>
                 {rawSorted.map(([name, score]) => (
-                  <option key={name} value={name}>{name} ({score.toFixed(2)})</option>
+                  <option key={name} value={name}>{getPathologyTranslation(name, lang)} ({score.toFixed(2)})</option>
                 ))}
               </select>
+              {camBusy && <span className="w-4 h-4 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />}
             </div>
             <div className="relative w-full bg-black rounded-2xl overflow-hidden">
-              {(camUrl || imageUrl) && <img src={camUrl || imageUrl} alt="X-ray" className="w-full h-auto block" />}
+              {noPreview && !camUrl ? (
+                <p className="p-8 text-center text-xs text-white/80">{t.draft_no_preview}</p>
+              ) : (camUrl || imageUrl) && (
+                <img src={camUrl || imageUrl} alt={camUrl ? `Grad-CAM: ${camTarget}` : t.draft_view_xray}
+                  onError={() => !camUrl && setNoPreview(true)} className="w-full h-auto block" />
+              )}
               {!camUrl && boxes.length > 0 && (
                 <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
                   {boxes.map((box, i) => {
@@ -230,14 +281,19 @@ export default function DraftView({ lang = 'uz' }) {
                     <button onClick={() => setEditing(!editing)} className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-semibold">
                       {editing ? t.draft_done : t.draft_edit}
                     </button>
-                    <button onClick={() => navigator.clipboard?.writeText(editedText)} className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-semibold">
-                      {t.draft_copy}
+                    <button onClick={copyDraft} className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-semibold">
+                      {copied || t.draft_copy}
                     </button>
                   </div>
                 </div>
                 {editing ? (
-                  <textarea rows={10} value={editedText} onChange={(e) => setEditedText(e.target.value)}
+                  <textarea rows={10} value={editedText} onChange={(e) => { setEditedText(e.target.value); setCopied(''); }}
                     className="rounded-xl border border-outline-variant/40 p-3 text-sm font-mono" />
+                ) : editedText !== draftText(report) ? (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold uppercase text-primary">{t.draft_edited}</span>
+                    <p className="text-sm leading-relaxed text-on-surface whitespace-pre-wrap">{editedText}</p>
+                  </div>
                 ) : (
                   sections.map((section) => (
                     <div key={section.key} className="flex flex-col gap-1">
@@ -266,13 +322,13 @@ export default function DraftView({ lang = 'uz' }) {
             <div className="bg-surface-container-lowest rounded-3xl p-5 border border-outline-variant/20 shadow-sm flex flex-col gap-2">
               <span className="text-xs font-bold uppercase text-primary">{t.draft_flags}</span>
               {result.flags === null ? (
-                <span className="text-xs text-on-surface-variant">{t.draft_flags_off}: {result.flags_reason || result.vlm_reason}</span>
+                <span className="text-xs text-on-surface-variant">{t.draft_flags_off}: {result.vlm_available ? result.flags_reason : t.draft_flags_need_model}</span>
               ) : result.flags.length === 0 ? (
                 <span className="text-xs text-emerald-700">{t.draft_no_flags}</span>
               ) : (
                 result.flags.map((f) => (
                   <div key={f.label} className="flex gap-2 items-start text-xs rounded-xl bg-amber-50 border border-amber-200 px-3 py-2">
-                    <span className="material-symbols-outlined text-amber-600 text-[18px]">flag</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-amber-600 text-[18px]">flag</span>
                     <span>{f.reason}</span>
                   </div>
                 ))
@@ -286,10 +342,10 @@ export default function DraftView({ lang = 'uz' }) {
                 const thr = result.classifier.thresholds[label];
                 return (
                   <div key={label} className="flex items-center gap-3 text-xs">
-                    <span className="w-48 truncate">{label}</span>
+                    <span className="w-28 sm:w-48 truncate" title={label}>{getPathologyTranslation(label, lang)}</span>
                     <div className="relative flex-1 h-2 rounded-full bg-surface-container-high">
                       <div className={`h-2 rounded-full ${score >= thr ? 'bg-amber-500' : 'bg-teal-500'}`} style={{ width: `${score * 100}%` }} />
-                      <div className="absolute -top-1 w-0.5 h-4 bg-on-surface" style={{ left: `${thr * 100}%` }} title={`threshold ${thr.toFixed(2)}`} />
+                      <div className="absolute -top-1 w-0.5 h-4 bg-on-surface" style={{ left: `${thr * 100}%` }} title={`${t.draft_threshold} ${thr.toFixed(2)}`} />
                     </div>
                     <span className="w-10 text-right tabular-nums">{score.toFixed(2)}</span>
                   </div>
