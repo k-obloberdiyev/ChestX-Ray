@@ -256,13 +256,13 @@ def test_unknown_ready_made_question_is_refused(client, vlm, scans):
     assert not vlm.calls
 
 
-def test_tuned_yes_no_comes_before_the_check(client, vlm, scans, cutoffs):
+def test_tuned_yes_no_never_delays_the_check(client, vlm, scans, cutoffs):
     """The answer says yes; P(yes) 0.9 is above 0.5 but below the cut-off fitted for this question."""
     cutoffs()
     evs = events(ready_made(client, scans[0]["scan_id"], "cardiomegaly", compare=True))
     assert yes_no(evs) == {"type": "yes_no", "finding": "Cardiomegaly", "p_yes": 0.9, "cutoff": 0.95, "says": "no",
                            "sensitivity": 0.7, "specificity": 0.8, "n": 70, "answer_says": "yes"}
-    assert [e["type"] for e in evs][-3:] == ["yes_no", "check", "done"]
+    assert [e["type"] for e in evs][-3:] == ["check", "yes_no", "done"]
     # Asked the way it was measured: one image, no conversation, English.
     content = vlm.yes_no_calls[0][-1]["content"]
     assert [p.get("text") for p in content] == [

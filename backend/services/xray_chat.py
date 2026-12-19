@@ -1,7 +1,7 @@
 """Chat about a stored X-ray: the model looks at the image and answers, the classifier checks the answer.
 
 The model answers in English, because CheXbert (which reads the answer for the check) knows only English.
-The check is sent before the translation so a warning never waits for it. Nothing is stored.
+The check is sent before the tuned yes/no and the translation, so a warning never waits for the model. Nothing is stored.
 
 Some ready-made questions also get a tuned yes/no. MedGemma ranks X-rays well on findings where it always
 writes "yes": its P(yes) is informative, but 0.5 is the wrong cut-off. So P(yes) is compared with a cut-off
@@ -71,9 +71,9 @@ class XrayChat:
             if not answer:
                 raise RuntimeError("the model returned an empty answer")
             mentions = None if self.drafter.labeler is None else answer_mentions(self.drafter.labeler, answer, self.terms)
+            yield {"type": "check", **self._check(mentions, gray)}
             if finding and (tuned := self._yes_no(finding, img, answer, mentions or {})):
                 yield {"type": "yes_no", **tuned}
-            yield {"type": "check", **self._check(mentions, gray)}
             if lang != "en" and lang in self.cfg["answer_languages"]:
                 for piece in self._stream(translation_messages(answer, self.cfg["languages"][lang])):
                     yield {"type": "translation", "text": piece}
