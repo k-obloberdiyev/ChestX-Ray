@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run in progress.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    # Branches of this repository are tested on push; pull requests only add runs for forks.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      # PyPI's Linux torch brings several GB of CUDA libraries; the CPU build does not.
+      - name: Install CPU-only PyTorch
+        run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      # peft, trl and accelerate come from the [vlm] extra, for the fine-tuning tests. The rest of
+      # that extra is for a GPU.
+      - name: Install the project
+        run: pip install -e ".[dev]" peft trl accelerate
+
+      - name: Lint
+        run: ruff check src tests scripts
+
+      - name: Cache test models
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.torchxrayvision
+            ~/.cache/huggingface/hub
+          key: test-models-${{ hashFiles('configs/classifier.yaml', 'configs/vlm.yaml') }}
+      # About 75 MB, public, no token. The tests run offline after this, so a download problem
+      # shows up here and not as a failed test. CheXbert and RadGraph tests skip (1-2 GB).
+      - name: Download test models
+        run: |
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          from cxr.classifier import load_config, load_model
+          from cxr.vlm.infer import load_config as load_vlm_config
+          load_model(load_config()["weights"])
+          snapshot_download(load_vlm_config("configs/vlm.yaml")["debug_model_id"])
+          PY
+
+      - name: Tests
+        run: pytest -q -rs
+        env:
+          HF_HUB_OFFLINE: "1"
+
+  frontend:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx oxlint src
+      - run: npm run build
