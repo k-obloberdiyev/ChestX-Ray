@@ -26,8 +26,7 @@ On first start the app creates one admin account:
 > **This password is public: anyone can read it here.** Change it before using the app for anything but a demo.
 > There is no "change password" page yet, so edit the email and password in
 > [`backend/init_db.py`](backend/init_db.py) **before the first start** (the account is created once, with the database).
-> `python main.py` also accepts connections from other computers on your network.
-> To accept only your own, start the app with `uvicorn main:app` instead.
+> Start the app with `uvicorn main:app`, as below: it accepts connections from your own computer only.
 
 ---
 
@@ -75,23 +74,24 @@ pip install -e ".[dev]"
 
 ### 4. Start the app
 ```bash
-python main.py
+uvicorn main:app
 ```
 The first start downloads the classifier weights (about 30 MB). Then open:
 
 - [http://localhost:8000](http://localhost:8000): the app. Log in with the demo account above.
 - [http://localhost:8000/docs](http://localhost:8000/docs): the API documentation.
 
-To use another port, set `PORT`, e.g. `PORT=8080 python main.py`.
+For another port, add `--port 8080`. `python main.py` (port from `PORT`) is for development: it restarts on code changes and
+accepts connections from **every computer on your network**.
 
 ---
 
 ## 💻 Frontend Development
 
-`python main.py` serves the ready-made frontend in `frontend/dist/`, so you only need this section to change the interface.
+The app serves the ready-made frontend in `frontend/dist/`, so you only need this section to change the interface.
 Vite 8 needs Node.js 20.19+ or 22.12+.
 
-**Live reload:** keep `python main.py` running, and in a second terminal:
+**Live reload:** keep the app running on port 8000, and in a second terminal:
 ```bash
 cd frontend
 npm ci
@@ -99,7 +99,7 @@ npm run dev
 ```
 Open [http://localhost:5173](http://localhost:5173). API requests go to `http://localhost:8000`.
 
-**Rebuild what `python main.py` serves:**
+**Rebuild what the app serves:**
 ```bash
 cd frontend
 npm ci
@@ -145,7 +145,8 @@ backend/services/               workflows: analyse and save a scan, build the re
 * **Protocol search:** offline TF-IDF search over summaries of Uzbek Ministry of Health protocols (COPD: Order No. 180, 2025;
   pneumonia and others). If a [Qwen](https://ollama.com/library/qwen2.5) model is running locally in Ollama, it words the answer; otherwise the
   protocol text is shown. The summaries have not been checked by a clinician for this project.
-* **Image formats:** PNG, JPEG, WebP, BMP, TIFF, DICOM (`.dcm`) and PDF.
+* **Image formats:** PNG, JPEG, WebP, BMP, TIFF, DICOM (`.dcm`) and PDF. DICOM files that are not a single plain X-ray
+  (MRI, CT, several frames) are refused. Why MRI is not supported, and how it could be tested: [docs/MRI_PLAN.md](docs/MRI_PLAN.md).
 * **Storage:** SQLite, with images as files on disk.
 * **Frontend:** React 19, Vite 8, Tailwind CSS 4.
 
@@ -215,6 +216,9 @@ AVICENNA_VLM_URL=http://127.0.0.1:8001 uvicorn main:app
   printed on the image goes with it. The app asks the doctor before the first image of a session.
   Use public X-rays only: never MIMIC-CXR or real patients on a rented machine.
 - **No disagreement is not confirmation.** In our test both models missed the same moderate pneumothorax.
+- **Ready-made questions** cover the lungs, pleura, heart, bones and image quality. For some findings the app can also show a
+  yes/no with a cut-off fitted on public X-rays. That needs `configs/chat_cutoffs.json`, which does not exist yet: it comes from a
+  GPU run and `scripts/fit_chat_cutoffs.py`. Until then no such yes/no is shown.
 - Answers are in English and Russian. MedGemma 1.5's Uzbek was not reliable enough to show.
 - To test the link without a GPU: `python scripts/serve_vlm.py --debug` (tiny random model, nonsense text).
 
@@ -253,6 +257,18 @@ AVICENNA_VLM_URL=http://127.0.0.1:8001 uvicorn main:app
 - **IU X-ray has no study dates**, so the review set cannot test prior comparison.
 - **Review size.** Fifty to one hundred cases with one reviewer give wide confidence intervals.
 
+### Data credit
+
+[`results/chat_eval/`](results/chat_eval/) quotes a few de-identified reports from the **Indiana University Chest X-ray Collection**
+(M. D. Kohli, M. Rosenman), published by the US National Library of Medicine through [Open-i](https://openi.nlm.nih.gov/) under
+[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/): credit required, non-commercial use only, no altered copies.
+The findings and impression text is joined but not reworded; the questions and AI answers around it are ours. Please cite:
+
+> Demner-Fushman D, Kohli MD, Rosenman MB, et al. Preparing a collection of radiology examinations for distribution and retrieval.
+> *J Am Med Inform Assoc.* 2016;23(2):304-310. [doi:10.1093/jamia/ocv080](https://doi.org/10.1093/jamia/ocv080)
+
+No MIMIC-CXR data is in this repository; the files in `tests/fixtures/mimic/` are invented.
+
 ---
 
 ## 🧪 Tests
@@ -264,9 +280,9 @@ cd frontend && npx oxlint src
 ```
 
 The first run downloads the classifier weights (about 30 MB) and a tiny test model (about 50 MB). Tests that need the 1-2 GB CheXbert and
-RadGraph models are skipped unless those are already downloaded, and the fine-tuning tests are skipped without the `[vlm]` extra.
+RadGraph models are skipped unless those are already downloaded, and the fine-tuning tests are skipped without `peft` and `trl`.
 
-GitHub runs the same checks, and a frontend build, on every pull request and every push to `main`
+GitHub runs the same checks, and a frontend build, on every push and for pull requests from forks
 ([`ci.yml`](.github/workflows/ci.yml)).
 
 ---
@@ -287,10 +303,11 @@ GitHub runs the same checks, and a frontend build, on every pull request and eve
 
 ## 🔐 Accounts & Security
 
-* Every `/api/...` endpoint requires a login. Logging in returns a session token (valid 12 hours); the web app sends it automatically.
+* Everything that handles patients or images requires a login, including `/predict`, `/analyze` and `/gradcam`. Logging in returns a session token (valid 12 hours); the web app sends it automatically.
 * Passwords are stored as salted PBKDF2 hashes. Databases created by older versions (plain-text passwords) keep working: each password is re-hashed the first time that user logs in.
 * New doctor accounts can only be created by an **Admin** (`POST /api/auth/register` while logged in as admin).
-* Not yet covered: HTTPS, encryption of the database and `uploads/` on disk, and access control for image files under `/uploads/` (protected only by unguessable file names). Configure these before handling real patient data.
+* Stored X-rays and heatmaps open only through signed links that expire after 12 to 13 hours. Anyone who has such a link can open the image until then.
+* Not yet covered: HTTPS, and encryption of the database and `uploads/` on disk. The app is not ready for real patient data.
 
 ### Configuration
 
