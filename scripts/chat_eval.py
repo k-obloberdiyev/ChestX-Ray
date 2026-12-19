@@ -28,12 +28,10 @@ from PIL import Image
 
 from cxr.classifier import predict
 from cxr.data.build import iu_xray_studies, pick_frontal
-from cxr.vlm.chat import answer, build_chat_messages, translation_messages, yes_probability
+from cxr.vlm.chat import CAPTION, answer, build_chat_messages, translation_messages, yes_no_messages, yes_probability
 from cxr.vlm.infer import generate, load_config, load_template, load_vlm
 
 ROOT = Path(__file__).resolve().parent.parent
-YES_NO = "Answer with one word: yes or no."
-CAPTION = "Chest X-ray (frontal view):"
 
 
 def headings(mesh: str) -> set[str]:
@@ -155,8 +153,7 @@ def main() -> None:
         return Image.open(root / data_cfg["images_dir"] / Path(case["image"]).name).convert("RGB")
 
     def question(finding: str, image: Image.Image) -> list[dict]:
-        history = [{"role": "user", "text": ev["findings"][finding]["question"]}]
-        return build_chat_messages(history, [(CAPTION, image)], system, 1, YES_NO)
+        return yes_no_messages(ev["findings"][finding]["question"], image, system)
 
     def p_yes(messages: list[dict]) -> float:
         return yes_probability(model, processor, messages, ev["yes_words"], ev["no_words"])

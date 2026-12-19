@@ -71,6 +71,20 @@ def test_remote_gives_the_same_answer_as_local(local, remote):
     assert here and "".join(remote.stream(messages(), 12)) == here
 
 
+def test_remote_gives_the_same_yes_probability_as_local(local, remote):
+    here = local.yes_probability(messages(), ["Yes", "yes"], ["No", "no"])
+    assert 0 <= here <= 1 and remote.yes_probability(messages(), ["Yes", "yes"], ["No", "no"]) == here
+
+
+@pytest.mark.parametrize("reply", [httpx.Response(404), httpx.Response(500), httpx.Response(200, text="?"),
+                                   httpx.Response(200, json={})])
+def test_failed_yes_probability_is_reported(reply):
+    """404: a model server older than this feature."""
+    vlm = RemoteVLM("http://gpu", **TIMEOUTS, transport=httpx.MockTransport(lambda request: reply))
+    with pytest.raises(VLMUnavailable):
+        vlm.yes_probability(messages(), ["Yes"], ["No"])
+
+
 def test_server_that_is_off_is_reported():
     vlm = RemoteVLM("http://127.0.0.1:9", **TIMEOUTS)
     with pytest.raises(VLMUnavailable):
@@ -138,6 +152,9 @@ def test_adapter_is_used_only_when_asked(local):
         def __getattr__(self, name):
             return getattr(local.model, name)
 
+        def __call__(self, **inputs):
+            return local.model(**inputs)
+
         @contextlib.contextmanager
         def disable_adapter(self):
             state.append("off")
@@ -149,6 +166,8 @@ def test_adapter_is_used_only_when_asked(local):
     assert state == ["off", "on"]
     list(vlm.stream(messages(), 2, use_adapter=True))
     assert state == ["off", "on"]
+    vlm.yes_probability(messages(), ["Yes"], ["No"])  # the cut-offs were fitted on the base model
+    assert state == ["off", "on"] * 2
 
 
 def test_serve_script_debug_and_local_only(monkeypatch):
