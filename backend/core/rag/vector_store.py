@@ -9,6 +9,29 @@ KNOWLEDGE_DIR = os.path.join(BASE_DIR, "knowledge")
 PROTOCOLS_FILE = os.path.join(KNOWLEDGE_DIR, "ssv_protocols.json")
 
 
+# Names of diseases as doctors type them, in any case ending. Word scores alone are not safe here: they
+# gave the pleural effusion protocol for "Pnevmoniyada qanday antibiotik?".
+DISEASE_NAMES = [re.compile(p) for p in (
+    r"pnevmoni|пневмони|pneumoni|zotiljam",
+    r"pnevmotoraks|пневмоторакс|pneumothora",
+    r"o.?pka shish|от[её]к\w* л[её]гк|edema",
+    r"atelekta|ателекта|atelecta",
+    r"efuzi|plevral suyuq|выпот|effusion",
+    r"\bsoo.?k|xobl|хобл|copd|obstrukti|обструктивн|obstructive",
+    # No protocol in the knowledge base for these: better no answer than another disease's drugs
+    r"kardiomegal|кардиомегал|cardiomegal",
+    r"fibroz|фиброз|fibrosis",
+    r"\bsil\b|\bsilni|tuberkul|туберкул|tubercul",
+    r"saraton|\bрак(а|ом|е|у)?\b|опухол|cancer|tumou?r",
+    r"qovurg.?a sin|перелом|fracture",
+)]
+
+
+def named_diseases(text: str) -> List[re.Pattern]:
+    """The diseases that a text mentions by name."""
+    return [p for p in DISEASE_NAMES if p.search((text or "").lower())]
+
+
 def tokenize(text: str) -> List[str]:
     """Tokenize and normalize text into lowercase terms."""
     if not text:
@@ -89,7 +112,8 @@ class LocalVectorStore:
     def search(self, query: str, top_k: int = 2, lang: str = "uz") -> List[Tuple[Dict[str, Any], float]]:
         """
         Perform Cosine Similarity Vector Search for a query.
-        Returns top-K matching protocols with similarity scores.
+        Returns top-K matching protocols with similarity scores. If the query names a disease,
+        only protocols of that disease can match.
         """
         query_tokens = tokenize(query)
         if not query_tokens or not self.documents:
@@ -109,13 +133,17 @@ class LocalVectorStore:
         q_norm = self._vector_norm(query_vec)
 
         # Cosine distance ranking
+        named = named_diseases(query)
         results: List[Tuple[Dict[str, Any], float]] = []
         for idx, doc_vec in enumerate(self.doc_vectors):
+            disease = self.documents[idx].get('disease', '')
+            if named and not any(p.search(disease.lower()) for p in named):
+                continue
             dot_product = sum(query_vec[t] * doc_vec[t] for t in query_vec if t in doc_vec)
             d_norm = self._vector_norm(doc_vec)
             sim_score = dot_product / (q_norm * d_norm)
 
-            if sim_score > 0.01 or any(t in tokenize(self.documents[idx].get('disease', '')) for t in query_tokens):
+            if named or sim_score > 0.01 or any(t in tokenize(disease) for t in query_tokens):
                 results.append((self.documents[idx], sim_score))
 
         results.sort(key=lambda x: x[1], reverse=True)
