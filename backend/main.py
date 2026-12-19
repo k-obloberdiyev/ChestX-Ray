@@ -132,8 +132,10 @@ async def serve_static_or_spa(file_path: str):
     if file_path.startswith(("api/", "docs", "redoc", "openapi.json", "health", "predict", "gradcam", "analyze", "uploads", "static", "assets")):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resource not found")
 
-    target_file = os.path.join(FRONTEND_DIST_DIR, file_path)
-    if os.path.isfile(target_file):
+    # The path arrives decoded ("..%2f" is already "../"), so check where it really points
+    dist_dir = os.path.realpath(FRONTEND_DIST_DIR)
+    target_file = os.path.realpath(os.path.join(dist_dir, file_path))
+    if target_file.startswith(dist_dir + os.sep) and os.path.isfile(target_file):
         return FileResponse(target_file)
 
     dist_index = os.path.join(FRONTEND_DIST_DIR, "index.html")
