@@ -170,6 +170,17 @@ def test_correction_needs_a_diagnosis(client, diagnosis):
     assert client.post("/api/disapprove/MX-8924", json={"correct_diagnosis": diagnosis}).status_code == 422
 
 
+def test_report_covers_the_scan_on_screen(client):
+    pid = _upload(client).json()["id"]
+    older, = client.get(f"/api/patient/{pid}").json()["scans"]
+    client.post(f"/api/disapprove/{pid}", json={"correct_diagnosis": "Silikoz", "rejection_reason": "r"})
+    _upload(client, existing_patient_id=pid)
+    assert "Silikoz" not in client.get(f"/api/pdf/{pid}").text  # no scan named: the latest
+    report = client.get(f"/api/pdf/{pid}?scan_id={older['scan_id']}").text
+    assert "Silikoz" in report and "Bosh Shifokor (Admin)" in report
+    assert client.get(f"/api/pdf/{pid}?scan_id=SCAN-NOPE").status_code == 404
+
+
 def test_report_of_a_corrected_scan(client):
     def conclusion(html):
         return html.split("Asosiy Diagnostik Xulosa:")[1].split("</div>")[0]

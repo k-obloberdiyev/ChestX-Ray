@@ -50,6 +50,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
 
   // Comparison view mode state
   const [viewMode, setViewMode] = useState('single'); // 'single' | 'compare'
+  const comparing = viewMode === 'compare' && scans.length >= 2;
   const [chosenCompareIndex, setCompareScanIndex] = useState(null);
   // A scan is never compared with itself: without another choice, take the previous scan (or the next newer one)
   const compareScanIndex = chosenCompareIndex !== null && chosenCompareIndex !== selectedScanIndex
@@ -392,7 +393,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
       )}
 
       {/* 2. MAIN CONTENT AREA */}
-      {viewMode === 'compare' && scans.length >= 2 ? (
+      {comparing && (
         /* SIDE-BY-SIDE COMPARISON PANEL */
         <div className="flex flex-col gap-6">
           {/* Comparison Controls Banner */}
@@ -576,9 +577,9 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
             </div>
           </div>
         </div>
-      ) : (
-        /* SINGLE SCAN DETAILED VIEW */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+      )}
+      {/* SINGLE SCAN DETAILED VIEW: stays mounted while comparing, so the chat is not lost */}
+        <div className={comparing ? 'hidden' : 'grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1'}>
           
           {/* Left Columns: Visualizer and Findings */}
           <div className="lg:col-span-8 flex flex-col gap-6">
@@ -854,21 +855,17 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
                 <div className="flex flex-col gap-3 mt-2 pt-4 border-t border-outline-variant/30">
                   {/* The report opens ready to print: the print dialog also saves it as a PDF */}
                   <button
-                    onClick={() => openReport(patient.id)}
+                    onClick={() => openReport(patient.id, activeScan.scan_id)}
                     className="w-full bg-secondary text-white py-3.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 hover:bg-secondary/90 transition-colors shadow-sm cursor-pointer"
                   >
                     <span aria-hidden="true" className="material-symbols-outlined text-[18px]">print</span> {t.rv_pdf}
                   </button>
-                  {selectedScanIndex > 0 && (
-                    <p className="text-xs text-on-surface-variant text-center">{t.rv_pdf_latest}</p>
-                  )}
                 </div>
               )}
             </div>
 
           </div>
         </div>
-      )}
 
       {/* DOCTOR DIAGNOSIS CORRECTION MODAL */}
       {showDisapproveModal && (

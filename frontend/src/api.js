@@ -53,9 +53,9 @@ export async function errorText(res, t) {
 }
 
 // The printable report needs the auth header, so fetch it and open it from a blob URL.
-export async function openReport(patientId) {
+export async function openReport(patientId, scanId) {
   const win = window.open('', '_blank'); // open now, while still inside the click, so popup blockers allow it
-  const res = await apiFetch(`/api/pdf/${encodeURIComponent(patientId)}`).catch(() => null);
+  const res = await apiFetch(`/api/pdf/${encodeURIComponent(patientId)}?scan_id=${encodeURIComponent(scanId)}`).catch(() => null);
   if (!res?.ok) {
     win?.close();
     alert((translations[document.documentElement.lang] || translations.uz).err_report);

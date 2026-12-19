@@ -128,7 +128,7 @@ export default function ProtocolChat({ patient, activeScan, lang }) {
               type="button"
               disabled={isTyping}
               onClick={() => sendChatMessage(promptText)}
-              className="disabled:opacity-50 text-[10px] font-medium px-2 py-0.5 rounded-full bg-white hover:bg-primary/10 hover:text-primary border border-outline-variant/30 text-on-surface transition-all cursor-pointer whitespace-nowrap"
+              className="disabled:opacity-50 text-[10px] font-medium px-2 py-0.5 rounded-full bg-white hover:bg-primary/10 hover:text-primary border border-outline-variant/30 text-on-surface transition-all cursor-pointer text-left"
             >
               {promptText}
             </button>

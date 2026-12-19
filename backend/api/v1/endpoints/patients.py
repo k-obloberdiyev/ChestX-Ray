@@ -243,15 +243,19 @@ async def disapprove_report(
 
 
 @router.get("/api/pdf/{patient_id}")
-async def generate_pdf_report(patient_id: str, db: Session = Depends(get_db)):
+async def generate_pdf_report(patient_id: str, scan_id: Optional[str] = None, db: Session = Depends(get_db)):
     """
-    Generate printable diagnostic report for a patient.
+    Generate printable diagnostic report for one scan of a patient (the latest, if none is named).
     Returns HTML report ready for printing or saving as PDF.
     """
     patient_obj = PatientRepository.get_by_id(db, patient_id)
     if not patient_obj:
         raise HTTPException(status_code=404, detail="Bemor topilmadi")
     patient = patient_to_dict(patient_obj)
+    if scan_id:
+        scan = scan_to_dict(_target_scan(patient_obj, scan_id))
+        patient.update({k: scan[k] for k in ("diagnosis", "probability", "raw_scores", "findings", "approved_time")},
+                       upload_time=scan["timestamp"], scans=[scan])
 
     html_content = ReportGenerator.compile_html_report(patient)
     return HTMLResponse(content=html_content)

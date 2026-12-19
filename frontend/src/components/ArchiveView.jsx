@@ -358,9 +358,9 @@ export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
                           </button>
 
                           <button
-                            onClick={() => openReport(scan.patient_id)}
+                            onClick={() => openReport(scan.patient_id, scan.scan_id)}
                             title={t.av_pdf}
-                            aria-label={`${t.av_pdf}: ${scan.patient_id}`}
+                            aria-label={`${t.av_pdf}: ${scan.scan_id}`}
                             className="p-2 bg-primary/10 text-primary hover:bg-primary/20 rounded-xl text-xs font-bold transition-all cursor-pointer"
                           >
                             <span aria-hidden="true" className="material-symbols-outlined text-base">picture_as_pdf</span>
@@ -475,7 +475,7 @@ export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
                 {t.av_open}
               </button>
               <button
-                onClick={() => openReport(selectedScanModal.patient_id)}
+                onClick={() => openReport(selectedScanModal.patient_id, selectedScanModal.scan_id)}
                 className="px-5 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-container shadow-md flex items-center gap-1.5 cursor-pointer"
               >
                 <span aria-hidden="true" className="material-symbols-outlined text-base">picture_as_pdf</span>
