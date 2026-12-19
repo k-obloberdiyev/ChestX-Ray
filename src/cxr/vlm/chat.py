@@ -11,6 +11,8 @@ import torch
 from PIL import Image
 
 ANSWER_IN_ENGLISH = "Answer in English."
+YES_NO = "Answer with one word: yes or no."
+CAPTION = "Chest X-ray (frontal view):"
 
 
 def _text(text: str) -> dict:
@@ -50,6 +52,12 @@ def build_chat_messages(history: Sequence[dict], images: Sequence[tuple[str, Ima
         content.append(_text(text))
         messages.append({"role": turn["role"], "content": content})
     return messages
+
+
+def yes_no_messages(question: str, image: Image.Image, system_prompt: str) -> list[dict]:
+    """One yes/no question about one image, for `yes_probability`. scripts/chat_eval.py and the app both use
+    this: a cut-off for P(yes) only holds for the exact wording it was fitted on."""
+    return build_chat_messages([{"role": "user", "text": question}], [(CAPTION, image)], system_prompt, 1, YES_NO)
 
 
 def translation_messages(text: str, language: str) -> list[dict]:

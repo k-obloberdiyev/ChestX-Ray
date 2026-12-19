@@ -18,7 +18,7 @@ class ReportGenerator:
         Generate a styled HTML diagnostic report based on patient profiles and scan predictions.
         """
         # Filter feasible scores (>= 0.05 or matching the primary diagnosis)
-        raw_scores = patient.get('raw_scores', [])
+        raw_scores = patient.get('raw_scores') or []
         feasible_scores = [
             p for p in raw_scores
             if p.get('score', 0) >= 0.05 or p.get('disease') == patient.get('diagnosis') or p.get('disease_uz') == patient.get('diagnosis')
@@ -37,6 +37,18 @@ class ReportGenerator:
             f"</tr>"
             for p in feasible_scores
         ])
+
+        # The model's score and text describe the model's finding, so they must not stand next to a doctor's correction
+        scan = patient['scans'][0] if patient['scans'] else None
+        conclusion = f"<strong>{_esc(patient['diagnosis'])}</strong>"
+        # A later approval replaces the status, but only a correction ever sets rejection_reason (maybe to "")
+        if scan and ("Rad etilgan" in scan['status'] or scan['rejection_reason'] is not None):
+            conclusion += " (shifokor tuzatgan, AI natijasi rad etilgan)"
+            note_label, note = "Rad etish sababi", scan['rejection_reason'] or "ko'rsatilmagan"
+        else:
+            if scan:
+                conclusion += f" ({_esc(patient['probability'])}%)"
+            note_label, note = "Sodda Tushuntirish", patient['findings'].get('simple_lang', '')
 
         html_content = f"""<!DOCTYPE html>
 <html lang="uz">
@@ -77,8 +89,8 @@ class ReportGenerator:
 
     <div class="section">
         <div class="section-title">AI Tahlil Natijasi</div>
-        <div class="field"><span class="field-label">Asosiy Diagnostik Xulosa:</span> <strong>{_esc(patient['diagnosis'])}</strong> ({_esc(patient['probability'])}%)</div>
-        <div class="field"><span class="field-label">Sodda Tushuntirish:</span> {_esc(patient['findings'].get('simple_lang', ''))}</div>
+        <div class="field"><span class="field-label">Asosiy Diagnostik Xulosa:</span> {conclusion}</div>
+        <div class="field"><span class="field-label">{note_label}:</span> {_esc(note)}</div>
     </div>
 
     <div class="section">
@@ -103,7 +115,7 @@ class ReportGenerator:
     </div>
 
     <div class="footer">
-        <div>Tasdiqladi: {_esc(patient.get('approved_by') or 'Kutilmoqda')}</div>
+        <div>Shifokor: {_esc((scan and scan['approved_by']) or 'Kutilmoqda')}</div>
         <div>Vaqt: {_esc(patient.get('approved_time') or 'N/A')}</div>
     </div>
 </body>

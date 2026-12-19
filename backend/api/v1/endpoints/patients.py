@@ -3,12 +3,12 @@ import uuid
 import datetime
 import io
 import logging
-from typing import List, Optional
+from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
 
 from backend.config import MAX_IMAGE_SIZE_BYTES
 from backend.config.translations import get_pathology_en
@@ -30,35 +30,35 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 
 SCAN_TIME_FORMAT = "%d.%m.%Y, %H:%M"
 
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)]
+Age = Annotated[int, Field(ge=0, le=130)]
+
 
 class ApproveRequest(BaseModel):
     scan_id: Optional[str] = None  # scan being reviewed; defaults to the patient's latest scan
 
 
 class DisapproveRequest(BaseModel):
-    correct_diagnosis: str
-    rejection_reason: Optional[str] = None
+    correct_diagnosis: Text
+    rejection_reason: Optional[str] = Field(None, max_length=2000)
     scan_id: Optional[str] = None
 
 
-def _target_scan(patient: Patient, scan_id: Optional[str]) -> Optional[Scan]:
+def _target_scan(patient: Patient, scan_id: Optional[str]) -> Scan:
     """The scan the doctor is reviewing: the one named by scan_id, else the latest (scans are newest first)."""
-    if not patient.scans:
-        return None
-    if scan_id:
-        for scan in patient.scans:
-            if scan.scan_id == scan_id:
-                return scan
-        raise HTTPException(status_code=404, detail="Rentgen tahlili topilmadi")
-    return patient.scans[0]
+    for scan in patient.scans:
+        if not scan_id or scan.scan_id == scan_id:
+            return scan
+    raise HTTPException(status_code=404, detail="Rentgen tahlili topilmadi")
 
 
 class CreatePatientRequest(BaseModel):
-    name: str
-    age: int
-    gender: str
-    phone: Optional[str] = "+998 90 123-45-67"
-    medical_status: Optional[str] = "Nazoratda"
+    name: Text
+    age: Age
+    gender: Annotated[ShortText, Field(min_length=1)]
+    phone: Optional[ShortText] = None
+    medical_status: Optional[ShortText] = "Nazoratda"
 
 
 @router.get("/api/patients/search")
@@ -89,16 +89,15 @@ async def search_patients(q: str = "", db: Session = Depends(get_db)):
 @router.post("/api/upload")
 async def upload_xray(
     file: UploadFile = File(...),
-    first_name: Optional[str] = Form(None),
-    last_name: Optional[str] = Form(None),
-    age: Optional[int] = Form(None),
-    gender: Optional[str] = Form(None),
+    first_name: Optional[str] = Form(None, max_length=100),
+    last_name: Optional[str] = Form(None, max_length=100),
+    age: Optional[int] = Form(None, ge=0, le=130),
+    gender: Optional[str] = Form(None, max_length=50),
     existing_patient_id: Optional[str] = Form(None),
     db: Session = Depends(get_db)
 ):
     """
     Upload X-ray image from Web UI.
-    Requires active subscription or available tokens.
     Runs TorchXRayVision DenseNet-121 inference & Grad-CAM heatmap generation.
     """
     filename_lower = file.filename.lower()
@@ -109,11 +108,11 @@ async def upload_xray(
             detail="Qo'llab-quvvatlanmaydigan fayl formati. Faqat PNG, JPG, DICOM (.dcm) va PDF (.pdf) qabul qilinadi."
         )
 
-    image_bytes = await file.read()
-    if not image_bytes:
+    if not file.size:
         raise HTTPException(status_code=400, detail="Yuklangan fayl bo'sh.")
-    if len(image_bytes) > MAX_IMAGE_SIZE_BYTES:
+    if file.size > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=400, detail="Fayl hajmi juda katta.")
+    image_bytes = await file.read()
 
     try:
         # Model inference + Grad-CAM are CPU-heavy; run them off the event loop so the server stays responsive
@@ -140,8 +139,8 @@ async def create_patient(req: CreatePatientRequest, db: Session = Depends(get_db
     """Register a new patient profile in the SQLite database via SQLAlchemy."""
     new_id = PatientRepository.new_unique_id(db)
     # Names are written "Familiya Ism ..." (e.g. "Azizov B. M."), matching the upload flow
-    name_parts = req.name.strip().split()
-    last_name = name_parts[0] if name_parts else req.name
+    name_parts = req.name.split()
+    last_name = name_parts[0]
     first_name = " ".join(name_parts[1:])
 
     patient = Patient(
@@ -151,7 +150,7 @@ async def create_patient(req: CreatePatientRequest, db: Session = Depends(get_db
         name=req.name,
         age=req.age,
         gender=req.gender,
-        phone=req.phone or "+998 90 123-45-67",
+        phone=req.phone,
         medical_status=req.medical_status or "Nazoratda",
         created_at=datetime.datetime.now().strftime("%Y-%m-%d"),
         status="Kutilmoqda",
@@ -198,12 +197,11 @@ async def approve_report(
         raise HTTPException(status_code=404, detail="Bemor topilmadi")
 
     scan = _target_scan(patient, req.scan_id)
-    if scan:
-        scan.status = "Tasdiqlangan"
-        scan.approved_by = current_user.username
-        scan.approved_time = datetime.datetime.now().strftime(SCAN_TIME_FORMAT)
+    scan.status = "Tasdiqlangan"
+    scan.approved_by = current_user.username
+    scan.approved_time = datetime.datetime.now().strftime(SCAN_TIME_FORMAT)
     # The patient's overall status follows their latest scan
-    if scan is None or scan is patient.scans[0]:
+    if scan is patient.scans[0]:
         patient.status = "Tasdiqlangan"
 
     db.commit()
@@ -228,15 +226,14 @@ async def disapprove_report(
 
     rejected_status = "Rad etilgan (Shifokor to'g'rilagan)"
     scan = _target_scan(patient, req.scan_id)
-    if scan:
-        scan.status = rejected_status
-        scan.diagnosis = req.correct_diagnosis
-        # Keep the English key in sync so statistics count the doctor's diagnosis, not the AI's
-        scan.diagnosis_eng = get_pathology_en(req.correct_diagnosis)
-        scan.rejection_reason = req.rejection_reason
-        scan.approved_by = f"{current_user.username} (Tuzatish: {req.correct_diagnosis})"
-        scan.approved_time = datetime.datetime.now().strftime(SCAN_TIME_FORMAT)
-    if scan is None or scan is patient.scans[0]:
+    scan.status = rejected_status
+    scan.diagnosis = req.correct_diagnosis
+    # Keep the English key in sync so statistics count the doctor's diagnosis, not the AI's
+    scan.diagnosis_eng = get_pathology_en(req.correct_diagnosis)
+    scan.rejection_reason = req.rejection_reason or ""  # never None: the report knows a corrected scan by it
+    scan.approved_by = f"{current_user.username} (Tuzatish: {req.correct_diagnosis})"
+    scan.approved_time = datetime.datetime.now().strftime(SCAN_TIME_FORMAT)
+    if scan is patient.scans[0]:
         patient.status = rejected_status
         patient.diagnosis = req.correct_diagnosis
 

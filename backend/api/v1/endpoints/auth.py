@@ -11,11 +11,9 @@ from backend.core.security import (
 from backend.database.connection import get_db
 from backend.database.models import User
 from backend.repositories.user_repository import UserRepository
-from backend.services.mappers import user_to_dict
+from backend.services.mappers import mask_card, user_to_dict
 
 router = APIRouter()
-
-RECEIVING_CARD_NUMBER = "4916 9903 3783 3237"
 
 
 class RegisterRequest(BaseModel):
@@ -43,6 +41,9 @@ async def register_user(
     """Create a doctor account. Only an Admin can do this (accounts are issued by the clinic administrator)."""
     if current_user.role != "Admin":
         raise HTTPException(status_code=403, detail="Faqat administrator yangi foydalanuvchi yarata oladi.")
+
+    if "@" not in req.email or not req.username.strip() or not req.password:
+        raise HTTPException(status_code=400, detail="To'g'ri email, ism va parol kiriting.")
 
     existing = UserRepository.get_by_email(db, req.email)
     if existing:
@@ -106,8 +107,11 @@ async def subscribe_user(
         user.is_subscribed = 1
         user.plan_name = "Universitet / Tadqiqot Litsenziyasi"
         user.scan_tokens += 500
+    else:
+        raise HTTPException(status_code=400, detail="Noma'lum tarif.")
 
-    user.card_number = RECEIVING_CARD_NUMBER
+    if req.card_number:
+        user.card_number = mask_card(req.card_number)  # no payment is taken here; the full number is never kept
     db.commit()
     db.refresh(user)
     return user_to_dict(user)

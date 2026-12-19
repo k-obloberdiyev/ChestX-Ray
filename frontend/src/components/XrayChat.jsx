@@ -39,6 +39,96 @@ function Check({ check, lang, t }) {
   );
 }
 
+// P(yes) against a cut-off measured on public X-rays: a second reading by the same model, not a second opinion.
+function YesNo({ result, lang, t }) {
+  const percent = (share) => Math.round(share * 100);
+  const differs = result.answer_says && result.answer_says !== result.says;
+  return (
+    <div className={`mt-2 rounded-xl border p-2 text-[11px] space-y-0.5 ${differs ? 'bg-red-50 border-red-300 text-red-900' : 'bg-surface-container-low border-outline-variant/40'}`}>
+      <p className="font-bold">
+        {t.xchat_tuned} {getPathologyTranslation(result.finding, lang)}: {result.says === 'yes' ? t.xchat_yes : t.xchat_no}
+      </p>
+      {differs && <p className="font-semibold">{t.xchat_tuned_differs}</p>}
+      <details>
+        <summary className="cursor-pointer">{t.xchat_tuned_note.replace('{n}', result.n)}</summary>
+        {t.xchat_tuned_measured
+          .replace('{sensitivity}', percent(result.sensitivity))
+          .replace('{specificity}', percent(result.specificity))}{' '}
+        {t.xchat_tuned_score.replace('{p}', result.p_yes.toFixed(4)).replace('{cutoff}', result.cutoff.toFixed(4))}
+      </details>
+    </div>
+  );
+}
+
+// Group chips; the open group's questions float over the end of the conversation instead of pushing it away.
+function ReadyQuestions({ groups, questions, disabled, canAsk, onPick, lang, t }) {
+  const [open, setOpen] = useState(null);
+  const chips = useRef(null);
+  const group = disabled ? null : groups.find((g) => g.id === open);
+  const close = (e) => {
+    if (e.key !== 'Escape' || !group) return;
+    chips.current.querySelector('[aria-expanded="true"]')?.focus();
+    setOpen(null);
+  };
+  return (
+    <div className="relative" onKeyDown={close}>
+      <div ref={chips} role="group" aria-label={t.xchat_questions} className="flex flex-wrap gap-1">
+        {groups.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            disabled={disabled}
+            aria-expanded={group?.id === g.id}
+            onClick={() => setOpen(open === g.id ? null : g.id)}
+            className={`text-[11px] font-medium px-2 py-1 rounded-full border border-outline-variant/30 disabled:opacity-50 cursor-pointer ${group?.id === g.id ? 'bg-primary text-white' : 'bg-white hover:bg-primary/10'}`}
+          >
+            {g.name[lang] || g.name.en}
+          </button>
+        ))}
+      </div>
+      {group && (
+        <div className="absolute bottom-full inset-x-0 mb-2 rounded-2xl bg-white border border-outline-variant/40 shadow-lg p-1.5">
+          {questions.filter((q) => q.group === group.id).map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              disabled={!canAsk}
+              onClick={() => { setOpen(null); onPick(q); }}
+              className="block w-full text-left text-xs px-2.5 py-2 rounded-xl hover:bg-primary/10 disabled:opacity-50 cursor-pointer"
+            >
+              {q.text[lang] || q.text.en}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ModelOff({ status, onRefresh, t }) {
+  const [checking, setChecking] = useState(false);
+  return (
+    <div className="rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 p-3 text-xs space-y-1.5">
+      <p className="font-bold">{t.xchat_off}</p>
+      <p>{status.remote ? t.xchat_off_remote : t.xchat_off_local}</p>
+      <button
+        type="button"
+        disabled={checking}
+        onClick={() => { setChecking(true); onRefresh().finally(() => setChecking(false)); }}
+        className="px-3 py-1.5 rounded-full bg-amber-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
+      >
+        {t.xchat_retry}
+      </button>
+      {status.reason && (
+        <details>
+          <summary className="cursor-pointer underline">{t.xchat_details}</summary>
+          <p className="break-words">{status.reason}</p>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function Answer({ turn, lang, t }) {
   const [original, setOriginal] = useState(false);
   const text = turn.translation && !original ? turn.translation : turn.answer;
@@ -53,6 +143,7 @@ function Answer({ turn, lang, t }) {
       )}
       {turn.state === 'stopped' && <p className="mt-1 font-semibold text-amber-800">{t.xchat_stopped}</p>}
       {turn.state === 'error' && <p className="mt-1 font-semibold text-red-700">{t.xchat_error} {turn.error}</p>}
+      {turn.yesNo && <YesNo result={turn.yesNo} lang={lang} t={t} />}
       {turn.check
         ? <Check check={turn.check} lang={lang} t={t} />
         : turn.state !== 'busy' && turn.answer && <p className="mt-1 text-[11px] text-on-surface-variant">{t.xchat_not_checked}</p>}
@@ -60,7 +151,7 @@ function Answer({ turn, lang, t }) {
   );
 }
 
-export default function XrayChat({ patientId, scanId, hasPrevious, status, lang }) {
+export default function XrayChat({ patientId, scanId, hasPrevious, status, onRefresh, lang }) {
   const t = translations[lang] || translations.uz;
   const [turns, setTurns] = useState([]);
   const [input, setInput] = useState('');
@@ -72,27 +163,38 @@ export default function XrayChat({ patientId, scanId, hasPrevious, status, lang 
 
   useEffect(() => () => request.current?.abort(), []); // leaving the scan stops the model
   // Scroll the conversation only: scrollIntoView would also move the page away from the X-ray.
-  useEffect(() => { if (thread.current) thread.current.scrollTop = thread.current.scrollHeight; }, [turns]);
+  useEffect(() => { if (thread.current) thread.current.scrollTop = thread.current.scrollHeight; }, [turns, status]);
 
-  const ask = async (question) => {
+  // A ready-made question is shown in the language of the page; the server gives the model its English text.
+  const shown = (turn) => {
+    const ready = status?.questions.find((q) => q.id === turn.questionId);
+    return ready ? ready.text[lang] || ready.text.en : turn.question;
+  };
+  // "Your last answer" must be the one on screen, so a failed or stopped answer offers no follow-up.
+  const canFollowUp = Boolean(turns.findLast((turn) => turn.state !== 'busy')?.check);
+
+  const ask = async (question, ready = null) => {
     if (!question.trim() || busy) return;
+    const withPrevious = compare || ready?.group === 'compare';
+    setCompare(withPrevious);
     const update = (change) => setTurns((all) => [...all.slice(0, -1), { ...all.at(-1), ...change(all.at(-1)) }]);
     // The model is shown its own English answers again. An answer with no check was cut off, so it is left out.
     const history = turns.filter((turn) => turn.check).flatMap((turn) => [
-      { role: 'user', text: turn.question }, { role: 'assistant', text: turn.answer },
+      { role: 'user', text: turn.question, question_id: turn.questionId }, { role: 'assistant', text: turn.answer },
     ]);
-    setTurns((all) => [...all, { question, answer: '', translation: '', check: null, state: 'busy' }]);
-    setInput('');
+    setTurns((all) => [...all, { question, questionId: ready?.id, answer: '', translation: '', yesNo: null, check: null, state: 'busy' }]);
+    if (!ready) setInput('');
     const controller = new AbortController();
     request.current = controller;
     try {
       let finished = false;
       await apiStream('/api/xray-chat', {
-        patient_id: patientId, scan_id: scanId, lang, compare, remote_ok: accepted,
-        history: [...history, { role: 'user', text: question }],
+        patient_id: patientId, scan_id: scanId, lang, compare: withPrevious, remote_ok: accepted,
+        history: [...history, { role: 'user', text: question, question_id: ready?.id }],
       }, (event) => {
         if (event.type === 'text') update((turn) => ({ answer: turn.answer + event.text }));
         else if (event.type === 'translation') update((turn) => ({ translation: turn.translation + event.text }));
+        else if (event.type === 'yes_no') update(() => ({ yesNo: event }));
         else if (event.type === 'check') update(() => ({ check: event }));
         else if (event.type === 'error') throw new Error(event.message);
         else if (event.type === 'done') finished = true;
@@ -105,51 +207,51 @@ export default function XrayChat({ patientId, scanId, hasPrevious, status, lang 
         state: controller.signal.aborted ? 'stopped' : 'error', error: err.message,
         translation: '', answer: turn.answer,
       }));
+      if (!controller.signal.aborted) onRefresh(); // if the model has gone away, say what to do about it
     }
   };
 
   if (!status) return <p className="flex-1 p-4 text-xs text-on-surface-variant">...</p>;
   if (!scanId) return <p className="flex-1 p-4 text-xs text-on-surface-variant">{t.xchat_no_scan}</p>;
-  if (!status.available) {
-    return (
-      <div className="flex-1 p-4 text-xs text-on-surface-variant space-y-1">
-        <p className="font-bold text-on-surface">{t.xchat_off}</p>
-        <p>{status.reason}</p>
-      </div>
-    );
-  }
+  const groups = status.question_groups.filter((g) => (
+    g.id === 'compare' ? hasPrevious : g.id === 'followup' ? canFollowUp : true
+  ));
+  const readyQuestions = (
+    <ReadyQuestions
+      groups={groups}
+      questions={status.questions}
+      disabled={busy}
+      canAsk={status.available}
+      onPick={(q) => { thread.current?.focus(); ask(q.text[lang] || q.text.en, q); }}
+      lang={lang}
+      t={t}
+    />
+  );
   return (
     <>
-      <div ref={thread} className="flex-1 p-4 overflow-y-auto space-y-4 bg-surface-container-low/30 scrollbar-thin">
+      <div ref={thread} tabIndex={0} aria-label={t.xchat_tab_xray} role="region" className="flex-1 min-h-0 p-4 overflow-y-auto space-y-4 bg-surface-container-low/30 scrollbar-thin">
         <p className="text-[11px] text-on-surface-variant">{t.xchat_intro}</p>
-        {!status.languages.includes(lang) && <p className="text-[11px] font-semibold text-amber-800">{t.xchat_english_only}</p>}
-        {!status.check_available && <p className="text-[11px] font-semibold text-amber-800">{t.xchat_check_off}</p>}
+        {status.available && !status.languages.includes(lang) && <p className="text-[11px] font-semibold text-amber-800">{t.xchat_english_only}</p>}
+        {status.available && !status.check_available && <p className="text-[11px] font-semibold text-amber-800">{t.xchat_check_off}</p>}
         {turns.map((turn, i) => (
           <div key={i} className="space-y-2">
-            <p className="ml-auto w-fit max-w-[85%] bg-primary text-white rounded-2xl rounded-tr-sm p-3 text-xs whitespace-pre-wrap">{turn.question}</p>
+            <p className="ml-auto w-fit max-w-[85%] bg-primary text-white rounded-2xl rounded-tr-sm p-3 text-xs whitespace-pre-wrap">{shown(turn)}</p>
             <Answer turn={turn} lang={lang} t={t} />
           </div>
         ))}
       </div>
 
       <div className="p-3 bg-surface-container-low border-t border-outline-variant/30 flex flex-col gap-2">
-        {status.remote && !accepted ? (
+        {!status.available ? (
+          <>
+            {readyQuestions}
+            <ModelOff status={status} onRefresh={onRefresh} t={t} />
+          </>
+        ) : status.remote && !accepted ? (
           <RemoteConsent lang={lang} onAccept={() => setAccepted(true)} />
         ) : (
           <>
-            <div className="flex flex-wrap gap-1">
-              {t.xchat_prompts.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => ask(prompt)}
-                  className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white hover:bg-primary/10 border border-outline-variant/30 disabled:opacity-50 cursor-pointer"
-                >
-                  {prompt}
-                </button>
-              ))}
-            </div>
+            {readyQuestions}
             {hasPrevious && (
               <label className="flex items-center gap-1.5 text-[11px] text-on-surface-variant">
                 <input type="checkbox" checked={compare} disabled={busy} onChange={(e) => setCompare(e.target.checked)} />

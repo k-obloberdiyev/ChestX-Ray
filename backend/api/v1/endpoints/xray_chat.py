@@ -1,5 +1,5 @@
 """Questions about a stored X-ray. The reply is one JSON object per line, in this order:
-text..., check, translation... (if any), done. An `error` line can replace the rest at any point."""
+text..., check, yes_no (if any), translation... (if any), done. An `error` line can replace the rest at any point."""
 import json
 
 from fastapi import APIRouter, Depends, HTTPException

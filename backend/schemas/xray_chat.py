@@ -1,6 +1,17 @@
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
+
+
+class QuestionGroup(BaseModel):
+    id: str
+    name: Dict[str, str] = Field(..., description="Language code -> text")
+
+
+class Question(BaseModel):
+    id: str
+    group: str
+    text: Dict[str, str] = Field(..., description="Language code -> text")
 
 
 class XrayChatStatus(BaseModel):
@@ -11,11 +22,14 @@ class XrayChatStatus(BaseModel):
     check_available: bool
     check_reason: Optional[str] = None
     languages: List[str] = Field(..., description="Languages the answer can be shown in")
+    question_groups: List[QuestionGroup] = Field(..., description="Ready-made questions, in display order")
+    questions: List[Question]
 
 
 class ChatTurn(BaseModel):
     role: Literal["user", "assistant"]
     text: str = Field(..., min_length=1, max_length=4000)
+    question_id: Optional[str] = Field(None, description="A ready-made question: the model gets its English text")
 
 
 class XrayChatRequest(BaseModel):
