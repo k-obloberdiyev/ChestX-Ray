@@ -11,6 +11,18 @@ except ImportError:
     pdfium = None
 
 
+MIN_IMAGE_SIDE = 64  # pixels; far below any real X-ray, only stops icons and slivers
+
+
+def _to_uint8(arr: np.ndarray) -> np.ndarray:
+    """Stretch any value range to 0-255."""
+    arr = arr.astype(float)
+    arr -= np.min(arr)
+    if np.max(arr) != 0:
+        arr = (arr / np.max(arr)) * 255.0
+    return arr.astype(np.uint8)
+
+
 def _load_dicom(image_bytes: bytes) -> tuple[np.ndarray, Image.Image]:
     """Decode DICOM pixels to 8-bit RGB, applying the file's VOI LUT / window and MONOCHROME1 inversion."""
     ds = pydicom.dcmread(io.BytesIO(image_bytes))
@@ -18,11 +30,7 @@ def _load_dicom(image_bytes: bytes) -> tuple[np.ndarray, Image.Image]:
     if getattr(ds, "PhotometricInterpretation", "") == "MONOCHROME1":
         # In MONOCHROME1 low values are white; invert so bone is bright like every other format
         arr = np.max(arr) - arr
-    arr -= np.min(arr)
-    if np.max(arr) != 0:
-        arr = (arr / np.max(arr)) * 255.0
-    arr = arr.astype(np.uint8)
-    pil_img = Image.fromarray(arr).convert("RGB")
+    pil_img = Image.fromarray(_to_uint8(arr)).convert("RGB")
     return np.array(pil_img), pil_img
 
 
@@ -34,6 +42,8 @@ def check_plausible_xray(img_np: np.ndarray) -> None:
     Raises:
         ValueError: If the image fails either check.
     """
+    if min(img_np.shape[:2]) < MIN_IMAGE_SIDE:
+        raise ValueError(f"Rasm juda kichik: har bir tomoni kamida {MIN_IMAGE_SIDE} piksel bo'lishi kerak.")
     arr = img_np.astype(np.float32)
     if arr.ndim == 3:
         colourfulness = float(np.mean(np.abs(arr[..., 0] - arr[..., 1]) + np.abs(arr[..., 1] - arr[..., 2])))
@@ -86,6 +96,12 @@ def validate_and_load_image(image_bytes: bytes) -> tuple[np.ndarray, Image.Image
         pil_img = Image.open(io.BytesIO(image_bytes))
         pil_img.verify()
         pil_img = Image.open(io.BytesIO(image_bytes))
+        # 16-bit and float images: Pillow's convert() would clip every value above 255 to white
+        if pil_img.mode.startswith(("I", "F")):
+            pil_img = Image.fromarray(_to_uint8(np.array(pil_img)))
+        pil_img = pil_img.convert("RGB")  # decodes the pixels, so a cut-off file fails here
+    except Image.DecompressionBombError as e:
+        raise ValueError("Rasm o'lchamlari juda katta.") from e
     except (UnidentifiedImageError, OSError, SyntaxError):
         # Fallback to DICOM
         try:
@@ -93,7 +109,6 @@ def validate_and_load_image(image_bytes: bytes) -> tuple[np.ndarray, Image.Image
         except Exception:
             raise ValueError("Uploaded file is corrupted or not a valid image (Yuklangan fayl shikastlangan yoki rasm formati emas).")
 
-    pil_img = pil_img.convert("RGB")
     img_np = np.array(pil_img)
     if img_np.ndim not in (2, 3):
         raise ValueError("Yaroqsiz rasm o'lchamlari.")

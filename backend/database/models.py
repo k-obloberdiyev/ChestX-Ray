@@ -14,7 +14,7 @@ class Patient(Base):
     name = Column(String, nullable=False, index=True)
     age = Column(Integer, nullable=False)
     gender = Column(String, nullable=False)
-    phone = Column(String, nullable=True, default="+998 90 123-45-67")
+    phone = Column(String, nullable=True)
     medical_status = Column(String, nullable=True, default="Nazoratda")
     created_at = Column(String, nullable=True)
     status = Column(String, nullable=True, default="Kutilmoqda")
@@ -61,7 +61,7 @@ class User(Base):
     is_subscribed = Column(Integer, default=0)  # 1 = Subscribed, 0 = Unpaid
     plan_name = Column(String, default="None")  # "SaaS Obunasi", "Token-based", "None"
     scan_tokens = Column(Integer, default=0)
-    card_number = Column(String, default="4916 9903 3783 3237")
+    card_number = Column(String, nullable=True)  # masked: last four digits only
     created_at = Column(String, nullable=True)
 
 

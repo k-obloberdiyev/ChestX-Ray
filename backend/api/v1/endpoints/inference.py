@@ -51,9 +51,9 @@ async def predict(file: UploadFile = File(...)):
     if not file or not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing uploaded image file.")
 
-    contents = await file.read()
-    if len(contents) > MAX_IMAGE_SIZE_BYTES:
+    if file.size > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds maximum limit.")
+    contents = await file.read()
 
     result = await run_in_threadpool(run_inference, contents)
     return PredictResponse(**result)
@@ -75,9 +75,9 @@ async def analyze(file: UploadFile = File(...)):
     if not file or not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing uploaded image file.")
 
-    contents = await file.read()
-    if len(contents) > MAX_IMAGE_SIZE_BYTES:
+    if file.size > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds maximum limit.")
+    contents = await file.read()
 
     raw_result = await run_in_threadpool(run_inference, contents)
     return AnalyzeResponse(
@@ -106,9 +106,9 @@ async def gradcam(
     if not file or not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing uploaded image file.")
 
-    contents = await file.read()
-    if len(contents) > MAX_IMAGE_SIZE_BYTES:
+    if file.size > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File size exceeds maximum limit.")
+    contents = await file.read()
 
     png_bytes, selected_disease = await run_in_threadpool(generate_gradcam, contents, disease=disease)
     return Response(

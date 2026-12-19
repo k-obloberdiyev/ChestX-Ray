@@ -38,6 +38,20 @@ class ReportGenerator:
             for p in feasible_scores
         ])
 
+        # The model's score and text describe the model's finding, so they must not stand next to a doctor's correction
+        scan = patient['scans'][0] if patient['scans'] else None
+        conclusion = f"<strong>{_esc(patient['diagnosis'])}</strong>"
+        is_ai_finding = scan and "Rad etilgan" not in scan['status'] and any(
+            p.get('disease') == scan['diagnosis_eng'] and round(p['score'] * 100, 1) == scan['probability']
+            for p in scan['raw_scores'])
+        if scan and not is_ai_finding:
+            conclusion += " (shifokor tuzatgan, AI natijasi rad etilgan)"
+            note_label, note = "Rad etish sababi", scan['rejection_reason'] or "ko'rsatilmagan"
+        else:
+            if scan:
+                conclusion += f" ({_esc(patient['probability'])}%)"
+            note_label, note = "Sodda Tushuntirish", patient['findings'].get('simple_lang', '')
+
         html_content = f"""<!DOCTYPE html>
 <html lang="uz">
 <head>
@@ -77,8 +91,8 @@ class ReportGenerator:
 
     <div class="section">
         <div class="section-title">AI Tahlil Natijasi</div>
-        <div class="field"><span class="field-label">Asosiy Diagnostik Xulosa:</span> <strong>{_esc(patient['diagnosis'])}</strong> ({_esc(patient['probability'])}%)</div>
-        <div class="field"><span class="field-label">Sodda Tushuntirish:</span> {_esc(patient['findings'].get('simple_lang', ''))}</div>
+        <div class="field"><span class="field-label">Asosiy Diagnostik Xulosa:</span> {conclusion}</div>
+        <div class="field"><span class="field-label">{note_label}:</span> {_esc(note)}</div>
     </div>
 
     <div class="section">
@@ -103,7 +117,7 @@ class ReportGenerator:
     </div>
 
     <div class="footer">
-        <div>Tasdiqladi: {_esc(patient.get('approved_by') or 'Kutilmoqda')}</div>
+        <div>Shifokor: {_esc((scan and scan['approved_by']) or 'Kutilmoqda')}</div>
         <div>Vaqt: {_esc(patient.get('approved_time') or 'N/A')}</div>
     </div>
 </body>

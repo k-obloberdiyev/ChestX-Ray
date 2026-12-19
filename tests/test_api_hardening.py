@@ -2,12 +2,15 @@
 import io
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from backend.database.connection import SessionLocal
-from backend.database.models import Scan
+from backend.database.models import Scan, User
 from backend.main import app
+from tests.conftest import ADMIN_EMAIL
 
 XRAY = Path(__file__).resolve().parent / "fixtures" / "synthetic_0.png"
 ANONYMOUS = {"Authorization": ""}
@@ -63,7 +66,7 @@ def test_stored_images_need_a_signed_link(client, monkeypatch):
     assert anonymous.get(f"{link}/{heatmap.rsplit('/', 1)[1]}").status_code == 403  # signed for one file only
     assert anonymous.get(f"{link[:-1]}x/{filename}").status_code == 403
     assert anonymous.get(f"{link}/..%2ftest.db").status_code in (403, 404)
-    expires, signature = link.rsplit("/", 1)[1].split(".")
+    expires = link.rsplit("/", 1)[1].split(".")[0]
     assert anonymous.get(scan["original_image"].replace(expires, str(int(expires) + 3600))).status_code == 403
     monkeypatch.setattr("backend.core.security.time.time", lambda: int(expires) + 1)
     assert anonymous.get(scan["original_image"]).status_code == 403
@@ -81,3 +84,157 @@ def test_model_endpoints_need_a_login(client, path):
 def test_other_websites_get_no_cors_access(client):
     res = client.get("/api/auth/me", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in res.headers
+
+
+# ---------- Bad input gets a readable message, never a 500 ----------
+
+@pytest.mark.parametrize("fields", [
+    {"name": ""}, {"name": "   "}, {"name": "a" * 5000}, {"name": None}, {"age": -1}, {"age": 200}, {"age": 10**30},
+    {"age": "x"}, {"gender": ""}, {"phone": "1" * 500},
+])
+def test_bad_patient_fields(client, fields):
+    res = client.post("/api/patients", json=PATIENT | fields)
+    assert res.status_code == 422 and isinstance(res.json()["detail"], str)
+
+
+def test_validation_message_names_the_field_and_not_the_value(client):
+    res = client.post("/api/auth/login", json={"email": "a@b.uz", "password": ["hunter2"]})
+    assert "password" in res.json()["detail"] and "hunter2" not in res.text
+
+
+@pytest.mark.parametrize("data", [{"age": "-1"}, {"age": str(10**30)}, {"age": "x"}, {"first_name": "a" * 5000}])
+def test_bad_upload_fields(client, data):
+    res = _upload(client, **data)
+    assert res.status_code == 422 and isinstance(res.json()["detail"], str)
+
+
+def test_damaged_and_oversized_pictures(client):
+    img = Image.open(XRAY).convert("L")
+    jpeg = _encode(img, "JPEG")
+    bomb = _encode(Image.new("L", (20000, 20000)))
+    tiny = _encode(Image.fromarray(np.array([[0, 255], [255, 0]], np.uint8)))
+    for content in (jpeg[:len(jpeg) // 2], bomb, tiny):
+        assert _upload(client, content).status_code == 400
+    assert client.post("/predict", files={"file": ("x.jpg", jpeg[:len(jpeg) // 2])}).status_code == 400
+
+
+def test_16_bit_png_keeps_its_contrast():
+    """Pillow's own conversion clips 16-bit pixels at 255, which turns an X-ray white."""
+    from backend.utils import validate_and_load_image
+
+    gray = np.array(Image.open(XRAY).convert("L"))
+    img_np, _ = validate_and_load_image(_encode(Image.fromarray(gray.astype(np.uint16) * 200)))
+    spread = (gray - gray.min()) / (gray.max() - gray.min()) * 255
+    assert np.abs(img_np[..., 0] - spread).max() <= 1
+
+
+def test_search_handles_cyrillic_apostrophes_wildcards_and_long_text(client):
+    pid = _new_patient(client, name="Иванов Пётр")["id"]
+    uz = _new_patient(client, name="G'aniyeva O'g'iloy")["id"]
+
+    def search(q):
+        res = client.get("/api/patients/search", params={"q": q})
+        assert res.status_code == 200, res.text
+        return {p["id"] for p in res.json()}
+
+    assert pid in search("иванов") and pid in search("ИВАНОВ")
+    assert uz in search("gʻaniyeva") and uz in search("G‘ANIYEVA O’g")  # ʻ ‘ ’ are all typed for the same letter
+    assert search("%") == set() and search("_") == set()
+    assert search("a" * 60000) == set()
+
+
+# ---------- Patient without scans, and review ----------
+
+def test_patient_without_scans(client):
+    pid = _new_patient(client)["id"]
+    assert client.get(f"/api/patient/{pid}").json()["scans"] == []
+    assert client.get(f"/api/pdf/{pid}").status_code == 200
+    assert client.get(f"/api/gradcam/{pid}/Pneumonia").status_code == 404
+    # There is nothing to approve or correct yet
+    assert client.post(f"/api/approve/{pid}", json={}).status_code == 404
+    assert client.post(f"/api/disapprove/{pid}", json={"correct_diagnosis": "Norma"}).status_code == 404
+    assert client.get(f"/api/patient/{pid}").json()["status"] == "Kutilmoqda"
+
+
+def test_no_phone_number_is_invented(client):
+    assert _new_patient(client)["phone"] == ""
+    assert _upload(client).json()["phone"] == ""
+
+
+def test_heatmap_of_an_unknown_scan_is_not_another_scans_heatmap(client):
+    assert client.get("/api/gradcam/MX-8924/Pneumonia?scan_id=SCAN-NOPE").status_code == 404
+
+
+@pytest.mark.parametrize("diagnosis", ["", "   ", "x" * 5000])
+def test_correction_needs_a_diagnosis(client, diagnosis):
+    assert client.post("/api/disapprove/MX-8924", json={"correct_diagnosis": diagnosis}).status_code == 422
+
+
+def test_report_of_a_corrected_scan(client):
+    def conclusion(html):
+        return html.split("Asosiy Diagnostik Xulosa:")[1].split("</div>")[0]
+
+    pid = _upload(client).json()["id"]
+    assert "%)" in conclusion(client.get(f"/api/pdf/{pid}").text)
+    client.post(f"/api/disapprove/{pid}", json={
+        "correct_diagnosis": "<b>Silikoz</b>", "rejection_reason": "<img src=x onerror=alert(1)>"})
+    html = client.get(f"/api/pdf/{pid}").text
+    assert "<b>Silikoz" not in html and "<img" not in html
+    assert "&lt;b&gt;Silikoz" in html and "&lt;img src=x" in html
+    # The model's score belongs to the finding the doctor rejected, not to the doctor's diagnosis
+    assert "%)" not in conclusion(html)
+    assert "Bosh Shifokor (Admin)" in html
+    client.post(f"/api/approve/{pid}", json={})  # still the doctor's diagnosis after a later approval
+    assert "%)" not in conclusion(client.get(f"/api/pdf/{pid}").text)
+
+
+def test_statistics_come_from_the_database(client):
+    before = client.get("/api/stats/dashboard").json()
+    _new_patient(client)
+    scan = _upload(client).json()["scans"][0]
+    after = client.get("/api/stats/dashboard").json()
+    assert after["total_patients"] == before["total_patients"] + 2
+    assert after["total_scans"] == before["total_scans"] + 1
+    key = scan["diagnosis_eng"]
+    assert after["pathology_distribution"][key] == before["pathology_distribution"].get(key, 0) + 1
+    for part in ("pathology_distribution", "urgency_distribution", "approval_stats"):
+        assert sum(after[part].values()) == after["total_scans"]
+
+
+# ---------- Accounts and cards ----------
+
+def test_expired_session_is_refused(client, monkeypatch):
+    import datetime
+
+    from backend.core import security
+
+    later = security._utcnow() + security.SESSION_LIFETIME + datetime.timedelta(seconds=1)
+    monkeypatch.setattr(security, "_utcnow", lambda: later)
+    assert client.get("/api/auth/me").status_code == 401
+
+
+@pytest.mark.parametrize("fields", [{"email": ""}, {"email": "no-at-sign"}, {"username": "  "}, {"password": ""}])
+def test_register_rejects_unusable_accounts(client, fields):
+    body = {"email": "new@clinic.uz", "username": "Doc", "password": "pw12345"} | fields
+    assert client.post("/api/auth/register", json=body).status_code == 400
+
+
+def test_full_card_number_is_never_stored_or_returned(client):
+    card = "4111 1111 1111 1111"  # the payment industry's published test number
+    res = client.post("/api/auth/subscribe", json={"plan_type": "saas", "card_number": card})
+    assert res.status_code == 200 and res.json()["card_number"] == "**** **** **** 1111"
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.email == ADMIN_EMAIL).one()
+        assert user.card_number == "**** **** **** 1111"
+        user.card_number = card  # a row written by an older version
+        db.commit()
+    assert client.get("/api/auth/me").json()["card_number"] == "**** **** **** 1111"
+
+
+def test_new_account_has_no_card(client):
+    body = {"email": "nocard@clinic.uz", "username": "Doc", "password": "pw12345"}
+    assert client.post("/api/auth/register", json=body).json()["card_number"] is None
+
+
+def test_unknown_plan_is_refused(client):
+    assert client.post("/api/auth/subscribe", json={"plan_type": "free-for-all"}).status_code == 400

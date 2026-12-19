@@ -2,6 +2,7 @@ import uuid
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func, desc
+from backend.database.connection import search_key
 from backend.database.models import Patient
 
 
@@ -25,15 +26,15 @@ class PatientRepository:
     @staticmethod
     def search(db: Session, query_str: str) -> List[Patient]:
         """Search patients by name, first name, last name, or ID."""
-        q_clean = query_str.strip().lower()
+        q_clean = search_key(query_str.strip())
         if not q_clean:
             return PatientRepository.get_recent(db)
         return db.query(Patient).filter(
             or_(
-                func.lower(Patient.name).contains(q_clean),
-                func.lower(Patient.first_name).contains(q_clean),
-                func.lower(Patient.last_name).contains(q_clean),
-                func.lower(Patient.id).contains(q_clean)
+                func.instr(func.search_key(Patient.name), q_clean) > 0,
+                func.instr(func.search_key(Patient.first_name), q_clean) > 0,
+                func.instr(func.search_key(Patient.last_name), q_clean) > 0,
+                func.instr(func.search_key(Patient.id), q_clean) > 0
             )
         ).order_by(desc(Patient.id)).all()
 
