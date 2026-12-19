@@ -276,3 +276,23 @@ Tested here with a scripted model server and the tiny model, in the browser and 
 - The classifier's cut-off is 0.5 for every finding until `fit_thresholds.py` has run on validation data, so
   expect false warnings.
 - Next: a cut-off for MedGemma's own yes/no on atelectasis and opacity, fitted on validation X-rays.
+
+## Phase 10: make every page work, and get ready for GitHub (2026-12-19)
+Built by six agents, each in its own git worktree, then merged and tested together.
+- **Security:** an encoded path (`/..%2f..%2f`) could download any file without login, the database included.
+  X-ray images were public; they now use signed links that expire. `/predict`, `/analyze`, `/gradcam` need login.
+- **Wrong input:** a DICOM file that is not a plain X-ray (MRI, CT, several frames) is refused. Before, it could
+  get chest X-ray scores. 16-bit PNGs are no longer clipped to white, which had changed their scores.
+- **Protocol chat:** a disease named in the question selects only its own protocol. Before, word overlap could
+  return another disease's drugs (pleural effusion for pneumonia). With no protocol it says so.
+- **Honest records:** no invented phone number or doctor name, no AI percentage beside a doctor's own diagnosis,
+  no full card numbers, no accuracy claims on the plans page, and no fake upload progress steps.
+- **Chat:** 20 ready-made questions in 8 groups (`configs/chat.yaml`), in uz/ru/en; the model always gets the
+  English text. Questions with a fitted cut-off also show a tuned yes/no (`scripts/fit_chat_cutoffs.py`).
+- **Pages:** all translated to uz/ru/en, usable on a phone, errors shown in the page instead of pop-ups.
+- **MRI:** not now. Reasons, and a free first experiment, in `docs/MRI_PLAN.md`.
+
+**Known limits**
+- The Uzbek and Russian texts, and the protocol texts themselves, need checking by a native speaker and a clinician.
+- The default admin password is public. There is no limit on login attempts. Any plan can be activated unpaid.
+- Uploading through the API without age or gender still stores 40 / "Erkak".
