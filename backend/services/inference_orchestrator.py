@@ -202,7 +202,6 @@ class InferenceOrchestrator:
                 name=full_name,
                 age=age if age is not None else 40,
                 gender=gender if gender else "Erkak",
-                phone="+998 90 123-45-67",
                 medical_status="Nazoratda",
                 created_at=datetime.datetime.now().strftime("%Y-%m-%d"),
                 status="Ko'rik kutilmoqda",

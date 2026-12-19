@@ -4,9 +4,9 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.cors import CORSMiddleware
 
 # Adjust Python path to allow root level imports
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -16,6 +16,7 @@ if PROJECT_ROOT not in sys.path:
 
 from backend.config import UPLOAD_DIR
 from backend.core.ml.model_manager import load_model
+from backend.core.security import image_link_is_valid
 from backend.init_db import init_db
 from backend.api.v1.router import api_router
 from backend.services.draft_service import DRAFTER
@@ -72,18 +73,10 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
-# Enable CORS for cross-origin integration
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No CORS: the page and the API share one origin (in development the Vite server proxies to this one)
 
 # Mount statics
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 assets_dir = os.path.join(FRONTEND_DIST_DIR, "assets")
 os.makedirs(assets_dir, exist_ok=True)
@@ -101,6 +94,16 @@ async def value_error_handler(request, exc: ValueError):
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
         content={"detail": str(exc)}
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request, exc: RequestValidationError):
+    """The pages show `detail` as it is, so make it one line of text. The sent values are not repeated back."""
+    problems = [f"{'.'.join(str(part) for part in e['loc'][1:])}: {e['msg']}" for e in exc.errors()]
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": "Noto'g'ri ma'lumot. " + "; ".join(problems)}
     )
 
 
@@ -122,6 +125,17 @@ async def get_index():
     return HTMLResponse("<h1>Chest X-ray AI Backend Server is Running</h1><p>Visit <a href='/docs'>/docs</a> for API documentation.</p>")
 
 
+@app.get("/uploads/{signature}/{filename}")
+def get_scan_image(signature: str, filename: str):
+    """A stored X-ray or heatmap. <img> cannot send the login token, so the link itself is signed."""
+    if not image_link_is_valid(signature, filename):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Rasm havolasi yaroqsiz yoki muddati o'tgan.")
+    path = os.path.join(UPLOAD_DIR, filename)
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rasm fayli topilmadi")
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
+
+
 @app.get("/{file_path:path}")
 async def serve_static_or_spa(file_path: str):
     """
@@ -132,8 +146,10 @@ async def serve_static_or_spa(file_path: str):
     if file_path.startswith(("api/", "docs", "redoc", "openapi.json", "health", "predict", "gradcam", "analyze", "uploads", "static", "assets")):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resource not found")
 
-    target_file = os.path.join(FRONTEND_DIST_DIR, file_path)
-    if os.path.isfile(target_file):
+    # The path arrives decoded ("..%2f" is already "../"), so check where it really points
+    dist_dir = os.path.realpath(FRONTEND_DIST_DIR)
+    target_file = os.path.realpath(os.path.join(dist_dir, file_path))
+    if target_file.startswith(dist_dir + os.sep) and os.path.isfile(target_file):
         return FileResponse(target_file)
 
     dist_index = os.path.join(FRONTEND_DIST_DIR, "index.html")
