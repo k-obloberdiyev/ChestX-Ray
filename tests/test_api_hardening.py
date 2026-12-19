@@ -286,3 +286,60 @@ def test_assistant_without_a_matching_protocol_says_so(client, lang):
 def test_assistant_needs_a_question(client, message):
     res = client.post("/api/chat", json={"message": message})
     assert res.status_code == 422 and isinstance(res.json()["detail"], str)
+
+
+# ---------- DICOM files that are not a single chest X-ray ----------
+
+def _dicom(modality=None, frames=None, photometric="MONOCHROME2"):
+    """The fixture X-ray as a DICOM file, labelled as any kind of scan."""
+    from pydicom.dataset import Dataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+
+    gray = np.array(Image.open(XRAY).convert("L"))
+    if photometric == "MONOCHROME1":
+        gray = 255 - gray
+    ds = Dataset()
+    ds.file_meta = FileMetaDataset()
+    ds.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    ds.file_meta.MediaStorageSOPClassUID = ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.7"
+    ds.file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID = generate_uid()
+    if modality is not None:
+        ds.Modality = modality
+    if frames is not None:
+        ds.NumberOfFrames = frames
+    ds.Rows, ds.Columns = gray.shape
+    ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, photometric
+    ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation = 8, 8, 7, 0
+    ds.PixelData = gray.tobytes() * (frames or 1)
+    buf = io.BytesIO()
+    ds.save_as(buf, enforce_file_format=True)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("modality", ["MR", "CT", "US", "MG", "XA"])
+def test_other_scan_types_are_refused(client, modality):
+    """An MRI slice is gray and detailed, so it passes the picture checks and would get chest X-ray scores."""
+    before = client.get("/api/stats/dashboard").json()
+    res = _upload(client, _dicom(modality), name="scan.dcm")
+    assert res.status_code == 400 and modality in res.json()["detail"] and "rentgen" in res.json()["detail"]
+    assert client.post("/predict", files={"file": ("scan.dcm", _dicom(modality))}).status_code == 400
+    assert client.get("/api/stats/dashboard").json() == before
+
+
+@pytest.mark.parametrize("modality", ["CR", "DX", "RG", "XR", " dx ", "", None])
+def test_plain_xray_dicoms_are_accepted(client, modality):
+    res = _upload(client, _dicom(modality), name="scan.dcm")
+    assert res.status_code == 200, res.text
+
+
+def test_monochrome1_xray_gets_the_same_result(client):
+    normal, inverted = (_upload(client, _dicom("DX", photometric=p), name="scan.dcm").json()
+                        for p in ("MONOCHROME2", "MONOCHROME1"))
+    assert normal["diagnosis"] == inverted["diagnosis"] and normal["probability"] == inverted["probability"]
+
+
+@pytest.mark.parametrize("modality", ["DX", None])
+def test_multi_frame_file_gets_a_clear_message(client, modality):
+    res = _upload(client, _dicom(modality, frames=3), name="scan.dcm")
+    assert res.status_code == 400 and "3 ta kadr" in res.json()["detail"]
+    assert _upload(client, _dicom(modality, frames=1), name="scan.dcm").status_code == 200

@@ -23,9 +23,24 @@ def _to_uint8(arr: np.ndarray) -> np.ndarray:
     return arr.astype(np.uint8)
 
 
+# Plain X-ray: CR and DX are digital, RG is scanned film. XR is not in the DICOM standard, but some
+# systems write it and it can only mean X-ray.
+XRAY_MODALITIES = {"CR", "DX", "RG", "XR"}
+
+
+class UnsupportedDicomError(ValueError):
+    """A readable DICOM file that is not one plain X-ray picture."""
+
+
 def _load_dicom(image_bytes: bytes) -> tuple[np.ndarray, Image.Image]:
     """Decode DICOM pixels to 8-bit RGB, applying the file's VOI LUT / window and MONOCHROME1 inversion."""
     ds = pydicom.dcmread(io.BytesIO(image_bytes))
+    modality = str(ds.get("Modality") or "").strip().upper()
+    if modality and modality not in XRAY_MODALITIES:
+        raise UnsupportedDicomError(f"Bu DICOM fayl rentgen emas (turi: {modality}). Faqat ko'krak qafasi rentgen tasvirini yuklang.")
+    frames = int(ds.get("NumberOfFrames") or 1)
+    if frames > 1:
+        raise UnsupportedDicomError(f"DICOM faylda {frames} ta kadr bor. Faqat bitta tasvirli rentgen faylini yuklang.")
     arr = apply_voi_lut(ds.pixel_array, ds).astype(float)
     if getattr(ds, "PhotometricInterpretation", "") == "MONOCHROME1":
         # In MONOCHROME1 low values are white; invert so bone is bright like every other format
@@ -73,6 +88,8 @@ def validate_and_load_image(image_bytes: bytes) -> tuple[np.ndarray, Image.Image
     if image_bytes.startswith(b'\x00' * 128 + b'DICM') or b'DICM' in image_bytes[:300]:
         try:
             return _load_dicom(image_bytes)
+        except UnsupportedDicomError:
+            raise
         except Exception:
             pass  # Fallback to standard loaders
 
@@ -106,6 +123,8 @@ def validate_and_load_image(image_bytes: bytes) -> tuple[np.ndarray, Image.Image
         # Fallback to DICOM
         try:
             return _load_dicom(image_bytes)
+        except UnsupportedDicomError:
+            raise
         except Exception:
             raise ValueError("Uploaded file is corrupted or not a valid image (Yuklangan fayl shikastlangan yoki rasm formati emas).")
 
