@@ -1,69 +1,83 @@
 import React, { useState } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
-import { apiFetch } from '../api';
+import { apiFetch, errorText } from '../api';
+import { isCorrected } from './ResultView';
+
+const EMPTY_FORM = { name: '', age: '', gender: 'Erkak', phone: '', medical_status: 'Nazoratda' };
 
 export default function PatientsView({ patients, onSelectPatient, onRegisterNewPatient, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
+  // The server stores Uzbek values ("Erkak", "Statsionar"...): show them in the interface language
+  const sv = (value) => t.server_values[value] || value;
+  const findingName = (scan) =>
+    lang === 'uz' ? scan.diagnosis : sv(getPathologyTranslation(scan.diagnosis_eng || scan.diagnosis, lang));
+  const isFlagged = (patient) => {
+    const latest = patient.scans?.[0];
+    return !!latest && (latest.diagnosis_eng || latest.diagnosis) !== 'Norma';
+  };
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('barchasi');
   const [selectedPatientModal, setSelectedPatientModal] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
 
   // New Patient Form state
-  const [newPatientForm, setNewPatientForm] = useState({
-    name: '',
-    age: '',
-    gender: 'Erkak',
-    phone: '',
-    medical_status: 'Nazoratda',
-  });
+  const [newPatientForm, setNewPatientForm] = useState(EMPTY_FORM);
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Always start empty: a half-typed form must not end up on the next patient
+  const openAddModal = () => {
+    setNewPatientForm(EMPTY_FORM);
+    setFormError('');
+    setShowAddModal(true);
+  };
 
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
-    if (!newPatientForm.name || !newPatientForm.age) return;
+    const name = newPatientForm.name.trim();
+    const age = Number(newPatientForm.age);
+    if (!name || newPatientForm.age === '' || !Number.isInteger(age) || age < 0 || age > 120) {
+      setFormError(t.pt_invalid);
+      return;
+    }
 
+    setFormError('');
+    setSaving(true);
     try {
       const res = await apiFetch('/api/patients', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newPatientForm.name,
-          age: parseInt(newPatientForm.age, 10),
-          gender: newPatientForm.gender,
-          phone: newPatientForm.phone || '+998 90 123-45-67',
-          medical_status: newPatientForm.medical_status,
-        }),
+        body: JSON.stringify({ ...newPatientForm, name, age, phone: newPatientForm.phone.trim() }),
       });
-      if (res.ok) {
-        const created = await res.json();
-        if (onRegisterNewPatient) onRegisterNewPatient(created);
-        setShowAddModal(false);
-        setNewPatientForm({
-          name: '',
-          age: '',
-          gender: 'Erkak',
-          phone: '',
-          medical_status: 'Nazoratda',
-        });
+      if (!res.ok) {
+        setFormError(await errorText(res, t));
+        return;
       }
+      const created = await res.json();
+      if (onRegisterNewPatient) onRegisterNewPatient(created);
+      setShowAddModal(false);
     } catch (err) {
       console.error("Yangi bemor registratsiyasida xatolik:", err);
+      setFormError(t.pt_save_error);
+    } finally {
+      setSaving(false);
     }
   };
 
   // Filter patients
   const filteredPatients = patients.filter((patient) => {
+    const query = searchTerm.trim().toLowerCase();
     const matchesSearch =
-      patient.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      patient.id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      patient.phone?.toLowerCase().includes(searchTerm.toLowerCase());
+      patient.name?.toLowerCase().includes(query) ||
+      patient.id?.toLowerCase().includes(query) ||
+      patient.phone?.toLowerCase().includes(query);
 
     if (!matchesSearch) return false;
 
     if (statusFilter === 'nazoratda') return (patient.medical_status || 'Nazoratda') === 'Nazoratda';
     if (statusFilter === 'statsionar') return patient.medical_status === 'Statsionar';
     if (statusFilter === 'chiqarilgan') return patient.medical_status === 'Chiqarilgan';
-    if (statusFilter === 'patologiya') return patient.diagnosis && patient.diagnosis !== 'Norma';
+    if (statusFilter === 'patologiya') return isFlagged(patient);
     return true;
   });
 
@@ -82,10 +96,10 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
         </div>
 
         <button
-          onClick={() => setShowAddModal(true)}
+          onClick={openAddModal}
           className="px-5 py-2.5 bg-primary text-white rounded-full text-xs font-bold flex items-center gap-2 hover:bg-primary-container transition-all shadow-md cursor-pointer shrink-0"
         >
-          <span className="material-symbols-outlined text-[18px]">person_add</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">person_add</span>
           {t.btn_register_patient}
         </button>
       </div>
@@ -93,19 +107,20 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
       {/* Controls Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-surface-container-lowest p-4 rounded-2xl border border-outline-variant/30">
         <div className="relative w-full sm:w-80">
-          <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">
+          <span aria-hidden="true" className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">
             search
           </span>
           <input
             type="text"
             placeholder={t.search_patients_placeholder}
+            aria-label={t.search_patients_placeholder}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-10 pr-4 py-2 bg-surface-container-low border border-outline-variant/50 rounded-xl text-xs font-medium focus:outline-none focus:border-primary text-on-surface placeholder:text-on-surface-variant/60"
           />
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             onClick={() => setStatusFilter('barchasi')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
@@ -114,7 +129,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                 : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'
             }`}
           >
-            {t.table_actions} ({patients.length})
+            {t.pt_filter_all} ({patients.length})
           </button>
           <button
             onClick={() => setStatusFilter('nazoratda')}
@@ -124,7 +139,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                 : 'bg-amber-500/10 text-amber-700 hover:bg-amber-500/20'
             }`}
           >
-            {t.status_monitoring} ({patients.filter((p) => (p.medical_status || 'Nazoratda') === 'Nazoratda').length})
+            {sv('Nazoratda')} ({patients.filter((p) => (p.medical_status || 'Nazoratda') === 'Nazoratda').length})
           </button>
           <button
             onClick={() => setStatusFilter('statsionar')}
@@ -134,7 +149,17 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                 : 'bg-error/10 text-error hover:bg-error/20'
             }`}
           >
-            {t.status_stationary} ({patients.filter((p) => p.medical_status === 'Statsionar').length})
+            {sv('Statsionar')} ({patients.filter((p) => p.medical_status === 'Statsionar').length})
+          </button>
+          <button
+            onClick={() => setStatusFilter('chiqarilgan')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              statusFilter === 'chiqarilgan'
+                ? 'bg-success text-white shadow-sm'
+                : 'bg-success/10 text-success hover:bg-success/20'
+            }`}
+          >
+            {sv('Chiqarilgan')} ({patients.filter((p) => p.medical_status === 'Chiqarilgan').length})
           </button>
           <button
             onClick={() => setStatusFilter('patologiya')}
@@ -144,18 +169,19 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                 : 'bg-secondary/10 text-secondary hover:bg-secondary/20'
             }`}
           >
-            {t.status_pathology} ({patients.filter((p) => p.diagnosis && p.diagnosis !== 'Norma').length})
+            {t.pt_flagged} ({patients.filter(isFlagged).length})
           </button>
         </div>
       </div>
 
       {/* Patient Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
         {filteredPatients.length > 0 ? (
           filteredPatients.map((patient) => {
-            const scanCount = patient.scans ? patient.scans.length : (patient.diagnosis ? 1 : 0);
+            const latestScan = patient.scans?.[0];
+            const scanCount = patient.scans?.length || 0;
             const medStatus = patient.medical_status || 'Nazoratda';
-            const isNormal = patient.diagnosis === 'Norma' || !patient.diagnosis;
+            const flagged = isFlagged(patient);
 
             const initials = patient.name
               ? patient.name
@@ -176,35 +202,35 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                   className={`absolute top-0 right-0 left-0 h-1.5 ${
                     medStatus === 'Statsionar'
                       ? 'bg-error'
-                      : !isNormal
+                      : flagged
                       ? 'bg-amber-500'
-                      : 'bg-success'
+                      : latestScan
+                      ? 'bg-success'
+                      : 'bg-outline-variant'
                   }`}
                 />
 
                 {/* Patient Profile Details */}
                 <div>
                   <div className="flex items-start justify-between gap-3 mb-4 pt-1">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-geist font-bold text-base shadow-sm">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-12 shrink-0 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-geist font-bold text-base shadow-sm">
                         {initials}
                       </div>
-                      <div>
-                        <h3 className="font-geist text-base font-bold text-on-surface">
+                      <div className="min-w-0">
+                        <h3 className="font-geist text-base font-bold text-on-surface break-words">
                           {patient.name}
                         </h3>
-                        <div className="flex items-center gap-2 text-xs text-on-surface-variant font-medium mt-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 text-xs text-on-surface-variant font-medium mt-0.5 whitespace-nowrap">
                           <span className="font-mono text-primary font-bold">{patient.id}</span>
-                          <span>•</span>
-                          <span>{patient.age} yosh</span>
-                          <span>•</span>
-                          <span>{patient.gender}</span>
+                          <span>{t.pt_years(patient.age)}</span>
+                          <span>{sv(patient.gender)}</span>
                         </div>
                       </div>
                     </div>
 
                     <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                      className={`px-2.5 py-1 shrink-0 rounded-full text-[11px] font-bold border ${
                         medStatus === 'Statsionar'
                           ? 'bg-error/15 border-error/30 text-error'
                           : medStatus === 'Chiqarilgan'
@@ -212,31 +238,35 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                           : 'bg-amber-500/15 border-amber-500/30 text-amber-700'
                       }`}
                     >
-                      {medStatus}
+                      {sv(medStatus)}
                     </span>
                   </div>
 
                   {/* Medical Summary Details */}
                   <div className="bg-surface-container-low p-4 rounded-2xl border border-outline-variant/20 mb-4 space-y-2">
-                    <div className="flex items-center justify-between text-xs text-on-surface-variant">
-                      <span className="font-semibold">Oxirgi Diagnostika:</span>
+                    <div className="flex items-center justify-between gap-3 text-xs text-on-surface-variant">
+                      <span className="font-semibold">{t.pt_last_finding}</span>
                       <span
                         className={`font-bold px-2 py-0.5 rounded-md text-[11px] ${
-                          isNormal ? 'bg-success/10 text-success' : 'bg-error/10 text-error'
+                          flagged
+                            ? 'bg-error/10 text-error'
+                            : latestScan
+                            ? 'bg-success/10 text-success'
+                            : 'bg-surface-container-high text-on-surface-variant'
                         }`}
                       >
-                        {patient.diagnosis || "Tahlil qilinmagan"}
+                        {latestScan ? findingName(latestScan) : t.pt_not_analyzed}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs text-on-surface-variant">
-                      <span className="font-semibold">Telefon raqami:</span>
-                      <span className="font-mono font-medium text-on-surface">{patient.phone || '+998 90 123-45-67'}</span>
+                    <div className="flex items-center justify-between gap-3 text-xs text-on-surface-variant">
+                      <span className="font-semibold">{t.pt_phone}:</span>
+                      <span className="font-mono font-medium text-on-surface">{patient.phone || '—'}</span>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs text-on-surface-variant">
-                      <span className="font-semibold">Rentgenogrammalar:</span>
-                      <span className="font-bold text-primary">{scanCount} ta o'tkazilgan</span>
+                    <div className="flex items-center justify-between gap-3 text-xs text-on-surface-variant">
+                      <span className="font-semibold">{t.pt_xrays}</span>
+                      <span className="font-bold text-primary">{t.pt_scans(scanCount)}</span>
                     </div>
                   </div>
                 </div>
@@ -247,16 +277,16 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                     onClick={() => setSelectedPatientModal(patient)}
                     className="flex-1 py-2 px-3 bg-surface-container-high hover:bg-surface-container-highest text-on-surface rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-base">badge</span>
-                    Tibbiy Karta
+                    <span aria-hidden="true" className="material-symbols-outlined text-base">badge</span>
+                    {t.pt_card}
                   </button>
 
                   <button
                     onClick={() => onSelectPatient(patient)}
                     className="flex-1 py-2 px-3 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-container transition-all flex items-center justify-center gap-1 cursor-pointer shadow-sm"
                   >
-                    <span>Rentgen Tahlili</span>
-                    <span className="material-symbols-outlined text-base">arrow_forward</span>
+                    <span>{t.pt_open_result}</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-base">arrow_forward</span>
                   </button>
                 </div>
               </div>
@@ -264,21 +294,27 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
           })
         ) : (
           <div className="col-span-full bg-surface-container-lowest rounded-3xl p-12 text-center border border-outline-variant/30">
-            <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2">
+            <span aria-hidden="true" className="material-symbols-outlined text-4xl text-on-surface-variant mb-2">
               group_off
             </span>
-            <p className="font-semibold text-on-surface">Ushbu mezon bo'yicha bemor topilmadi</p>
+            <p className="font-semibold text-on-surface">{t.pt_none_found}</p>
           </div>
         )}
       </div>
 
       {/* Patient Profile Modal */}
       {selectedPatientModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest rounded-3xl max-w-2xl w-full p-6 border border-outline-variant/30 shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="patient-card-title"
+          onKeyDown={(e) => e.key === 'Escape' && setSelectedPatientModal(null)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="bg-surface-container-lowest rounded-3xl max-w-2xl w-full max-h-full p-6 border border-outline-variant/30 shadow-2xl overflow-y-auto animate-in fade-in zoom-in duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-outline-variant/30">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-lg">
+                <div className="w-12 h-12 shrink-0 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-lg">
                   {selectedPatientModal.name
                     ? selectedPatientModal.name
                         .split(' ')
@@ -289,67 +325,71 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                     : 'BM'}
                 </div>
                 <div>
-                  <h3 className="font-geist text-xl font-bold text-on-surface">
+                  <h3 id="patient-card-title" className="font-geist text-xl font-bold text-on-surface break-words">
                     {selectedPatientModal.name}
                   </h3>
                   <p className="text-xs text-on-surface-variant font-mono">
-                    ID: {selectedPatientModal.id} • Registered: {selectedPatientModal.created_at || '2026-08-01'}
+                    ID: {selectedPatientModal.id} • {t.pt_registered}: {selectedPatientModal.created_at || '—'}
                   </p>
                 </div>
               </div>
               <button
+                autoFocus
+                aria-label={t.pt_close}
                 onClick={() => setSelectedPatientModal(null)}
                 className="p-2 hover:bg-surface-container-high rounded-full transition-colors cursor-pointer"
               >
-                <span className="material-symbols-outlined">close</span>
+                <span aria-hidden="true" className="material-symbols-outlined">close</span>
               </button>
             </div>
 
             <div className="py-4 space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-surface-container-low p-4 rounded-2xl border border-outline-variant/20">
                 <div>
-                  <div className="text-[11px] text-on-surface-variant font-medium">Yoshi</div>
-                  <div className="font-bold text-sm text-on-surface">{selectedPatientModal.age} yosh</div>
+                  <div className="text-[11px] text-on-surface-variant font-medium">{t.label_age}</div>
+                  <div className="font-bold text-sm text-on-surface">{selectedPatientModal.age}</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-on-surface-variant font-medium">Jinsi</div>
-                  <div className="font-bold text-sm text-on-surface">{selectedPatientModal.gender}</div>
+                  <div className="text-[11px] text-on-surface-variant font-medium">{t.label_gender}</div>
+                  <div className="font-bold text-sm text-on-surface">{sv(selectedPatientModal.gender)}</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-on-surface-variant font-medium">Telefon</div>
-                  <div className="font-bold text-sm font-mono text-on-surface">{selectedPatientModal.phone || '+998 90 123-45-67'}</div>
+                  <div className="text-[11px] text-on-surface-variant font-medium">{t.pt_phone}</div>
+                  <div className="font-bold text-xs font-mono whitespace-nowrap leading-5 text-on-surface">{selectedPatientModal.phone || '—'}</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-on-surface-variant font-medium">Klinik Holat</div>
-                  <div className="font-bold text-sm text-primary">{selectedPatientModal.medical_status || 'Nazoratda'}</div>
+                  <div className="text-[11px] text-on-surface-variant font-medium">{t.pt_clinical_status}</div>
+                  <div className="font-bold text-sm text-primary">{sv(selectedPatientModal.medical_status || 'Nazoratda')}</div>
                 </div>
               </div>
 
               <div>
                 <h4 className="font-bold text-sm text-on-surface mb-2 flex items-center gap-2">
-                  <span className="material-symbols-outlined text-primary text-lg">history</span>
-                  Bemorning Rentgenologik Diagnostika Tarixi
+                  <span aria-hidden="true" className="material-symbols-outlined text-primary text-lg">history</span>
+                  {t.pt_history}
                 </h4>
 
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {selectedPatientModal.scans && selectedPatientModal.scans.length > 0 ? (
                     selectedPatientModal.scans.map((scan, idx) => (
                       <div
-                        key={idx}
+                        key={scan.scan_id || idx}
                         className="p-3 bg-surface-container-low rounded-xl border border-outline-variant/20 flex items-center justify-between text-xs"
                       >
                         <div>
-                          <div className="font-bold text-on-surface">{scan.diagnosis} ({scan.probability}%)</div>
+                          <div className="font-bold text-on-surface">{findingName(scan)}{!isCorrected(scan) && ` (${scan.probability}%)`}</div>
                           <div className="text-on-surface-variant text-[11px]">{scan.timestamp}</div>
                         </div>
-                        <span className="px-2 py-1 rounded-md bg-success/15 text-success font-bold text-[11px]">
-                          {scan.status || 'Tasdiqlangan'}
+                        <span className={`px-2 py-1 rounded-md font-bold text-[11px] ${
+                          scan.status === 'Tasdiqlangan' ? 'bg-success/15 text-success' : 'bg-amber-500/15 text-amber-700'
+                        }`}>
+                          {sv(scan.status || "Ko'rik kutilmoqda")}
                         </span>
                       </div>
                     ))
                   ) : (
                     <p className="text-xs text-on-surface-variant italic p-3 bg-surface-container-low rounded-xl">
-                      Ushbu bemor uchun hali rentgenogramma tahlili yuklanmagan.
+                      {t.pt_no_scans}
                     </p>
                   )}
                 </div>
@@ -361,7 +401,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                 onClick={() => setSelectedPatientModal(null)}
                 className="px-4 py-2 bg-surface-container-high text-on-surface rounded-xl text-xs font-bold hover:bg-surface-container-highest cursor-pointer"
               >
-                Yopish
+                {t.pt_close}
               </button>
               <button
                 onClick={() => {
@@ -370,7 +410,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                 }}
                 className="px-5 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-container shadow-md cursor-pointer"
               >
-                Diagnostika Oynasini Ochish
+                {t.pt_open_result}
               </button>
             </div>
           </div>
@@ -379,28 +419,37 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
 
       {/* Add New Patient Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest rounded-3xl max-w-md w-full p-6 border border-outline-variant/30 shadow-2xl animate-in fade-in zoom-in duration-200">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-patient-title"
+          onKeyDown={(e) => e.key === 'Escape' && setShowAddModal(false)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="bg-surface-container-lowest rounded-3xl max-w-md w-full max-h-full overflow-y-auto p-6 border border-outline-variant/30 shadow-2xl animate-in fade-in zoom-in duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-outline-variant/30 mb-4">
-              <h3 className="font-geist text-lg font-bold text-primary flex items-center gap-2">
-                <span className="material-symbols-outlined">person_add</span>
-                Yangi Bemor Ro'yxatdan O'tkazish
+              <h3 id="add-patient-title" className="font-geist text-lg font-bold text-primary flex items-center gap-2">
+                <span aria-hidden="true" className="material-symbols-outlined">person_add</span>
+                {t.modal_register_title}
               </h3>
               <button
+                aria-label={t.pt_close}
                 onClick={() => setShowAddModal(false)}
                 className="p-1.5 hover:bg-surface-container-high rounded-full transition-colors cursor-pointer"
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-lg">close</span>
               </button>
             </div>
 
             <form onSubmit={handleCreateSubmit} className="space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-on-surface mb-1">Bemorning To'liq Ismi (F.I.SH)</label>
+                <label htmlFor="new-patient-name" className="block font-bold text-on-surface mb-1">{t.pt_full_name}</label>
                 <input
                   type="text"
                   required
-                  placeholder="Masalan: Karimov Farrux Olimovich"
+                  autoFocus
+                  placeholder={t.pt_full_name_example}
+                  id="new-patient-name"
                   value={newPatientForm.name}
                   onChange={(e) => setNewPatientForm({ ...newPatientForm, name: e.target.value })}
                   className="w-full p-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface"
@@ -409,35 +458,41 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-on-surface mb-1">Yoshi</label>
+                  <label htmlFor="new-patient-age" className="block font-bold text-on-surface mb-1">{t.label_age}</label>
                   <input
                     type="number"
                     required
+                    min="0"
+                    max="120"
+                    step="1"
                     placeholder="35"
-                    value={newPatientForm.age}
+                    id="new-patient-age"
+                  value={newPatientForm.age}
                     onChange={(e) => setNewPatientForm({ ...newPatientForm, age: e.target.value })}
                     className="w-full p-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-on-surface mb-1">Jinsi</label>
+                  <label htmlFor="new-patient-gender" className="block font-bold text-on-surface mb-1">{t.label_gender}</label>
                   <select
-                    value={newPatientForm.gender}
+                    id="new-patient-gender"
+                  value={newPatientForm.gender}
                     onChange={(e) => setNewPatientForm({ ...newPatientForm, gender: e.target.value })}
                     className="w-full p-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface font-medium"
                   >
-                    <option value="Erkak">Erkak</option>
-                    <option value="Ayol">Ayol</option>
+                    <option value="Erkak">{t.gender_male}</option>
+                    <option value="Ayol">{t.gender_female}</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-on-surface mb-1">Telefon Raqami</label>
+                <label htmlFor="new-patient-phone" className="block font-bold text-on-surface mb-1">{t.pt_phone}</label>
                 <input
                   type="text"
                   placeholder="+998 90 123-45-67"
+                  id="new-patient-phone"
                   value={newPatientForm.phone}
                   onChange={(e) => setNewPatientForm({ ...newPatientForm, phone: e.target.value })}
                   className="w-full p-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface"
@@ -445,17 +500,20 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
               </div>
 
               <div>
-                <label className="block font-bold text-on-surface mb-1">Klinik Holati</label>
+                <label htmlFor="new-patient-medical_status" className="block font-bold text-on-surface mb-1">{t.pt_clinical_status}</label>
                 <select
+                  id="new-patient-medical_status"
                   value={newPatientForm.medical_status}
                   onChange={(e) => setNewPatientForm({ ...newPatientForm, medical_status: e.target.value })}
                   className="w-full p-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface font-medium"
                 >
-                  <option value="Nazoratda">Nazoratda (Ambulator)</option>
-                  <option value="Statsionar">Statsionar (Shifoxonada)</option>
-                  <option value="Chiqarilgan">Chiqarilgan</option>
+                  <option value="Nazoratda">{sv('Nazoratda')}</option>
+                  <option value="Statsionar">{sv('Statsionar')}</option>
+                  <option value="Chiqarilgan">{sv('Chiqarilgan')}</option>
                 </select>
               </div>
+
+              {formError && <p role="alert" className="text-error font-semibold">{formError}</p>}
 
               <div className="pt-3 border-t border-outline-variant/30 flex items-center justify-end gap-2">
                 <button
@@ -463,13 +521,14 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                   onClick={() => setShowAddModal(false)}
                   className="px-4 py-2 bg-surface-container-high text-on-surface rounded-xl font-bold hover:bg-surface-container-highest cursor-pointer"
                 >
-                  Bekor qilish
+                  {t.btn_cancel}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-primary text-white rounded-xl font-bold hover:bg-primary-container shadow-md cursor-pointer"
+                  disabled={saving}
+                  className="px-5 py-2 bg-primary text-white rounded-xl font-bold hover:bg-primary-container shadow-md cursor-pointer disabled:opacity-50"
                 >
-                  Saqlash
+                  {t.pt_save}
                 </button>
               </div>
             </form>
