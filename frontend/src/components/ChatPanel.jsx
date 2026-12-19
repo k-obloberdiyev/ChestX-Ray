@@ -53,7 +53,7 @@ export default function ChatPanel({ patient, scans, scanIndex, activeScan, lang 
         />
       </div>
       <div className={mode === 'protocol' ? 'contents' : 'hidden'}>
-        <ProtocolChat patient={patient} activeScan={activeScan} lang={lang} />
+        <ProtocolChat key={`${patient.id}/${activeScan.scan_id}`} patient={patient} activeScan={activeScan} lang={lang} />
       </div>
     </div>
   );
