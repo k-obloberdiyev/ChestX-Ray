@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
 import { apiFetch, openReport } from '../api';
-import { ScanImage } from './ResultView';
+import { ScanImage, isCorrected } from './ResultView';
 
 export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
@@ -11,7 +11,7 @@ export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
     lang === 'uz' ? scan.diagnosis : sv(getPathologyTranslation(scan.diagnosis_eng || scan.diagnosis, lang));
   const isNormalScan = (scan) => (scan.diagnosis_eng || scan.diagnosis) === 'Norma';
   // The score belongs to the AI suggestion, so it is not shown next to a diagnosis the doctor entered
-  const scoreText = (scan) => (scan.status?.includes('Rad') ? '—' : `${scan.probability}%`);
+  const scoreText = (scan) => (isCorrected(scan) ? '—' : `${scan.probability}%`);
 
   const [scans, setScans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -305,7 +305,7 @@ export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
                             {findingName(scan)}
                           </span>
                           {/* The priority belongs to the AI suggestion: gone once a doctor corrected it */}
-                          {!isNormal && badge && !scan.status?.includes('Rad') && (
+                          {!isNormal && badge && !isCorrected(scan) && (
                             <span className="text-[10px] font-bold text-error bg-error/10 px-2 py-0.5 rounded-md border border-error/20">
                               {badge}
                             </span>

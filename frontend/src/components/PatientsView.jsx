@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
-import { apiFetch } from '../api';
+import { apiFetch, errorText } from '../api';
+import { isCorrected } from './ResultView';
 
 const EMPTY_FORM = { name: '', age: '', gender: 'Erkak', phone: '', medical_status: 'Nazoratda' };
 
@@ -49,8 +50,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
         body: JSON.stringify({ ...newPatientForm, name, age, phone: newPatientForm.phone.trim() }),
       });
       if (!res.ok) {
-        const { detail } = await res.json().catch(() => ({}));
-        setFormError(typeof detail === 'string' && detail ? detail : t.pt_save_error);
+        setFormError(await errorText(res, t));
         return;
       }
       const created = await res.json();
@@ -377,7 +377,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                         className="p-3 bg-surface-container-low rounded-xl border border-outline-variant/20 flex items-center justify-between text-xs"
                       >
                         <div>
-                          <div className="font-bold text-on-surface">{findingName(scan)}{!scan.status?.includes('Rad') && ` (${scan.probability}%)`}</div>
+                          <div className="font-bold text-on-surface">{findingName(scan)}{!isCorrected(scan) && ` (${scan.probability}%)`}</div>
                           <div className="text-on-surface-variant text-[11px]">{scan.timestamp}</div>
                         </div>
                         <span className={`px-2 py-1 rounded-md font-bold text-[11px] ${

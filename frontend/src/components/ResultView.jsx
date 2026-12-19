@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
-import { apiFetch, openReport } from '../api';
+import { apiFetch, errorText, openReport } from '../api';
 import ChatPanel from './ChatPanel';
 
 const CORRECT_OPTIONS = [
@@ -18,11 +18,14 @@ export function ScanImage({ src, missing, ...img }) {
   return <img src={src} onError={() => setFailed(true)} {...img} />;
 }
 
+// Did a doctor replace the AI's finding? A later approval overwrites the status, but only a correction ever sets
+// rejection_reason (to "" when no reason was typed).
+export const isCorrected = (scan) => !!scan.status?.includes('Rad') || scan.rejection_reason != null;
+
 // The finding the stored heatmap belongs to: the model's strongest pathology. Not scan.diagnosis, because a
 // doctor may have corrected that since.
 const heatmapFinding = (scan) => {
-  const corrected = scan.status?.includes('Rad');
-  if (!corrected && scan.diagnosis_eng === 'Norma') return 'Norma';
+  if (!isCorrected(scan) && scan.diagnosis_eng === 'Norma') return 'Norma';
   const pathologies = (scan.raw_scores || []).filter((p) => p.disease !== 'Norma');
   if (!pathologies.length) return scan.diagnosis_eng || scan.diagnosis;
   return pathologies.reduce((top, p) => (p.score > top.score ? p : top)).disease;
@@ -37,7 +40,6 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
   const nameOf = (name) => sv(getPathologyTranslation(name, lang));
   const findingName = (scan) => (lang === 'uz' ? scan.diagnosis : nameOf(scan.diagnosis_eng || scan.diagnosis));
   // The score belongs to the AI suggestion, so it is not shown next to a diagnosis the doctor entered
-  const isCorrected = (scan) => !!scan.status?.includes('Rad');
   const findingWithScore = (scan) =>
     isCorrected(scan) ? findingName(scan) : `${findingName(scan)} (${scan.probability}%)`;
 
@@ -134,7 +136,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
   };
 
   // POST a review decision for the scan on screen. Returns true when the server saved it.
-  const submitReview = async (action, body, okText, errorText) => {
+  const submitReview = async (action, body, okText, failText) => {
     setIsSubmitting(true);
     setNotice(null);
     try {
@@ -143,13 +145,16 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scan_id: scanId, ...body }),
       });
-      if (!res.ok) throw new Error(res.statusText);
+      if (!res.ok) {
+        setNotice({ scanId, ok: false, at: 'review', text: await errorText(res, t) });
+        return false;
+      }
       onApproveSuccess(await res.json());
       setNotice({ scanId, ok: true, at: 'review', text: okText });
       return true;
     } catch (e) {
       console.error("Shifokor qarorini saqlashda xatolik:", e);
-      setNotice({ scanId, ok: false, at: 'review', text: errorText });
+      setNotice({ scanId, ok: false, at: 'review', text: failText });
       return false;
     } finally {
       setIsSubmitting(false);
