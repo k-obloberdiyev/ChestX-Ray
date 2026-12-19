@@ -73,3 +73,11 @@ class AuthSession(Base):
     token_hash = Column(String, unique=True, index=True, nullable=False)
     user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     expires_at = Column(DateTime, nullable=False)
+
+
+class AppSecret(Base):
+    """Random keys the server makes for itself on first use."""
+    __tablename__ = "app_secrets"
+
+    name = Column(String, primary_key=True)
+    value = Column(String, nullable=False)

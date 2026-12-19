@@ -11,7 +11,6 @@ from backend.core.ml.cam_generator import generate_gradcam
 from backend.core.security import get_current_user
 from backend.database.connection import get_db
 from backend.repositories.patient_repository import PatientRepository
-from backend.services.mappers import patient_to_dict
 from backend.services.scan_images import read_scan_image
 from backend.schemas import HealthResponse, PredictResponse, AnalyzeResponse, ErrorResponse
 
@@ -38,6 +37,7 @@ async def health_check():
 
 @router.post(
     "/predict",
+    dependencies=[Depends(get_current_user)],
     response_model=PredictResponse,
     responses={
         400: {"model": ErrorResponse, "description": "Invalid image or corrupted upload"},
@@ -61,6 +61,7 @@ async def predict(file: UploadFile = File(...)):
 
 @router.post(
     "/analyze",
+    dependencies=[Depends(get_current_user)],
     response_model=AnalyzeResponse,
     responses={
         400: {"model": ErrorResponse, "description": "Invalid image or corrupted upload"},
@@ -87,6 +88,7 @@ async def analyze(file: UploadFile = File(...)):
 
 @router.post(
     "/gradcam",
+    dependencies=[Depends(get_current_user)],
     response_class=Response,
     responses={
         200: {"content": {"image/png": {}}, "description": "PNG image containing Grad-CAM heatmap overlay"},
@@ -128,9 +130,10 @@ async def dynamic_gradcam_for_disease(
         raise HTTPException(status_code=404, detail="Bemor topilmadi")
 
     # Use the scan the doctor is viewing; default to the latest
-    patient_dict = patient_to_dict(patient)
-    scan_dict = next((s for s in patient_dict["scans"] if s["scan_id"] == scan_id), None) if scan_id else None
-    image_bytes = read_scan_image((scan_dict or patient_dict)["original_image"])
+    scans = [s for s in patient.scans if not scan_id or s.scan_id == scan_id]
+    if not scans:
+        raise HTTPException(status_code=404, detail="Rentgen tahlili topilmadi")
+    image_bytes = read_scan_image(scans[0].original_image)
     if image_bytes is None:
         raise HTTPException(status_code=404, detail="Original rentgen fayli topilmadi")
 

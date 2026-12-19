@@ -1,4 +1,6 @@
 import datetime
+
+from backend.core.security import sign_image_url
 from backend.database.models import Patient, Scan, User
 
 
@@ -36,8 +38,8 @@ def scan_to_dict(scan: Scan) -> dict:
         "diagnosis_eng": scan.diagnosis_eng,
         "probability": scan.probability,
         "urgency": scan.urgency,
-        "original_image": scan.original_image,
-        "heatmap_image": scan.heatmap_image,
+        "original_image": sign_image_url(scan.original_image),
+        "heatmap_image": sign_image_url(scan.heatmap_image),
         "status": scan.status,
         "approved_by": scan.approved_by,
         "approved_time": scan.approved_time,
@@ -68,8 +70,8 @@ def patient_to_dict(patient: Patient) -> dict:
         "diagnosis": patient.diagnosis or "Norma",
         "probability": patient.probability or 0.0,
         "upload_time": latest_scan.timestamp if latest_scan else patient.created_at,
-        "original_image": latest_scan.original_image if latest_scan else None,
-        "heatmap_image": latest_scan.heatmap_image if latest_scan else None,
+        "original_image": sign_image_url(latest_scan.original_image) if latest_scan else None,
+        "heatmap_image": sign_image_url(latest_scan.heatmap_image) if latest_scan else None,
         "approved_by": patient.status == "Tasdiqlangan" and (latest_scan.approved_by if latest_scan else None) or None,
         "approved_time": latest_scan.approved_time if latest_scan else None,
         "raw_scores": latest_scan.raw_scores if latest_scan else [],

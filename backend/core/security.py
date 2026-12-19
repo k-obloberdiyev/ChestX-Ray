@@ -1,15 +1,18 @@
-"""Password hashing and bearer-token sessions (standard library only)."""
+"""Password hashing, bearer-token sessions and signed image links (standard library only)."""
 import datetime
 import hashlib
 import hmac
 import secrets
+import time
+from functools import lru_cache
 from typing import Optional
 
 from fastapi import Depends, Header, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.database.connection import get_db
-from backend.database.models import AuthSession, User
+from backend.database.connection import SessionLocal, get_db
+from backend.database.models import AppSecret, AuthSession, User
 
 _PBKDF2_ITERATIONS = 200_000
 _HASH_PREFIX = "pbkdf2_sha256"
@@ -81,3 +84,41 @@ def get_current_user(
         detail="Tizimga kirish talab etiladi.",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+# ---------- Links to stored images ----------
+
+@lru_cache
+def _image_key() -> bytes:
+    """Random signing key, kept in the database so links survive a restart and work in every worker."""
+    with SessionLocal() as db:
+        row = db.get(AppSecret, "image_links")
+        if row is None:
+            try:
+                db.add(AppSecret(name="image_links", value=secrets.token_hex(32)))
+                db.commit()
+            except IntegrityError:  # another worker created it first
+                db.rollback()
+            row = db.get(AppSecret, "image_links")
+        return bytes.fromhex(row.value)
+
+
+def _image_signature(expires: int, filename: str) -> str:
+    return hmac.new(_image_key(), f"{expires}/{filename}".encode(), hashlib.sha256).hexdigest()
+
+
+def sign_image_url(url: Optional[str]) -> Optional[str]:
+    """/uploads/x.png as stored -> /uploads/<expiry>.<signature>/x.png for the browser. Other URLs are unchanged."""
+    if not url or not url.startswith("/uploads/"):
+        return url
+    filename = url[len("/uploads/"):]
+    # Whole hours, so the link (and the browser's cached copy) stays the same between requests
+    expires = (int(time.time()) // 3600 + 1) * 3600 + int(SESSION_LIFETIME.total_seconds())
+    return f"/uploads/{expires}.{_image_signature(expires, filename)}/{filename}"
+
+
+def image_link_is_valid(signature: str, filename: str) -> bool:
+    expires, _, digest = signature.partition(".")
+    if not (expires.isascii() and expires.isdigit() and digest.isascii()) or len(expires) > 12:
+        return False
+    return int(expires) > time.time() and hmac.compare_digest(digest, _image_signature(int(expires), filename))
