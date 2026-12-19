@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { setToken } from '../api';
+import { translations } from '../i18n';
+import { errorText, setToken } from '../api';
+import { LangSwitch } from './Header';
 
-export default function LoginView({ onLoginSuccess }) {
+export default function LoginView({ onLoginSuccess, lang, setLang, expired }) {
+  const t = translations[lang];
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -10,6 +13,7 @@ export default function LoginView({ onLoginSuccess }) {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (!email.trim() || !password) return setError(t.login_empty);
     setError('');
     setLoading(true);
     try {
@@ -23,11 +27,10 @@ export default function LoginView({ onLoginSuccess }) {
         setToken(user.token);
         onLoginSuccess(user);
       } else {
-        const err = await res.json();
-        setError(err.detail || 'Email yoki parol noto\'g\'ri.');
+        setError(res.status === 401 ? t.login_wrong : await errorText(res, t));
       }
     } catch {
-      setError('Serverga ulanib bo\'lmadi. Iltimos qayta urinib ko\'ring.');
+      setError(t.err_network);
     }
     setLoading(false);
   };
@@ -39,33 +42,38 @@ export default function LoginView({ onLoginSuccess }) {
       <div className="absolute bottom-0 right-0 w-[400px] h-[400px] bg-teal-500/15 rounded-full blur-3xl translate-x-1/4 translate-y-1/4 pointer-events-none" />
 
       <div className="w-full max-w-md relative z-10">
+        <div className="flex justify-center mb-6">
+          <LangSwitch lang={lang} setLang={(l) => { setLang(l); setError(''); }} />
+        </div>
+
         {/* Brand */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-white/10 backdrop-blur-sm border border-white/20 mb-4 shadow-xl">
-            <span className="material-symbols-outlined text-white text-[36px]">radiology</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-white text-[36px]">radiology</span>
           </div>
           <h1 className="text-3xl font-bold text-white font-geist tracking-tight">
             AvicennaX <span className="text-teal-300">AI</span>
           </h1>
-          <p className="text-sm text-blue-200 mt-1">Chest X-Ray Diagnostics Platform</p>
+          <p className="text-sm text-blue-200 mt-1">{t.login_tagline}</p>
         </div>
 
         {/* Login Card */}
         <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl p-8 shadow-2xl">
           <div className="mb-6">
-            <h2 className="text-lg font-bold text-white font-geist">Tizimga kirish</h2>
+            <h2 className="text-lg font-bold text-white font-geist">{t.login_title}</h2>
             <p className="text-xs text-blue-200/80 mt-1">
-              Login va parol klinika administratori tomonidan beriladi.
+              {t.login_hint}
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="flex flex-col gap-4">
+          <form onSubmit={handleLogin} noValidate className="flex flex-col gap-4">
             {/* Email */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-white/60 uppercase tracking-wider">Email</label>
+              <label htmlFor="login-email" className="text-xs font-bold text-white/60 uppercase tracking-wider">{t.login_email}</label>
               <input
+                id="login-email"
                 type="email"
-                required
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="doctor@clinic.uz"
@@ -75,11 +83,12 @@ export default function LoginView({ onLoginSuccess }) {
 
             {/* Password */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-white/60 uppercase tracking-wider">Parol</label>
+              <label htmlFor="login-password" className="text-xs font-bold text-white/60 uppercase tracking-wider">{t.login_password}</label>
               <div className="relative">
                 <input
+                  id="login-password"
                   type={showPass ? 'text' : 'password'}
-                  required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -88,9 +97,10 @@ export default function LoginView({ onLoginSuccess }) {
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
+                  aria-label={showPass ? t.login_hide : t.login_show}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-[18px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                     {showPass ? 'visibility_off' : 'visibility'}
                   </span>
                 </button>
@@ -98,10 +108,10 @@ export default function LoginView({ onLoginSuccess }) {
             </div>
 
             {/* Error */}
-            {error && (
-              <div className="bg-red-500/20 border border-red-400/30 text-red-200 text-xs font-medium px-4 py-2.5 rounded-xl flex items-center gap-2">
-                <span className="material-symbols-outlined text-[16px]">error</span>
-                {error}
+            {(error || expired) && (
+              <div role="alert" className="bg-red-500/20 border border-red-400/30 text-red-200 text-xs font-medium px-4 py-2.5 rounded-xl flex items-center gap-2">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">error</span>
+                {error || t.login_expired}
               </div>
             )}
 
@@ -114,17 +124,17 @@ export default function LoginView({ onLoginSuccess }) {
               {loading && (
                 <span className="w-4 h-4 border-2 border-[#0f172a]/30 border-t-[#0f172a] rounded-full animate-spin" />
               )}
-              Kirish
+              {t.login_submit}
             </button>
           </form>
         </div>
 
         {/* Footer note */}
         <p className="text-center text-white/30 text-xs mt-6">
-          Muammo bo'lsa, klinika administratoriga murojaat qiling.
+          {t.login_help}
         </p>
-        <p className="text-center text-white/20 text-[10px] mt-1">
-          © 2026 AvicennaX AI · Chest X-Ray Diagnostics
+        <p className="text-center text-white/40 text-[10px] mt-1">
+          {t.footer_note}
         </p>
       </div>
     </div>

@@ -8,34 +8,22 @@ export default function ProtocolChat({ patient, activeScan, lang }) {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const chatMessagesEndRef = useRef(null);
+  const chatListRef = useRef(null);
+  const chatBusy = useRef(false); // state alone is too slow to stop a double click
 
+  // Bring the start of the newest message into view by scrolling the list only, not the page
   useEffect(() => {
-    setChatMessages([
-      {
-        id: 1,
-        sender: 'ai',
-        name: 'SSV AI Yordamchi',
-        text: `Tahlil yakunlandi. Bemor ${patient.name}: AI belgisi ${activeScan.diagnosis} (model bahosi ${activeScan.probability}%), shifokor tasdiqlashi kerak. SSV davolash bayonnomalari va dori dozalari haqida maslahatlar bera olaman.`
-      }
-    ]);
-  }, [activeScan.scan_id, patient.id]);
+    const list = chatListRef.current;
+    const newest = list?.lastElementChild;
+    if (newest) list.scrollTo({ top: newest.offsetTop - list.offsetTop, behavior: 'smooth' });
+  }, [chatMessages, isTyping]);
 
   const sendChatMessage = async (msgText) => {
-    if (!msgText.trim()) return;
-
-    const userMsg = {
-      id: Date.now(),
-      sender: 'doctor',
-      name: 'Shifokor',
-      text: msgText
-    };
-
-    setChatMessages((prev) => [...prev, userMsg]);
+    if (!msgText.trim() || chatBusy.current) return;
+    chatBusy.current = true;
+    setChatMessages((prev) => [...prev, { sender: 'doctor', text: msgText }]);
     setChatInput('');
     setIsTyping(true);
-    setTimeout(scrollToBottom, 50);
-
     try {
       const res = await apiFetch('/api/chat', {
         method: 'POST',
@@ -50,23 +38,15 @@ export default function ProtocolChat({ patient, activeScan, lang }) {
         })
       });
 
-      setIsTyping(false);
-
-      if (res.ok) {
-        const data = await res.json();
-        const aiMsg = {
-          id: Date.now() + 1,
-          sender: 'ai',
-          name: 'SSV AI Yordamchi',
-          text: data.message
-        };
-        setChatMessages((prev) => [...prev, aiMsg]);
-        setTimeout(scrollToBottom, 50);
-      }
-    } catch(e) {
-      setIsTyping(false);
-      alert('Chatbot javob berishda xatolik yuz berdi.');
+      if (!res.ok) throw new Error(res.statusText);
+      const data = await res.json();
+      setChatMessages((prev) => [...prev, { sender: 'ai', text: data.message }]);
+    } catch {
+      setChatMessages((prev) => [...prev, { sender: 'ai', text: t.proto_failed, failed: true }]);
+      setChatInput((typed) => typed || msgText);
     }
+    chatBusy.current = false;
+    setIsTyping(false);
   };
 
   const handleChatSubmit = (e) => {
@@ -74,15 +54,11 @@ export default function ProtocolChat({ patient, activeScan, lang }) {
     sendChatMessage(chatInput);
   };
 
-  const scrollToBottom = () => {
-    chatMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   return (
     <>
       {/* Messaging Thread */}
-      <div className="flex-1 p-4 overflow-y-auto space-y-4 bg-surface-container-low/30 scrollbar-thin">
-        {chatMessages.map((msg, idx) => (
+      <div ref={chatListRef} aria-live="polite" className="flex-1 p-4 overflow-y-auto space-y-4 bg-surface-container-low/30 scrollbar-thin">
+        {[{ sender: 'ai', text: t.proto_greeting }, ...chatMessages].map((msg, idx) => (
           <div
             key={idx}
             className={`flex flex-col gap-1 max-w-[85%] ${
@@ -90,12 +66,14 @@ export default function ProtocolChat({ patient, activeScan, lang }) {
             }`}
           >
             <span className="text-[9px] text-on-surface-variant ml-2 font-semibold font-geist">
-              {msg.name || (msg.sender === 'doctor' ? 'Shifokor' : 'AI Yordamchi')}
+              {msg.sender === 'doctor' ? t.proto_you : t.proto_name}
             </span>
             <div
               className={`p-3.5 rounded-2xl shadow-sm text-xs leading-relaxed whitespace-pre-wrap ${
                 msg.sender === 'doctor'
                   ? 'bg-primary text-white rounded-tr-sm'
+                  : msg.failed
+                  ? 'bg-error/10 text-error rounded-tl-sm border border-error/20'
                   : 'bg-white text-on-surface rounded-tl-sm border border-outline-variant/30 space-y-1'
               }`}
             >
@@ -130,7 +108,7 @@ export default function ProtocolChat({ patient, activeScan, lang }) {
 
         {isTyping && (
           <div className="flex flex-col gap-1 items-start max-w-[85%]">
-            <span className="text-[9px] text-on-surface-variant ml-2 font-semibold">SSV AI Yordamchi</span>
+            <span className="text-[9px] text-on-surface-variant ml-2 font-semibold">{t.proto_name}</span>
             <div className="bg-white p-3 rounded-2xl rounded-tl-sm border border-outline-variant/30 shadow-sm flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce"></span>
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0.2s' }}></span>
@@ -138,8 +116,6 @@ export default function ProtocolChat({ patient, activeScan, lang }) {
             </div>
           </div>
         )}
-
-        <div ref={chatMessagesEndRef} />
       </div>
 
       {/* Chat Input */}
@@ -150,8 +126,9 @@ export default function ProtocolChat({ patient, activeScan, lang }) {
             <button
               key={pIdx}
               type="button"
+              disabled={isTyping}
               onClick={() => sendChatMessage(promptText)}
-              className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white hover:bg-primary/10 hover:text-primary border border-outline-variant/30 text-on-surface transition-all cursor-pointer whitespace-nowrap"
+              className="disabled:opacity-50 text-[10px] font-medium px-2 py-0.5 rounded-full bg-white hover:bg-primary/10 hover:text-primary border border-outline-variant/30 text-on-surface transition-all cursor-pointer whitespace-nowrap"
             >
               {promptText}
             </button>
@@ -164,16 +141,18 @@ export default function ProtocolChat({ patient, activeScan, lang }) {
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               className="w-full bg-white border border-outline-variant/40 rounded-full py-2.5 pl-4 pr-10 text-xs focus:outline-none focus:ring-1 focus:ring-primary/40 text-on-surface placeholder:text-on-surface-variant/45"
-              placeholder={t.chat_placeholder || "Savol yozing..."}
+              placeholder={t.chat_placeholder}
+              aria-label={t.chat_placeholder}
               type="text"
             />
           </div>
           <button
             type="submit"
-            disabled={!chatInput.trim()}
-            className="w-9 h-9 bg-primary text-white rounded-full flex items-center justify-center shadow-md hover:bg-primary-container transition-all cursor-pointer"
+            disabled={isTyping || !chatInput.trim()}
+            aria-label={t.btn_send}
+            className="disabled:opacity-50 w-9 h-9 bg-primary text-white rounded-full flex items-center justify-center shadow-md hover:bg-primary-container transition-all cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[16px]">send</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">send</span>
           </button>
         </form>
       </div>

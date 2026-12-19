@@ -15,6 +15,7 @@ from cxr.vlm.chat import (
     stream_chat,
     translation_messages,
     trim_history,
+    yes_no_messages,
     yes_probability,
 )
 from cxr.vlm.infer import load_config, load_template
@@ -191,3 +192,24 @@ def test_configured_yes_no_words_are_single_tokens(tiny):
     _, processor = tiny
     ev = CFG["eval"]
     assert single_token_ids(processor.tokenizer, ev["yes_words"]) and single_token_ids(processor.tokenizer, ev["no_words"])
+
+
+def test_yes_no_question_keeps_the_wording_the_cut_offs_were_fitted_on():
+    """A cut-off for P(yes) only holds for this exact request. Changing it means fitting them again."""
+    system, user = yes_no_messages("Is there atelectasis?", IMAGE, "rules")
+    assert system == {"role": "system", "content": [{"type": "text", "text": "rules"}]}
+    assert [c.get("text") for c in user["content"]] == [
+        "Chest X-ray (frontal view):", None, "Is there atelectasis?\nAnswer with one word: yes or no."]
+    assert user["content"][1]["image"].tobytes() == IMAGE.convert("RGB").tobytes()
+
+
+def test_ready_made_questions():
+    groups, questions = CFG["question_groups"], CFG["questions"]
+    assert 15 <= len(questions) <= 20 and len({x["id"] for x in questions}) == len(questions)
+    assert {x["group"] for x in questions} == {g["id"] for g in groups}
+    for text in [x["text"] for x in questions] + [g["name"] for g in groups]:
+        assert set(text) == {"uz", "ru", "en"} and all(text.values())
+    for x in questions:  # the tuned yes/no must measure the question the doctor sees
+        if "finding" in x:
+            assert x["text"]["en"] == CFG["eval"]["findings"][x["finding"]]["question"]
+    assert {x["finding"] for x in questions if "finding" in x} == set(CFG["eval"]["findings"])

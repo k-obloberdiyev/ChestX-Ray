@@ -1,3 +1,5 @@
+import { translations } from './i18n';
+
 // Authenticated API access. The login token lives in sessionStorage (cleared when the tab closes).
 const TOKEN_KEY = 'avicenna_token';
 
@@ -19,20 +21,44 @@ export async function apiFetch(url, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(url, { ...options, headers });
-  if (res.status === 401 && token) {
+  // Compare tokens: a slow request from the previous session must not end the new one
+  if (res.status === 401 && token && token === getToken()) {
     clearToken();
     window.dispatchEvent(new Event('avicenna:logout'));
   }
   return res;
 }
 
+// The server words its errors in Uzbek (a few in English): translate the ones a doctor can meet.
+const SERVER_ERRORS = [
+  ['Rasm rangli', 'err_not_xray'],
+  ['Bu DICOM fayl rentgen emas', 'err_not_xray_dicom'],
+  ['DICOM faylda', 'err_dicom_frames'],
+  ['Rasm juda kichik', 'err_image_small'],
+  ['Rasm deyarli', 'err_blank_image'],
+  ["Qo'llab-quvvatlanmaydigan fayl", 'err_file_type'],
+  ['Fayl hajmi', 'err_file_size'],
+  ['File size', 'err_file_size'],
+  ["Yuklangan fayl bo'sh", 'err_file_empty'],
+  ['Uploaded file is corrupted', 'err_file_bad'],
+  ["PDF faylini o'qishda", 'err_file_bad'],
+];
+
+// What to show for a failed response. The server's own failures (5xx) have no useful text.
+export async function errorText(res, t) {
+  const { detail } = await res.json().catch(() => ({}));
+  if (typeof detail !== 'string' || res.status >= 500) return t.err_server;
+  const known = SERVER_ERRORS.find(([start]) => detail.startsWith(start));
+  return known ? t[known[1]] : detail;
+}
+
 // The printable report needs the auth header, so fetch it and open it from a blob URL.
 export async function openReport(patientId) {
   const win = window.open('', '_blank'); // open now, while still inside the click, so popup blockers allow it
-  const res = await apiFetch(`/api/pdf/${encodeURIComponent(patientId)}`);
-  if (!res.ok) {
+  const res = await apiFetch(`/api/pdf/${encodeURIComponent(patientId)}`).catch(() => null);
+  if (!res?.ok) {
     win?.close();
-    alert("Hisobotni ochib bo'lmadi.");
+    alert((translations[document.documentElement.lang] || translations.uz).err_report);
     return;
   }
   const url = URL.createObjectURL(new Blob([await res.text()], { type: 'text/html' }));

@@ -1,6 +1,6 @@
-from typing import Optional
+from typing import Annotated, Optional
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
 
 from backend.core.rag.rag_engine import query_rag_assistant
 from backend.core.security import get_current_user
@@ -9,8 +9,8 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 class ChatRequest(BaseModel):
-    message: str
-    diagnosis: Optional[str] = "Norma"
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    diagnosis: Optional[str] = Field("Norma", max_length=200)
     patient_id: Optional[str] = None
     lang: Optional[str] = "uz"
 

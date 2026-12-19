@@ -16,10 +16,9 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 async def _read(file: Optional[UploadFile]) -> Optional[bytes]:
     if file is None or not file.filename:
         return None
-    data = await file.read()
-    if len(data) > MAX_IMAGE_SIZE_BYTES:
+    if file.size > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(status_code=400, detail="File size exceeds maximum limit.")
-    return data or None
+    return await file.read() or None
 
 
 @router.get("/api/draft/status", response_model=DraftStatus, summary="Is the draft report model available?")

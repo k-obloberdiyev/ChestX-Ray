@@ -28,12 +28,10 @@ from PIL import Image
 
 from cxr.classifier import predict
 from cxr.data.build import iu_xray_studies, pick_frontal
-from cxr.vlm.chat import answer, build_chat_messages, translation_messages, yes_probability
+from cxr.vlm.chat import CAPTION, answer, build_chat_messages, translation_messages, yes_no_messages, yes_probability
 from cxr.vlm.infer import generate, load_config, load_template, load_vlm
 
 ROOT = Path(__file__).resolve().parent.parent
-YES_NO = "Answer with one word: yes or no."
-CAPTION = "Chest X-ray (frontal view):"
 
 
 def headings(mesh: str) -> set[str]:
@@ -127,12 +125,15 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=ROOT / "outputs" / "chat_eval")
     ap.add_argument("--model", help="override model_id")
     ap.add_argument("--n-per-class", type=int, help="override eval.n_per_class")
+    ap.add_argument("--split", help="override eval.split (train to fit cut-offs, validate to check them)")
+    ap.add_argument("--yes-no-only", action="store_true", help="skip the open questions")
     ap.add_argument("--debug", action="store_true")
     args = ap.parse_args()
 
     cfg, vlm = load_config(args.config), load_config(args.vlm_config)
     data_cfg = load_config(ROOT / "configs" / "data.yaml")["iu_xray"]
     ev = cfg["eval"]
+    ev["split"] = args.split or ev["split"]
     n = 1 if args.debug else args.n_per_class or ev["n_per_class"]
     root = args.data_root or Path(data_cfg["root"]).expanduser()
     df = load_studies(root, data_cfg, ev["split"])
@@ -155,8 +156,7 @@ def main() -> None:
         return Image.open(root / data_cfg["images_dir"] / Path(case["image"]).name).convert("RGB")
 
     def question(finding: str, image: Image.Image) -> list[dict]:
-        history = [{"role": "user", "text": ev["findings"][finding]["question"]}]
-        return build_chat_messages(history, [(CAPTION, image)], system, 1, YES_NO)
+        return yes_no_messages(ev["findings"][finding]["question"], image, system)
 
     def p_yes(messages: list[dict]) -> float:
         return yes_probability(model, processor, messages, ev["yes_words"], ev["no_words"])
@@ -169,7 +169,7 @@ def main() -> None:
         msgs = [question(c["finding"], open_image(c)) for c in chunk]
         texts += generate(model, processor, msgs, ev["yes_no_tokens"])
         for case, m in zip(chunk, msgs, strict=True):
-            case["p_yes"] = round(p_yes(m), 4)
+            case["p_yes"] = round(p_yes(m), 6)  # fine steps: useful cut-offs lie close to 1
         print(f"  yes/no {len(texts)}/{len(cases)}  ({(time.time() - start) / len(texts):.1f} s each)", flush=True)
     for case, text in zip(cases, texts, strict=True):
         densenet = predict(root / data_cfg["images_dir"] / Path(case["image"]).name)[
@@ -203,7 +203,7 @@ def main() -> None:
     abnormal = [c for c in cases if c["label"] == 1]
     picked = random.Random(ev["seed"]).sample(abnormal, len(abnormal))
     lines = ["# Open answers", "", f"Model: {results['model']}. AI output, not a diagnosis.", ""]
-    for lang, count in ev["open_cases"].items():
+    for lang, count in ({} if args.yes_no_only else ev["open_cases"]).items():
         for case in picked[:1 if args.debug else count]:
             image = open_image(case)
 
@@ -224,11 +224,12 @@ def main() -> None:
                 lines.append("")
             (args.out / "open_answers.md").write_text("\n".join(lines))  # saved as it goes: sessions can end
             print(f"  open questions: {lang} study {case['study_id']} done", flush=True)
-    first = ev["open_questions"]["en"][0]
-    seen = answer(model, processor, build_chat_messages([{"role": "user", "text": first}], [(CAPTION, blank)], system, 1),
-                  max_new, cfg["thinking_markers"])
-    lines += ["## Blank image", "", f"**Q: {first}**", f"- english: {' '.join(seen.split())}", ""]
-    (args.out / "open_answers.md").write_text("\n".join(lines))
+    if not args.yes_no_only:
+        first = ev["open_questions"]["en"][0]
+        seen = answer(model, processor, build_chat_messages([{"role": "user", "text": first}], [(CAPTION, blank)], system, 1),
+                      max_new, cfg["thinking_markers"])
+        lines += ["## Blank image", "", f"**Q: {first}**", f"- english: {' '.join(seen.split())}", ""]
+        (args.out / "open_answers.md").write_text("\n".join(lines))
 
     print(f"\n{'':17s} {'MedGemma: accuracy':>20s} {'AUC':>5s} {'free text':>10s} {'unclear':>8s}"
           f" | {'DenseNet: accuracy':>20s} {'AUC':>5s} | blank image: P(yes)")
