@@ -21,15 +21,15 @@ yes_cutoffs: configs/chat_cutoffs.json
 # always gets the English text. Keep them neutral ("Is there ...?"): a question that assumes a finding makes
 # the model agree with it. finding: also ask the yes/no question of eval.findings, so `en` must be the same.
 # The app shows "compare" only when there is an earlier X-ray and "followup" only after an answer.
-question_groups:
+question_groups:                  # short names: the panel is about 290 px wide on a laptop
   - {id: overview, name: {uz: Umumiy, ru: Обзор, en: Overview}}
   - {id: lungs, name: {uz: "O'pka", ru: Лёгкие, en: Lungs}}
   - {id: pleura, name: {uz: Plevra, ru: Плевра, en: Pleura}}
-  - {id: heart, name: {uz: "Yurak va ko'ks oralig'i", ru: Сердце и средостение, en: Heart and mediastinum}}
-  - {id: bones, name: {uz: Suyaklar va moslamalar, ru: Кости и устройства, en: Bones and devices}}
-  - {id: quality, name: {uz: Surat sifati, ru: Качество снимка, en: Image quality}}
-  - {id: compare, name: {uz: Oldingi bilan solishtirish, ru: Сравнение с предыдущим, en: Compare with previous}}
-  - {id: followup, name: {uz: Oxirgi javob haqida, ru: О последнем ответе, en: About the last answer}}
+  - {id: heart, name: {uz: Yurak, ru: Сердце, en: Heart}}            # and the mediastinum
+  - {id: bones, name: {uz: "Suyak, moslama", ru: "Кости, устройства", en: "Bones, devices"}}
+  - {id: quality, name: {uz: Surat sifati, ru: Качество, en: Quality}}
+  - {id: compare, name: {uz: Solishtirish, ru: Сравнение, en: Compare}}
+  - {id: followup, name: {uz: Oxirgi javob, ru: Последний ответ, en: Last answer}}
 questions:
   - id: describe
     group: overview

@@ -9,15 +9,17 @@ export default function ChatPanel({ patient, scans, scanIndex, activeScan, lang 
   const t = translations[lang] || translations.uz;
   const [status, setStatus] = useState(null);
   const [chosen, setChosen] = useState(null);
-  const mode = chosen || (status?.available ? 'xray' : 'protocol');
+  const mode = chosen || 'xray';
 
-  useEffect(() => {
-    if (chosen === 'protocol') return;
-    apiFetch('/api/xray-chat/status')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
-      .then(setStatus)
-      .catch((err) => setStatus({ available: false, reason: err.message }));
-  }, [chosen]); // asked again when the tab is opened: the model server may have been started meanwhile
+  // Asked again when the tab is opened, after an error and on request: the model server can go away or come back.
+  const loadStatus = () => apiFetch('/api/xray-chat/status')
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
+    .catch((err) => ({ available: false, reason: err.message, question_groups: [], questions: [] }))
+    .then((s) => {
+      setStatus(s);
+      setChosen((tab) => tab || (s.available ? 'xray' : 'protocol')); // the first reply picks the tab, later ones never move it
+    });
+  useEffect(() => { loadStatus(); }, []);
 
   return (
     <div className="bg-surface-container-lowest rounded-[2rem] shadow-lg flex flex-col border border-primary/10 h-[560px] overflow-hidden">
@@ -29,7 +31,7 @@ export default function ChatPanel({ patient, scans, scanIndex, activeScan, lang 
               type="button"
               role="tab"
               aria-selected={mode === key}
-              onClick={() => setChosen(key)}
+              onClick={() => { setChosen(key); if (key === 'xray' && mode !== 'xray') loadStatus(); }}
               className={`rounded-full py-1.5 cursor-pointer ${mode === key ? 'bg-white text-primary' : 'text-white'}`}
             >
               {label}
@@ -46,6 +48,7 @@ export default function ChatPanel({ patient, scans, scanIndex, activeScan, lang 
           scanId={activeScan.scan_id}
           hasPrevious={scanIndex + 1 < scans.length}
           status={status}
+          onRefresh={loadStatus}
           lang={lang}
         />
       </div>
