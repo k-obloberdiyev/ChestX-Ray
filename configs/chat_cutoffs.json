@@ -1,0 +1,27 @@
+{
+  "model": "google/medgemma-1.5-4b-it",
+  "system_prompt_sha256": "0429d5b719a0c4c130ed4554f837320cfdb1374b5f41725662ca2ecd8bf709e8",
+  "findings": {
+    "Cardiomegaly": {
+      "question": "Is the heart enlarged?",
+      "cutoff": 0.186426,
+      "sensitivity": 0.909,
+      "specificity": 0.955,
+      "n": 44
+    },
+    "Atelectasis": {
+      "question": "Is there atelectasis?",
+      "cutoff": 0.993183,
+      "sensitivity": 0.719,
+      "specificity": 0.781,
+      "n": 64
+    },
+    "Lung Opacity": {
+      "question": "Is there an opacity in the lungs?",
+      "cutoff": 0.983616,
+      "sensitivity": 0.625,
+      "specificity": 0.65,
+      "n": 80
+    }
+  }
+}
