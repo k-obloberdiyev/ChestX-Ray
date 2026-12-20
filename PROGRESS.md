@@ -296,3 +296,16 @@ Built by six agents, each in its own git worktree, then merged and tested togeth
 - The Uzbek and Russian texts, and the protocol texts themselves, need checking by a native speaker and a clinician.
 - The default admin password is public. There is no limit on login attempts. Any plan can be activated unpaid.
 - Uploading through the API without age or gender still stores 40 / "Erkak".
+
+## Phase 11: account security, tuned yes/no, polish (2026-12-20, branch `overnight-polish`, not pushed)
+- **Tuned yes/no:** Kaggle run 13 finished. Cut-offs fitted on IU X-ray train, checked on 153 validation X-rays.
+  Balanced accuracy, written answer -> tuned: cardiomegaly 0.89 -> 0.93 (n=44, gain borderline), atelectasis 0.55 -> 0.75 (n=64),
+  lung opacity 0.50 -> 0.64 (n=80, still weak). Effusion did not improve; pneumothorax had no validation cases. Both dropped.
+- **Accounts:** change-password dialog (logs out other devices), warning while the public default password is in use,
+  15-minute wait after 5 wrong passwords (counted in memory, per address and email).
+- **`python main.py`** now accepts connections from this computer only.
+- **Uploads:** a new patient needs an age and a sex. They used to be stored as a 40-year-old man when missing, and the forms
+  preselected "Male".
+- **Pages:** file buttons follow the app's language, guide explains the X-ray chat.
+- **Checked:** all tests, ruff, oxlint, build; pages in the browser with a stand-in model on synthetic X-rays.
+- **Not checked:** the real MedGemma inside the app, a native speaker on the new Uzbek and Russian texts.
