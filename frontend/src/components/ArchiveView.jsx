@@ -267,7 +267,7 @@ export default function ArchiveView({ onSelectPatient, lang = 'uz' }) {
                       <td className="p-4">
                         <div className="font-bold text-on-surface">{scan.patient_name}</div>
                         <div className="text-xs text-on-surface-variant font-mono">
-                          {scan.patient_id} • {t.pt_years(scan.patient_age)}
+                          {scan.patient_id} • <span className="whitespace-nowrap">{t.pt_years(scan.patient_age)}</span>
                         </div>
                       </td>
 

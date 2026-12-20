@@ -3,7 +3,7 @@ import { translations, getPathologyTranslation } from '../i18n';
 import { apiFetch, errorText } from '../api';
 import { isCorrected } from './ResultView';
 
-const EMPTY_FORM = { name: '', age: '', gender: 'Erkak', phone: '', medical_status: 'Nazoratda' };
+const EMPTY_FORM = { name: '', age: '', gender: '', phone: '', medical_status: 'Nazoratda' };
 
 export default function PatientsView({ patients, onSelectPatient, onRegisterNewPatient, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
@@ -40,6 +40,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
       setFormError(t.pt_invalid);
       return;
     }
+    if (!newPatientForm.gender) return setFormError(t.up_need_gender);
 
     setFormError('');
     setSaving(true);
@@ -476,11 +477,13 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                 <div>
                   <label htmlFor="new-patient-gender" className="block font-bold text-on-surface mb-1">{t.label_gender}</label>
                   <select
+                    required
                     id="new-patient-gender"
                   value={newPatientForm.gender}
                     onChange={(e) => setNewPatientForm({ ...newPatientForm, gender: e.target.value })}
                     className="w-full p-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm focus:outline-none focus:border-primary text-on-surface font-medium"
                   >
+                    <option value="" disabled>{t.gender_choose}</option>
                     <option value="Erkak">{t.gender_male}</option>
                     <option value="Ayol">{t.gender_female}</option>
                   </select>

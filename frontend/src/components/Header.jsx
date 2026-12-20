@@ -25,7 +25,7 @@ export function LangSwitch({ lang, setLang }) {
   );
 }
 
-export default function Header({ onNewAnalysis, onOpenMenu, lang = 'uz', setLang, currentUser, onLogout }) {
+export default function Header({ onNewAnalysis, onOpenMenu, lang = 'uz', setLang, currentUser, onChangePassword, onLogout }) {
   const t = translations[lang] || translations.uz;
 
   return (
@@ -72,6 +72,14 @@ export default function Header({ onNewAnalysis, onOpenMenu, lang = 'uz', setLang
               <span className="text-xs font-bold text-on-surface leading-tight">{currentUser.username}</span>
               <span className="text-[10px] text-on-surface-variant leading-tight">{currentUser.role}</span>
             </div>
+            <button
+              onClick={onChangePassword}
+              title={t.pw_title}
+              aria-label={t.pw_title}
+              className="w-8 h-8 rounded-full hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant hover:text-primary transition cursor-pointer"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">key</span>
+            </button>
             <button
               onClick={onLogout}
               title={t.btn_logout}

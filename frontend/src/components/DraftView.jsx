@@ -15,7 +15,9 @@ const linked = (sentence, box) => {
   return words.length > 0 && words.every((w) => s.includes(w));
 };
 
-function FileField({ label, onChange, required, disabled }) {
+// The browser's own file button is always in the browser's language, so it is hidden behind ours
+function FileField({ label, onChange, required, disabled, t }) {
+  const [name, setName] = useState('');
   return (
     <label className="flex flex-col gap-1.5 text-xs font-semibold text-on-surface-variant">
       {label}
@@ -24,9 +26,17 @@ function FileField({ label, onChange, required, disabled }) {
         accept=".png,.jpg,.jpeg,.dcm,.dicom,.pdf,.webp,.bmp,.tif,.tiff"
         required={required}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.files?.[0] || null)}
-        className="text-xs file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-primary/10 file:text-primary file:font-semibold"
+        onChange={(e) => {
+          const file = e.target.files?.[0] || null;
+          setName(file?.name || '');
+          onChange(file);
+        }}
+        className="sr-only peer"
       />
+      <span className="flex items-center gap-3 min-w-0 rounded-xl cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-disabled:opacity-60 peer-disabled:cursor-default">
+        <span className="shrink-0 py-2 px-3 rounded-xl bg-primary/10 text-primary">{t.file_choose}</span>
+        <span className="truncate font-normal">{name || t.file_none}</span>
+      </span>
     </label>
   );
 }
@@ -193,8 +203,8 @@ export default function DraftView({ lang = 'uz' }) {
       {needsConsent && <RemoteConsent lang={lang} onAccept={() => setAccepted(true)} />}
 
       <form onSubmit={submit} className="bg-surface-container-lowest rounded-3xl p-5 border border-outline-variant/20 shadow-sm grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <FileField label={t.draft_current} onChange={changeCurrent} disabled={busy} required />
-        <FileField label={t.draft_prior} onChange={setPrior} disabled={busy} />
+        <FileField t={t} label={t.draft_current} onChange={changeCurrent} disabled={busy} required />
+        <FileField t={t} label={t.draft_prior} onChange={setPrior} disabled={busy} />
         <label className="flex flex-col gap-1.5 text-xs font-semibold text-on-surface-variant">
           {t.draft_indication}
           <input
