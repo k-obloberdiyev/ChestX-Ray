@@ -23,7 +23,8 @@ def _png(arr: np.ndarray) -> bytes:
 
 def _upload(client, data=None, img=None):
     files = {"file": ("x.png", img or create_dummy_image_bytes(mode="L", size=(256, 256)), "image/png")}
-    return client.post("/api/upload", files=files, data=data or {})
+    # A new patient needs an age and a sex
+    return client.post("/api/upload", files=files, data={"age": 50, "gender": "Erkak", **(data or {})})
 
 
 def _fake_scores(monkeypatch, top_disease, top_score):

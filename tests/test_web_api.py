@@ -13,7 +13,7 @@ def test_api_upload_success(client):
     img_bytes = create_dummy_image_bytes(mode="L", size=(256, 256), fmt="PNG")
     files = {"file": ("chest_xray.png", img_bytes, "image/png")}
 
-    response = client.post("/api/upload", files=files)
+    response = client.post("/api/upload", files=files, data={"age": 50, "gender": "Erkak"})
     assert response.status_code == 200
 
     data = response.json()
@@ -100,7 +100,7 @@ def test_dicom_and_pdf_upload_support(client):
     Image.open(io.BytesIO(create_dummy_image_bytes(mode="L", size=(300, 300)))).save(pdf_bytes, format="PDF")
 
     files = {"file": ("xray_report.pdf", pdf_bytes.getvalue(), "application/pdf")}
-    res_pdf = client.post("/api/upload", files=files)
+    res_pdf = client.post("/api/upload", files=files, data={"age": 50, "gender": "Erkak"})
     assert res_pdf.status_code == 200
     p_pdf = res_pdf.json()
     assert "id" in p_pdf

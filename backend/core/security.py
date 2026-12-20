@@ -7,7 +7,7 @@ import time
 from functools import lru_cache
 from typing import Optional
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,9 @@ from backend.database.models import AppSecret, AuthSession, User
 _PBKDF2_ITERATIONS = 200_000
 _HASH_PREFIX = "pbkdf2_sha256"
 SESSION_LIFETIME = datetime.timedelta(hours=12)
+MIN_PASSWORD_LENGTH = 8
+MAX_FAILED_LOGINS = 5
+LOGIN_BLOCK_SECONDS = 15 * 60
 
 
 def hash_password(password: str) -> str:
@@ -40,6 +43,32 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(digest.hex(), digest_hex)
 
 
+# (client address, email) -> times of recent wrong passwords. In memory: a restart clears it, each worker counts alone.
+_failed_logins: dict[tuple[str, str], list[float]] = {}
+
+
+def check_password(request: Request, user: Optional[User], email: str, password: str) -> bool:
+    """verify_password() with a limit on guessing: 429 after MAX_FAILED_LOGINS wrong ones in LOGIN_BLOCK_SECONDS."""
+    now = time.time()
+    for key, times in list(_failed_logins.items()):
+        if times[-1] <= now - LOGIN_BLOCK_SECONDS:
+            del _failed_logins[key]
+    key = (request.client.host if request.client else "", email.lower().strip())
+    recent = [t for t in _failed_logins.get(key, []) if t > now - LOGIN_BLOCK_SECONDS]
+    if len(recent) >= MAX_FAILED_LOGINS:
+        wait = int(recent[0] + LOGIN_BLOCK_SECONDS - now) + 1
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Juda ko'p noto'g'ri urinish. 15 daqiqadan keyin qayta urinib ko'ring.",
+            headers={"Retry-After": str(wait)},
+        )
+    if user and verify_password(password, user.password_hash):
+        _failed_logins.pop(key, None)
+        return True
+    _failed_logins[key] = recent + [now]
+    return False
+
+
 def _utcnow() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
@@ -58,6 +87,11 @@ def create_session(db: Session, user: User) -> str:
 
 def delete_session(db: Session, token: str) -> None:
     db.query(AuthSession).filter(AuthSession.token_hash == _token_hash(token)).delete()
+    db.commit()
+
+
+def delete_other_sessions(db: Session, user: User, token: str) -> None:
+    db.query(AuthSession).filter(AuthSession.user_id == user.id, AuthSession.token_hash != _token_hash(token)).delete()
     db.commit()
 
 

@@ -92,6 +92,8 @@ class InferenceOrchestrator:
             patient = PatientRepository.get_by_id(db, existing_patient_id)
             if not patient:
                 raise ValueError(f"Bemor topilmadi: {existing_patient_id}")
+        elif age is None or not (gender or "").strip():
+            raise ValueError("Yangi bemorning yoshi va jinsini kiriting.")  # never guess them
 
         # 2. Validate Image, reject obvious non-radiographs, and generate web-compatible PNG bytes
         try:
@@ -200,8 +202,8 @@ class InferenceOrchestrator:
                 first_name=f_name,
                 last_name=l_name,
                 name=full_name,
-                age=age if age is not None else 40,
-                gender=gender if gender else "Erkak",
+                age=age,
+                gender=gender.strip(),
                 medical_status="Nazoratda",
                 created_at=datetime.datetime.now().strftime("%Y-%m-%d"),
                 status="Ko'rik kutilmoqda",

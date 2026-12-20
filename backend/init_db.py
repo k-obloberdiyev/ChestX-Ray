@@ -12,6 +12,8 @@ from backend.database.models import Patient, Scan, User
 
 logger = logging.getLogger("chest_xray_backend")
 
+DEFAULT_ADMIN_PASSWORD = "AvicennaAI2026!"  # public (README): for the first login only
+
 
 def init_db():
     """Create all tables and seed initial admin & patient data if database is empty."""
@@ -28,7 +30,7 @@ def init_db():
                 id="USR-ADMIN-001",
                 email="admin@avicennaai.uz",
                 username="Bosh Shifokor (Admin)",
-                password_hash=hash_password("AvicennaAI2026!"),
+                password_hash=hash_password(DEFAULT_ADMIN_PASSWORD),
                 role="Admin",
                 is_subscribed=1,
                 plan_name="SaaS Obunasi (Cheksiz)",
@@ -38,7 +40,7 @@ def init_db():
             )
             db.add(admin_user)
             db.commit()
-            logger.info("Created default Admin account: admin@avicennaai.uz / AvicennaAI2026!")
+            logger.info(f"Created default Admin account: admin@avicennaai.uz / {DEFAULT_ADMIN_PASSWORD}")
 
         # Seed initial sample patients if table empty
         if db.query(Patient).count() == 0:
