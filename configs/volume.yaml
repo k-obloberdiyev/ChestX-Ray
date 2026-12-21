@@ -1,0 +1,64 @@
+# CT and MRI volumes (experimental, not validated). Contract: docs/VOLUME_DESIGN.md.
+# Core section (Part A, src/cxr/volume/): loading, limits, display windows, MedGemma input.
+
+# The whole CT/MRI feature is off unless this is true. The X-ray flow never reads this file.
+enabled: false
+notice: "Experimental - not validated. Research only: a draft for a radiologist, never a diagnosis."
+
+limits:
+  max_upload_mb: 600          # all files of one study together; a zip counts its unpacked size (zip-bomb guard)
+  max_files: 2000             # files in one study, zip members included
+  min_slices: 10              # fewer is a single image or a localizer, not a volume
+  max_slices_in_memory: 1000  # 1000 x 512 x 512 float32 is 1 GB; thinner series are refused
+
+dicom:
+  modalities: [CT, MR]
+  # Scout/localizer images are the planning shots taken before the scan; they are not part of the volume.
+  ignore_image_types: [LOCALIZER, SCOUT]
+  # Secondary capture (screenshots, reports saved as images): 1.2.840.10008.5.1.4.1.1.7 and its multi-frame children.
+  ignore_sop_class_prefixes: ["1.2.840.10008.5.1.4.1.1.7"]
+  description_max_chars: 64
+  default_spacing_mm: 1.0     # only when a file gives no spacing at all
+  # A plane is axial/coronal/sagittal when its normal is within ~37 degrees of that axis (cos 0.8); else oblique.
+  # Brain MRI is often tilted 10-20 degrees along the AC-PC line and still counts as axial.
+  orientation_min_cos: 0.8
+  # Two slices closer than this along the normal are the same position: several echoes or phases mixed in one
+  # series, which would interleave into a jumbled stack, so the series is refused.
+  duplicate_position_mm: 0.01
+
+nifti:
+  extensions: [".nii", ".nii.gz"]
+  default_modality: MR        # NIfTI carries no modality; the caller can pass modality="CT"
+
+# Display windows for CT, in Hounsfield units (standard radiology level/width).
+windows:
+  lung: {center: -600, width: 1500}
+  mediastinum: {center: 40, width: 400}
+  bone: {center: 400, width: 1800}
+  brain: {center: 40, width: 80}
+
+presets:
+  ct: [lung, mediastinum, bone]
+  ct_head: [brain, lung, mediastinum, bone]   # head CT: brain window first, as the default view
+  mr: [auto]                                  # MR has no absolute units: a per-series percentile stretch
+head_body_parts: [HEAD, BRAIN, SKULL, HEADNECK]
+
+mr:
+  percentiles: [0.5, 99.5]
+  # Percentiles are taken on every 4th voxel along each axis (1/64 of the volume): the same values to within a
+  # grey level, and fast enough to recompute per slice request.
+  percentile_stride: 4
+
+medgemma:
+  # MedGemma 1.5 technical report, section 2.3.1: each CT slice becomes an RGB image with one window per channel.
+  # red   -1024..1024 HU (wide: air to bone)
+  # green  -135..215 HU  (soft tissue)
+  # blue      0..80 HU   (brain)
+  ct_rgb:
+    - {center: 0, width: 2048}
+    - {center: 40, width: 350}
+    - {center: 40, width: 80}
+
+# --- chat section: owned by Part D (study chat agent), src/cxr/vlm/volume_chat.py --------------------------------
+chat:
+  max_slices: 24              # for a 24 GB GPU; the report allows 85
