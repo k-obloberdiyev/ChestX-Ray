@@ -10,6 +10,7 @@ import PricingView from './components/PricingView';
 import LoginView from './components/LoginView';
 import StatsView from './components/StatsView';
 import DraftView from './components/DraftView';
+import StudyView from './components/StudyView';
 import PasswordDialog from './components/PasswordDialog';
 import { apiFetch, getToken, clearToken } from './api';
 import { translations } from './i18n';
@@ -19,6 +20,7 @@ const LANG_KEY = 'avicenna_lang';
 export default function App() {
   const [activeTab, setActiveTab] = useState('asosiy');
   const [currentPatient, setCurrentPatient] = useState(null);
+  const [currentStudy, setCurrentStudy] = useState(null); // a CT/MRI study on the main page (experimental)
   const [patients, setPatients] = useState([]);
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem(LANG_KEY);
@@ -40,7 +42,7 @@ export default function App() {
 
   // A new page starts at its top, not where the previous one was scrolled to
   // (braces: newer browsers return a promise from scrollTo, which React would take for a cleanup function)
-  useEffect(() => { window.scrollTo(0, 0); }, [activeTab, currentPatient?.id]);
+  useEffect(() => { window.scrollTo(0, 0); }, [activeTab, currentPatient?.id, currentStudy?.study_id]);
 
   // Restore session from the stored login token on mount
   useEffect(() => {
@@ -85,6 +87,7 @@ export default function App() {
     setPasswordOpen(false);
     setCurrentUser(null);
     setCurrentPatient(null);
+    setCurrentStudy(null);
     setPatients([]);
     setActiveTab('asosiy');
   };
@@ -96,6 +99,7 @@ export default function App() {
       setPasswordOpen(false);
       setCurrentUser(null);
       setCurrentPatient(null);
+      setCurrentStudy(null);
       setPatients([]);
     };
     window.addEventListener('avicenna:logout', onExpired);
@@ -111,8 +115,29 @@ export default function App() {
   };
 
   const handleSelectPatient = (patient) => {
+    setCurrentStudy(null);
     setCurrentPatient(patient);
     setActiveTab('asosiy');
+  };
+
+  // CT/MRI: a new study may also have made a new patient, so the patient list is fetched again
+  const handleStudyUploaded = (study) => {
+    if (!getToken()) return; // logged out while the study was being read
+    setCurrentStudy(study);
+    setActiveTab('asosiy');
+    fetchHistory();
+  };
+
+  const handleOpenStudy = (study) => {
+    setCurrentStudy(study);
+    setActiveTab('asosiy');
+  };
+
+  // Leaving a study goes to its patient's page when the patient is known, otherwise to the dashboard
+  const handleCloseStudy = (patient) => {
+    setCurrentStudy(null);
+    setCurrentPatient(patient || null);
+    if (patient) setPatients((prev) => prev.map((p) => (p.id === patient.id ? patient : p)));
   };
 
   const handleApproveSuccess = (updatedPatient) => {
@@ -123,6 +148,7 @@ export default function App() {
   };
 
   const handleNewAnalysis = () => {
+    setCurrentStudy(null);
     setCurrentPatient(null);
     setActiveTab('asosiy');
   };
@@ -184,15 +210,24 @@ export default function App() {
             </div>
           )}
           {activeTab === 'asosiy' ? (
-            currentPatient ? (
+            currentStudy ? (
+              <StudyView
+                key={currentStudy.study_id}
+                study={currentStudy}
+                onBack={handleCloseStudy}
+                lang={lang}
+              />
+            ) : currentPatient ? (
               <ResultView
                 patient={currentPatient}
                 onApproveSuccess={handleApproveSuccess}
+                onOpenStudy={handleOpenStudy}
                 lang={lang}
               />
             ) : (
               <DashboardView
                 onUploadSuccess={handleUploadSuccess}
+                onStudyUploaded={handleStudyUploaded}
                 currentUser={currentUser}
                 lang={lang}
               />
@@ -204,6 +239,7 @@ export default function App() {
               patients={patients}
               onSelectPatient={handleSelectPatient}
               onRegisterNewPatient={handleRegisterNewPatient}
+              onOpenStudy={handleOpenStudy}
               lang={lang}
             />
           ) : activeTab === 'statistika' ? (
@@ -219,6 +255,8 @@ export default function App() {
           ) : (
             <ArchiveView
               onSelectPatient={handleSelectPatient}
+              patients={patients}
+              onOpenStudy={handleOpenStudy}
               lang={lang}
             />
           )}
