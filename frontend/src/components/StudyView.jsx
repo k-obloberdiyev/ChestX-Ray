@@ -263,31 +263,34 @@ export default function StudyView({ study, onBack, lang = 'uz' }) {
             role="group"
             aria-roledescription="slice viewer"
             aria-label={`${modalityName(study.modality, t)}: ${t.vol_slice_of(index + 1, n)}`}
-            className="bg-black rounded-3xl overflow-hidden relative shadow-xl border border-surface-container-high h-[560px] flex items-center justify-center select-none touch-none"
+            className="bg-black rounded-3xl overflow-hidden relative shadow-xl border border-surface-container-high h-[620px] select-none touch-none"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
           >
-            {slices.url ? (
-              <img
-                src={slices.url}
-                alt={`${modalityName(study.modality, t)} ${t.vol_slice_of(index + 1, n)}`}
-                draggable={false}
-                className="w-full h-full object-contain pointer-events-none"
-              />
-            ) : !slices.error && (
-              <span role="status" aria-label={t.vol_loading} className="w-10 h-10 border-4 border-white/20 border-t-white rounded-full animate-spin" />
-            )}
+            {/* The image keeps clear of the controls below it */}
+            <div className="absolute inset-x-0 top-0 bottom-[118px] flex items-center justify-center">
+              {slices.url ? (
+                <img
+                  src={slices.url}
+                  alt={`${modalityName(study.modality, t)} ${t.vol_slice_of(index + 1, n)}`}
+                  draggable={false}
+                  className="w-full h-full object-contain pointer-events-none"
+                />
+              ) : !slices.error && (
+                <span role="status" aria-label={t.vol_loading} className="w-10 h-10 border-4 border-white/20 border-t-white rounded-full animate-spin" />
+              )}
 
-            {slices.error && (
-              <div role="alert" onPointerDown={(e) => e.stopPropagation()} className="absolute z-20 flex flex-col items-center gap-2 bg-black/75 rounded-2xl px-4 py-3 text-white text-xs font-semibold">
-                {t.vol_slice_error}
-                <button type="button" onClick={slices.retry} className="px-3 py-1 rounded-full bg-white text-black font-bold cursor-pointer">
-                  {t.vol_retry}
-                </button>
-              </div>
-            )}
+              {slices.error && (
+                <div role="alert" onPointerDown={(e) => e.stopPropagation()} className="absolute z-20 flex flex-col items-center gap-2 bg-black/75 rounded-2xl px-4 py-3 text-white text-xs font-semibold">
+                  {t.vol_slice_error}
+                  <button type="button" onClick={slices.retry} className="px-3 py-1 rounded-full bg-white text-black font-bold cursor-pointer">
+                    {t.vol_retry}
+                  </button>
+                </div>
+              )}
+            </div>
 
             {/* Always on the image: what this is, and that it is not validated */}
             <div className="absolute top-4 left-4 z-20 flex flex-col gap-1.5 items-start pointer-events-none">
@@ -308,7 +311,7 @@ export default function StudyView({ study, onBack, lang = 'uz' }) {
 
             {/* Controls */}
             <div
-              className="absolute bottom-5 left-5 right-5 z-30 flex flex-col gap-3 bg-surface/90 backdrop-blur-md rounded-2xl p-3.5 shadow-lg border border-outline-variant/30"
+              className="absolute bottom-4 left-4 right-4 z-30 flex flex-col gap-3 bg-surface/90 backdrop-blur-md rounded-2xl p-3.5 shadow-lg border border-outline-variant/30"
               onPointerDown={(e) => e.stopPropagation()}
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -406,7 +409,7 @@ export default function StudyView({ study, onBack, lang = 'uz' }) {
 
         {/* Study chat */}
         <div className="lg:col-span-4">
-          <div className="bg-surface-container-lowest rounded-[2rem] shadow-lg flex flex-col border border-primary/10 h-[560px] overflow-hidden">
+          <div className="bg-surface-container-lowest rounded-[2rem] shadow-lg flex flex-col border border-primary/10 h-[620px] overflow-hidden">
             <div className="p-3 bg-primary text-white flex flex-col gap-1 text-center">
               <span className="text-sm font-bold flex items-center justify-center gap-1.5">
                 <span aria-hidden="true" className="material-symbols-outlined text-[18px]">smart_toy</span>

@@ -19,7 +19,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 const newId = () => `${Date.now().toString(16)}${(++counter).toString(16).padStart(4, '0')}mock`;
 
-function makeStudy(patientId, modality, nSlices, description) {
+function makeStudy(patientId, modality, nSlices, description, daysAgo = 0) {
   const ct = modality === 'CT';
   return {
     study_id: newId(),
@@ -30,7 +30,7 @@ function makeStudy(patientId, modality, nSlices, description) {
     n_slices: nSlices,
     spacing: ct ? [2.5, 0.7, 0.7] : [3.0, 0.9, 0.9],
     presets: ct ? ['lung', 'mediastinum', 'bone'] : ['auto'],
-    created_at: new Date(Date.now() - studies.length * 86400000).toISOString(),
+    created_at: new Date(Date.now() - daysAgo * 86400000).toISOString(),
     notice: NOTICE,
   };
 }
@@ -41,7 +41,7 @@ function seed(patientId) {
   if (seeded) return;
   seeded = true;
   studies.push(makeStudy(patientId, 'CT', 120, 'MOCK chest CT (synthetic)'));
-  studies.push(makeStudy(patientId, 'MR', 60, 'MOCK brain MRI T1 (synthetic)'));
+  studies.push(makeStudy(patientId, 'MR', 60, 'MOCK brain MRI T1 (synthetic)', 1));
 }
 
 // ---- synthetic slices -------------------------------------------------------------------------------------
