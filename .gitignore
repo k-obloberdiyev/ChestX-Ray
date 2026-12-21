@@ -68,3 +68,7 @@ outputs/
 
 # Public demo CT/MRI studies, re-downloaded by scripts/fetch_demo_studies.py
 demo/studies/
+
+# Overnight handoff notes for scheduled resume runs
+.claude/overnight-state.md
+.claude/worktrees/
