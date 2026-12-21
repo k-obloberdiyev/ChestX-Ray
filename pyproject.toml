@@ -22,6 +22,7 @@ dependencies = [
     "sqlalchemy>=2.0.0",
     "reportlab>=4.0.0",
     "pydicom>=2.4.0",
+    "nibabel>=5.0",          # NIfTI volumes (public CT/MRI research data)
     "pypdfium2>=4.0.0",
     "pdf2image>=1.16.0",
     "pyyaml>=6.0",
