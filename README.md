@@ -24,8 +24,7 @@ On first start the app creates one admin account:
 
 > [!CAUTION]
 > **This password is public: anyone can read it here.** Change it before using the app for anything but a demo.
-> There is no "change password" page yet, so edit the email and password in
-> [`backend/init_db.py`](backend/init_db.py) **before the first start** (the account is created once, with the database).
+> Use the key button at the top of the app; it also logs out other devices. After 5 wrong passwords, login waits 15 minutes.
 > Start the app with `uvicorn main:app`, as below: it accepts connections from your own computer only.
 
 ---
@@ -216,9 +215,10 @@ AVICENNA_VLM_URL=http://127.0.0.1:8001 uvicorn main:app
   printed on the image goes with it. The app asks the doctor before the first image of a session.
   Use public X-rays only: never MIMIC-CXR or real patients on a rented machine.
 - **No disagreement is not confirmation.** In our test both models missed the same moderate pneumothorax.
-- **Ready-made questions** cover the lungs, pleura, heart, bones and image quality. For some findings the app can also show a
-  yes/no with a cut-off fitted on public X-rays. That needs `configs/chat_cutoffs.json`, which does not exist yet: it comes from a
-  GPU run and `scripts/fit_chat_cutoffs.py`. Until then no such yes/no is shown.
+- **Ready-made questions** cover the lungs, pleura, heart, bones and image quality. For three findings the app also
+  shows a yes/no with a cut-off fitted on public X-rays (`configs/chat_cutoffs.json`, made by `scripts/fit_chat_cutoffs.py`).
+  Balanced accuracy on X-rays it was not fitted on, written answer -> tuned (0.50 = guessing): enlarged heart 0.89 -> 0.93,
+  atelectasis 0.55 -> 0.75, lung opacity 0.50 -> 0.64, which is still weak. Small public sample (44-80 X-rays each).
 - Answers are in English and Russian. MedGemma 1.5's Uzbek was not reliable enough to show.
 - To test the link without a GPU: `python scripts/serve_vlm.py --debug` (tiny random model, nonsense text).
 

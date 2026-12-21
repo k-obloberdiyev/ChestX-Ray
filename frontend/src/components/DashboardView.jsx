@@ -22,7 +22,7 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [age, setAge] = useState('');
-  const [gender, setGender] = useState('Erkak');
+  const [gender, setGender] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [selectedPatientId, setSelectedPatientId] = useState(null);
 
@@ -91,7 +91,7 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
     setFirstName('');
     setLastName('');
     setAge('');
-    setGender('Erkak');
+    setGender('');
     setSelectedPatientId(null);
     setFormError('');
     setShowModal(true);
@@ -136,6 +136,7 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
       const years = Number(age);
       if (!firstName.trim() || !lastName.trim()) return setFormError(t.up_need_name);
       if (age === '' || !Number.isInteger(years) || years < 0 || years > 130) return setFormError(t.up_need_age);
+      if (!gender) return setFormError(t.up_need_gender);
     }
     setShowModal(false);
     setUploadError('');
@@ -332,6 +333,7 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
                     onChange={(e) => setGender(e.target.value)}
                     className="w-full bg-surface-container-low border border-outline-variant/40 rounded-xl px-3.5 py-2.5 text-xs focus:ring-2 focus:ring-primary/20 outline-none text-on-surface cursor-pointer"
                   >
+                    <option value="" disabled>{t.gender_choose}</option>
                     <option value="Erkak">{t.gender_male}</option>
                     <option value="Ayol">{t.gender_female}</option>
                   </select>

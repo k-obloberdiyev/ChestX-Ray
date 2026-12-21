@@ -31,6 +31,10 @@ export async function apiFetch(url, options = {}) {
 
 // The server words its errors in Uzbek (a few in English): translate the ones a doctor can meet.
 const SERVER_ERRORS = [
+  ["Juda ko'p noto'g'ri urinish", 'err_too_many'],
+  ["Joriy parol noto'g'ri", 'pw_wrong'],
+  ['Yangi parol kamida', 'pw_short'],
+  ['Yangi parol eskisidan', 'pw_same'],
   ['Rasm rangli', 'err_not_xray'],
   ['Bu DICOM fayl rentgen emas', 'err_not_xray_dicom'],
   ['DICOM faylda', 'err_dicom_frames'],

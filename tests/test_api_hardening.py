@@ -18,6 +18,7 @@ PATIENT = {"name": "Karimova O'g'iloy", "age": 30, "gender": "Ayol"}
 
 
 def _upload(client, content=None, name="x.png", **data):
+    data = {"age": 50, "gender": "Erkak", **data}  # a new patient needs both
     return client.post("/api/upload", files={"file": (name, content or XRAY.read_bytes())}, data=data)
 
 

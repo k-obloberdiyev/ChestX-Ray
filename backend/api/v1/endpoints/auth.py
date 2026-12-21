@@ -1,15 +1,17 @@
 import uuid
 import datetime
 from typing import Optional
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from backend.core.security import (
-    bearer_token, create_session, delete_session, get_current_user, hash_password, is_hashed, verify_password
+    MIN_PASSWORD_LENGTH, bearer_token, check_password, create_session, delete_other_sessions, delete_session,
+    get_current_user, hash_password, is_hashed
 )
 from backend.database.connection import get_db
 from backend.database.models import User
+from backend.init_db import DEFAULT_ADMIN_PASSWORD
 from backend.repositories.user_repository import UserRepository
 from backend.services.mappers import mask_card, user_to_dict
 
@@ -25,6 +27,11 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str
 
 
 class SubscribeRequest(BaseModel):
@@ -69,16 +76,38 @@ async def register_user(
 
 
 @router.post("/api/auth/login")
-async def login_user(req: LoginRequest, db: Session = Depends(get_db)):
+async def login_user(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
     user = UserRepository.get_by_email(db, req.email)
-    if not user or not verify_password(req.password, user.password_hash):
+    if not check_password(request, user, req.email, req.password):
         raise HTTPException(status_code=401, detail="Email yoki parol noto'g'ri.")
     if not is_hashed(user.password_hash):
         # Upgrade a legacy plain-text password now that we know it is correct
         user.password_hash = hash_password(req.password)
         db.commit()
     token = create_session(db, user)
-    return {**user_to_dict(user), "token": token}
+    # The default password is printed in the README, so the page asks the administrator to change it
+    return {**user_to_dict(user), "token": token, "default_password": req.password == DEFAULT_ADMIN_PASSWORD}
+
+
+@router.post("/api/auth/password")
+async def change_password(
+    req: PasswordChangeRequest,
+    request: Request,
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Change your own password. Other devices are logged out."""
+    if len(req.new_password.strip()) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Yangi parol kamida {MIN_PASSWORD_LENGTH} ta belgidan iborat bo'lsin.")
+    if req.new_password == req.current_password:
+        raise HTTPException(status_code=400, detail="Yangi parol eskisidan farq qilsin.")
+    if not check_password(request, user, user.email, req.current_password):
+        raise HTTPException(status_code=400, detail="Joriy parol noto'g'ri.")
+    user.password_hash = hash_password(req.new_password)
+    db.commit()
+    delete_other_sessions(db, user, bearer_token(authorization))
+    return {"status": "ok"}
 
 
 @router.post("/api/auth/logout")

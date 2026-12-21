@@ -10,6 +10,7 @@ import PricingView from './components/PricingView';
 import LoginView from './components/LoginView';
 import StatsView from './components/StatsView';
 import DraftView from './components/DraftView';
+import PasswordDialog from './components/PasswordDialog';
 import { apiFetch, getToken, clearToken } from './api';
 import { translations } from './i18n';
 
@@ -25,6 +26,7 @@ export default function App() {
   });
   const [menuOpen, setMenuOpen] = useState(false); // sidebar drawer on small screens
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const t = translations[lang];
   const [currentUser, setCurrentUser] = useState(null);
   const [authReady, setAuthReady] = useState(false); // prevents flash
@@ -80,6 +82,7 @@ export default function App() {
   const handleLogout = () => {
     apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     clearToken();
+    setPasswordOpen(false);
     setCurrentUser(null);
     setCurrentPatient(null);
     setPatients([]);
@@ -90,6 +93,7 @@ export default function App() {
   useEffect(() => {
     const onExpired = () => {
       setSessionExpired(true);
+      setPasswordOpen(false);
       setCurrentUser(null);
       setCurrentPatient(null);
       setPatients([]);
@@ -161,11 +165,24 @@ export default function App() {
           lang={lang}
           setLang={setLang}
           currentUser={currentUser}
+          onChangePassword={() => setPasswordOpen(true)}
           onLogout={handleLogout}
         />
 
         {/* Body Router Content */}
         <main className="flex-1 min-w-0 mt-20 p-4 sm:p-6 flex flex-col">
+          {currentUser.default_password && (
+            <div role="alert" className="mb-4 bg-error/10 border border-error/30 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-on-surface">{t.pw_default}</span>
+              <button
+                type="button"
+                onClick={() => setPasswordOpen(true)}
+                className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-container cursor-pointer"
+              >
+                {t.pw_title}
+              </button>
+            </div>
+          )}
           {activeTab === 'asosiy' ? (
             currentPatient ? (
               <ResultView
@@ -216,6 +233,14 @@ export default function App() {
           </div>
         </footer>
       </div>
+
+      {passwordOpen && (
+        <PasswordDialog
+          lang={lang}
+          onClose={() => setPasswordOpen(false)}
+          onChanged={() => setCurrentUser((user) => ({ ...user, default_password: false }))}
+        />
+      )}
     </div>
   );
 }
