@@ -60,5 +60,174 @@ medgemma:
     - {center: 40, width: 80}
 
 # --- chat section: owned by Part D (study chat agent), src/cxr/vlm/volume_chat.py --------------------------------
+# The study chat: backend/services/study_chat.py. Model, thinking markers and the translation languages are
+# shared with the X-ray chat (configs/chat.yaml), so Uzbek is handled the same way: the English answer is shown.
 chat:
-  max_slices: 24              # for a 24 GB GPU; the report allows 85
+  # Slices the model sees, equally spaced with both ends included. Each costs 256 image tokens and GPU memory:
+  # 24 fit a 24 GB GPU with room to spare; the MedGemma 1.5 report allows 85. Changing it changes the answers,
+  # and a fitted yes/no cut-off only holds for the number it was fitted with.
+  max_slices: 24
+  max_turns: 4                # doctor questions kept per call, as in the X-ray chat
+  max_new_tokens: 400         # a little more than the X-ray chat: answers name slice numbers
+  prompt_ct: ct_chat          # configs/prompts/ct_chat.txt, the system prompt for CT
+  prompt_mr: mri_chat         # configs/prompts/mri_chat.txt, for MR
+  # The first text the model reads before the slices, as in Google's CT notebook ("review the slices below").
+  # Part of the yes/no fingerprint (cxr.vlm.volume_chat.request_sha256): changing it retires fitted cut-offs.
+  intro:
+    CT: "Below are axial slices of one chest CT series, in order. Each image is followed by its label."
+    MR: "Below are axial slices of one brain MRI series, in order. Each image is followed by its label."
+
+  # Cut-offs for the tuned yes/no of ready-made questions that have a `finding`, fitted on public studies by
+  # scripts/volume_eval.py (Part E). A missing file, or an entry for another modality, model, request fingerprint,
+  # max_slices or question wording, means no tuned result is shown. Format: cxr.vlm.volume_chat.find_cutoff.
+  yes_cutoffs: configs/volume_cutoffs.json
+  # Forced choice: words whose first-token probability counts as a yes or a no (same as configs/chat.yaml eval).
+  yes_words: ["Yes", "yes", " Yes", " yes"]
+  no_words: ["No", "no", " No", " no"]
+
+  # Ready-made questions, in display order, per modality ("CT" | "MR"). The doctor sees their own language, the
+  # model always gets the English text. Neutral wording ("Is there ...?"): these models over-call disease on
+  # brain MRI (docs/MODEL_RESEARCH.md), and a question that assumes a finding makes them agree with it.
+  # finding: the id of a tuned yes/no; the cut-off file must have been fitted on exactly the `en` text.
+  # Groups are shared by both modalities; the app shows a group when it has questions for the study's modality,
+  # and "followup" only after a complete answer.
+  question_groups:                # short names: the panel is about 290 px wide on a laptop
+    - {id: overview, name: {uz: Umumiy, ru: Обзор, en: Overview}}
+    - {id: lungs, name: {uz: "O'pka", ru: Лёгкие, en: Lungs}}                     # CT
+    - {id: pleura, name: {uz: Plevra, ru: Плевра, en: Pleura}}                     # CT
+    - {id: mediastinum, name: {uz: "Ko'ks oralig'i", ru: Средостение, en: Mediastinum}}  # CT
+    - {id: brain_tissue, name: {uz: "Miya to'qimasi", ru: Вещество мозга, en: Brain tissue}}  # MR
+    - {id: brain_structure, name: {uz: Tuzilmalar, ru: Структуры, en: Structures}}  # MR
+    - {id: followup, name: {uz: Oxirgi javob, ru: Последний ответ, en: Last answer}}
+  questions:
+    # --- chest CT
+    - id: ct_describe
+      modality: CT
+      group: overview
+      text:
+        uz: Bu KT kesimlarida nima ko'rinadi?
+        ru: Что видно на этих срезах КТ?
+        en: What do you see in these CT slices?
+    - id: ct_nodule
+      modality: CT
+      group: lungs
+      finding: lung_nodule
+      text:
+        uz: O'pkada tugun bormi?
+        ru: Есть ли узел в лёгких?
+        en: Is there a lung nodule?
+    - id: ct_consolidation
+      modality: CT
+      group: lungs
+      finding: consolidation
+      text:
+        uz: O'pkada konsolidatsiya bormi?
+        ru: Есть ли консолидация в лёгких?
+        en: Is there consolidation in the lungs?
+    - id: ct_emphysema
+      modality: CT
+      group: lungs
+      finding: emphysema
+      text:
+        uz: Emfizema belgilari bormi?
+        ru: Есть ли признаки эмфиземы?
+        en: Are there signs of emphysema?
+    - id: ct_effusion
+      modality: CT
+      group: pleura
+      finding: pleural_effusion
+      text:
+        uz: Plevra bo'shlig'ida suyuqlik bormi?
+        ru: Есть ли плевральный выпот?
+        en: Is there a pleural effusion?
+    - id: ct_pneumothorax
+      modality: CT
+      group: pleura
+      finding: pneumothorax
+      text:
+        uz: Pnevmotoraks bormi?
+        ru: Есть ли пневмоторакс?
+        en: Is there a pneumothorax?
+    - id: ct_lymph_nodes
+      modality: CT
+      group: mediastinum
+      finding: enlarged_lymph_nodes
+      text:
+        uz: Ko'ks oralig'ida yoki o'pka ildizlarida kattalashgan limfa tugunlari bormi?
+        ru: Есть ли увеличенные лимфоузлы в средостении или в корнях лёгких?
+        en: Are there enlarged lymph nodes in the mediastinum or hila?
+    - id: ct_evidence
+      modality: CT
+      group: followup
+      text:
+        uz: Oxirgi javobingizdagi narsa qaysi kesimlarda ko'rinadi?
+        ru: На каких срезах видно то, о чём ваш последний ответ?
+        en: Which slices show what your last answer describes?
+    - id: ct_limits
+      modality: CT
+      group: followup
+      text:
+        uz: Oxirgi javobingizda nimani bu kesimlardan ishonchli baholab bo'lmaydi?
+        ru: Что в вашем последнем ответе нельзя надёжно оценить по этим срезам?
+        en: What in your last answer cannot be judged reliably from these slices?
+    # --- brain MRI
+    - id: mr_describe
+      modality: MR
+      group: overview
+      text:
+        uz: Bu MRT kesimlarida nima ko'rinadi?
+        ru: Что видно на этих срезах МРТ?
+        en: What do you see in these MRI slices?
+    - id: mr_mass
+      modality: MR
+      group: brain_tissue
+      finding: mass_lesion
+      text:
+        uz: Bosh miyada hajmli hosila bormi?
+        ru: Есть ли объёмное образование в головном мозге?
+        en: Is there a mass lesion in the brain?
+    - id: mr_signal
+      modality: MR
+      group: brain_tissue
+      finding: abnormal_signal
+      text:
+        uz: FLAIR yoki T2 da o'zgargan signalli soha bormi?
+        ru: Есть ли участки изменённого сигнала на FLAIR или T2?
+        en: Is there an area of abnormal FLAIR or T2 signal?
+    - id: mr_bleeding
+      modality: MR
+      group: brain_tissue
+      finding: hemorrhage
+      text:
+        uz: Qon quyilish belgilari bormi?
+        ru: Есть ли признаки кровоизлияния?
+        en: Are there signs of bleeding?
+    - id: mr_midline
+      modality: MR
+      group: brain_structure
+      finding: midline_shift
+      text:
+        uz: O'rta chiziq tuzilmalari siljiganmi?
+        ru: Есть ли смещение срединных структур?
+        en: Is there a midline shift?
+    - id: mr_ventricles
+      modality: MR
+      group: brain_structure
+      text:
+        uz: Miya qorinchalari me'yoriy o'lchamdami yoki kengayganmi?
+        ru: Желудочки мозга нормального размера или расширены?
+        en: Are the ventricles normal in size or enlarged?
+    - id: mr_evidence
+      modality: MR
+      group: followup
+      text:
+        uz: Oxirgi javobingizdagi narsa qaysi kesimlarda ko'rinadi?
+        ru: На каких срезах видно то, о чём ваш последний ответ?
+        en: Which slices show what your last answer describes?
+    - id: mr_limits
+      modality: MR
+      group: followup
+      text:
+        uz: Oxirgi javobingizda nimani bu kesimlardan yoki bu ketma-ketlikdan ishonchli baholab bo'lmaydi?
+        ru: Что в вашем последнем ответе нельзя надёжно оценить по этим срезам или по этой последовательности?
+        en: What in your last answer cannot be judged reliably from these slices or this sequence?
