@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getPathologyTranslation, translations } from '../i18n';
-import { apiFetch, errorText } from '../api';
+import { apiFetch, apiUpload, errorText } from '../api';
+import { DEFAULT_ACCEPTED, filesFromDrop, formatBytes, getStudiesStatus, isNifti, sortStudyFiles } from '../studies';
 
 const FILE_TYPES = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff', '.dcm', '.dicom', '.pdf'];
 const MAX_FILE_BYTES = 50 * 1024 * 1024; // same limit as the server
@@ -9,7 +10,7 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024; // same limit as the server
 const plainText = (text) => text.split(/^###\s+(.*)$|\*\*(.+?)\*\*/gm).map((part, i) =>
   part === undefined ? null : i % 3 === 0 ? part : <strong key={i}>{part}</strong>);
 
-export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
+export default function DashboardView({ onUploadSuccess, onStudyUploaded, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -26,12 +27,33 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
   const [searchResults, setSearchResults] = useState([]);
   const [selectedPatientId, setSelectedPatientId] = useState(null);
 
+  // CT / MRI (experimental): the switch appears only when the server has it on
+  const [studiesStatus, setStudiesStatus] = useState({ enabled: false });
+  const [mode, setMode] = useState('xray'); // 'xray' | 'volume'
+  const [pendingKind, setPendingKind] = useState('xray'); // what the patient dialog is for
+  const [pendingStudy, setPendingStudy] = useState(null); // { files, skipped, bytes, nifti }
+  const [studyModality, setStudyModality] = useState('');
+  const [studyProgress, setStudyProgress] = useState(null); // 0..1 while uploading a study, else null
+  const studyFilesRef = useRef(null);
+  const studyFolderRef = useRef(null);
+  const studyUpload = useRef(null);
+  const volume = studiesStatus.enabled && mode === 'volume';
+
   const [chatMessages, setChatMessages] = useState([]); // the greeting is rendered separately, in the current language
   const [chatInput, setChatInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const fileInputRef = useRef(null);
   const chatListRef = useRef(null);
   const chatBusy = useRef(false); // state alone is too slow to stop a double click
+
+  useEffect(() => {
+    let stale = false;
+    getStudiesStatus().then((status) => { if (!stale) setStudiesStatus(status); });
+    return () => {
+      stale = true;
+      studyUpload.current?.abort(); // leaving the page stops a study upload
+    };
+  }, []);
 
   // A file dropped beside the drop zone would otherwise replace the whole app in the browser
   useEffect(() => {
@@ -87,6 +109,8 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
     setUploadError(problem);
     setPendingFile(problem ? null : file);
     if (problem) return;
+    setPendingKind('xray');
+    setPendingStudy(null);
     // Start clean: a patient picked for an earlier, cancelled file must not receive this one
     setFirstName('');
     setLastName('');
@@ -116,9 +140,88 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
   const handleDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
+    if (volume) {
+      filesFromDrop(e.dataTransfer).then(handleStudyFiles).catch(() => setUploadError(t.vol_none_usable));
+      return;
+    }
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       handleFileSelected(e.dataTransfer.files[0]);
     }
+  };
+
+  // CT / MRI: several files, a folder, or one zip / NIfTI file
+  const handleStudyFiles = (files) => {
+    if (!files?.length) return;
+    const { keep, skipped } = sortStudyFiles(files, studiesStatus.accepted || DEFAULT_ACCEPTED);
+    const bytes = keep.reduce((sum, f) => sum + f.size, 0);
+    const problem = !keep.length ? t.vol_none_usable
+      : studiesStatus.max_upload_mb && bytes > studiesStatus.max_upload_mb * 1024 * 1024 ? t.vol_too_big(studiesStatus.max_upload_mb)
+      : studiesStatus.max_files && keep.length > studiesStatus.max_files ? t.vol_too_many(studiesStatus.max_files) : '';
+    setUploadError(problem);
+    setPendingKind('study'); // also on a problem: "try again" must not reopen an earlier X-ray
+    setPendingStudy(problem ? null : { files: keep, skipped: skipped.length, bytes, nifti: keep.some(isNifti) });
+    if (problem) return;
+    setPendingFile(null);
+    setFirstName('');
+    setLastName('');
+    setAge('');
+    setGender('');
+    setStudyModality('');
+    setSelectedPatientId(null);
+    setFormError('');
+    setShowModal(true);
+  };
+
+  const handleStudyInput = (e) => {
+    handleStudyFiles([...(e.target.files || [])]);
+    e.target.value = ''; // so that choosing the same files again still counts as a change
+  };
+
+  const startStudyUpload = async () => {
+    const study = pendingStudy;
+    if (!study) return;
+    if (!selectedPatientId) {
+      const years = Number(age);
+      if (!firstName.trim() || !lastName.trim()) return setFormError(t.up_need_name);
+      if (age === '' || !Number.isInteger(years) || years < 0 || years > 130) return setFormError(t.up_need_age);
+      if (!gender) return setFormError(t.up_need_gender);
+    }
+    if (study.nifti && !studyModality) return setFormError(t.vol_need_modality);
+    setShowModal(false);
+    setUploadError('');
+    setIsUploading(true);
+    setStudyProgress(0);
+
+    const formData = new FormData();
+    // Folders of different series often reuse names ("IM0001"): a running number keeps every name unique
+    study.files.forEach((file, i) => formData.append(
+      'files', file, study.files.length > 1 ? `${String(i).padStart(5, '0')}_${file.name}` : file.name,
+    ));
+    if (studyModality) formData.append('modality', studyModality);
+    if (selectedPatientId) {
+      formData.append('existing_patient_id', selectedPatientId);
+    } else {
+      formData.append('first_name', firstName);
+      formData.append('last_name', lastName);
+      formData.append('age', age);
+      formData.append('gender', gender);
+    }
+
+    const controller = new AbortController();
+    studyUpload.current = controller;
+    try {
+      const response = await apiUpload('/api/studies', formData, setStudyProgress, controller.signal);
+      if (response.ok) {
+        onStudyUploaded(await response.json());
+        return;
+      }
+      setUploadError(`${t.vol_failed}: ${await errorText(response, t)}`);
+    } catch (err) {
+      if (err.name !== 'AbortError') setUploadError(`${t.vol_failed}: ${t.err_network}`);
+    }
+    studyUpload.current = null;
+    setStudyProgress(null);
+    setIsUploading(false);
   };
 
   const closeModal = () => setShowModal(false);
@@ -131,6 +234,7 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
   }, [showModal]);
 
   const startAnalysis = async () => {
+    if (pendingKind === 'study') return startStudyUpload();
     if (!pendingFile) return;
     if (!selectedPatientId) {
       const years = Number(age);
@@ -219,8 +323,20 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
                 </div>
                 <div>
                   <h3 id="patient-modal-title" className="font-geist text-lg font-bold text-on-surface">{t.modal_card_title}</h3>
-                  <p className="text-xs text-on-surface-variant">{t.modal_card_subtitle}</p>
-                  <p className="text-xs text-on-surface-variant break-all">{t.up_file}: <b>{pendingFile?.name}</b></p>
+                  {pendingKind === 'study' ? (
+                    <>
+                      <p className="text-xs text-on-surface-variant">{t.vol_modal_subtitle}</p>
+                      <p className="text-xs text-on-surface-variant break-all">
+                        {t.up_file}: <b>{pendingStudy?.files.length === 1 ? pendingStudy.files[0].name : t.vol_files_count(pendingStudy?.files.length || 0, formatBytes(pendingStudy?.bytes || 0))}</b>
+                      </p>
+                      {pendingStudy?.skipped > 0 && <p className="text-[11px] text-amber-700 font-semibold">{t.vol_skipped(pendingStudy.skipped)}</p>}
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-xs text-on-surface-variant">{t.modal_card_subtitle}</p>
+                      <p className="text-xs text-on-surface-variant break-all">{t.up_file}: <b>{pendingFile?.name}</b></p>
+                    </>
+                  )}
                 </div>
               </div>
               <button 
@@ -341,6 +457,29 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
               </div>
             </fieldset>
 
+            {pendingKind === 'study' && pendingStudy?.nifti && (
+              <div>
+                <span id="up-modality-label" className="text-xs font-bold text-on-surface-variant mb-1 block">{t.vol_modality_label}</span>
+                <div role="radiogroup" aria-labelledby="up-modality-label" className="flex gap-2">
+                  {['CT', 'MR'].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={studyModality === m}
+                      onClick={() => { setStudyModality(m); setFormError(''); }}
+                      className={`flex-1 px-3 py-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                        studyModality === m ? 'bg-primary text-white border-primary shadow-sm' : 'bg-surface-container-low border-outline-variant/40 text-on-surface hover:bg-surface-container'
+                      }`}
+                    >
+                      {t.vol_modality[m]}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-on-surface-variant mt-1">{t.vol_modality_hint}</p>
+              </div>
+            )}
+
             {formError && <p role="alert" className="text-xs font-semibold text-error">{formError}</p>}
 
             <div className="flex items-center justify-end gap-3 border-t border-surface-container-high pt-4">
@@ -367,22 +506,120 @@ export default function DashboardView({ onUploadSuccess, lang = 'uz' }) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 items-stretch">
         {/* Left: Upload Zone */}
         <div className="lg:col-span-8 flex flex-col gap-4">
+          {studiesStatus.enabled && (
+            <div role="tablist" aria-label={t.vol_switch_label} className="self-start flex bg-surface-container-low p-1 rounded-2xl border border-outline-variant/40">
+              {[['xray', 'radiology', t.vol_switch_xray], ['volume', 'stacks', t.vol_switch_volume]].map(([key, icon, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === key}
+                  disabled={isUploading}
+                  onClick={() => { setMode(key); setUploadError(''); }}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 disabled:cursor-not-allowed ${
+                    mode === key ? 'bg-white text-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{icon}</span> {label}
+                  {key === 'volume' && (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">{t.vol_exp_tag}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
           {uploadError && (
             <div role="alert" className="p-4 bg-error/10 border border-error/20 text-error rounded-2xl text-sm font-medium flex items-center gap-3">
               <span aria-hidden="true" className="material-symbols-outlined text-[20px]">error</span>
               <span className="flex-1">{uploadError}</span>
-              {pendingFile && (
+              {(pendingKind === 'study' ? pendingStudy : pendingFile) && (
                 <button type="button" onClick={() => setShowModal(true)} className="font-bold underline cursor-pointer">
                   {t.up_retry}
                 </button>
               )}
             </div>
           )}
-          {isUploading ? (
+          {isUploading && studyProgress !== null ? (
+            <div className="flex-1 bg-surface-container-lowest rounded-[2rem] shadow-xl p-6 sm:p-10 flex flex-col items-center justify-center min-h-[460px] border border-outline-variant/30">
+              <div role="status" className="flex flex-col items-center gap-4 text-center w-full max-w-sm">
+                {studyProgress < 1 ? (
+                  <>
+                    <span aria-hidden="true" className="material-symbols-outlined text-primary text-[48px]">cloud_upload</span>
+                    <h3 className="font-geist text-lg font-bold text-on-surface">{t.vol_uploading(Math.round(studyProgress * 100))}</h3>
+                    <div className="w-full h-2.5 bg-outline-variant/30 rounded-full overflow-hidden">
+                      <div className="h-full bg-primary rounded-full transition-[width] duration-200" style={{ width: `${Math.round(studyProgress * 100)}%` }} />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+                    <h3 className="font-geist text-lg font-bold text-on-surface mt-2">{t.vol_reading}</h3>
+                  </>
+                )}
+                {pendingStudy && (
+                  <p className="text-xs text-on-surface-variant">{t.vol_files_count(pendingStudy.files.length, formatBytes(pendingStudy.bytes))}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => studyUpload.current?.abort()}
+                  className="px-5 py-2 bg-surface-container-high text-on-surface rounded-xl text-xs font-bold hover:bg-surface-container transition-all cursor-pointer"
+                >
+                  {t.vol_cancel_upload}
+                </button>
+              </div>
+            </div>
+          ) : isUploading ? (
             <div className="flex-1 bg-surface-container-lowest rounded-[2rem] shadow-xl p-6 sm:p-10 flex flex-col items-center justify-center min-h-[460px] border border-outline-variant/30">
               <div role="status" className="flex flex-col items-center gap-4 text-center">
                 <div className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
                 <h3 className="font-geist text-lg font-bold text-on-surface mt-2">{t.up_working}</h3>
+              </div>
+            </div>
+          ) : volume ? (
+            <div
+              id="study-dropzone"
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={() => studyFilesRef.current.click()}
+              className={`flex-1 bg-surface-container-lowest rounded-[2rem] shadow-xl p-6 sm:p-10 flex flex-col items-center justify-center min-h-[460px] border-2 border-dashed transition-all relative overflow-hidden group cursor-pointer ${
+                isDragging ? 'border-primary bg-primary/5' : 'border-primary/20 hover:border-primary/40'
+              }`}
+            >
+              <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none"></div>
+              <div className="relative z-10 flex flex-col items-center text-center max-w-lg mx-auto">
+                <div className="w-24 h-24 rounded-full bg-primary-container/10 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-500">
+                  <span aria-hidden="true" className="material-symbols-outlined text-primary text-[48px]">stacks</span>
+                </div>
+                <span className="mb-4 px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">{t.vol_experimental}</span>
+                <h2 className="font-geist text-2xl font-bold text-on-surface mb-3">{t.vol_drop_title}</h2>
+                <p className="text-sm text-on-surface-variant mb-8 leading-relaxed">{t.vol_drop_desc}</p>
+
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); studyFilesRef.current.click(); }}
+                    className="bg-primary text-white text-sm font-semibold px-6 py-3.5 rounded-full flex items-center gap-2 hover:bg-primary-container transition-all shadow-md cursor-pointer"
+                  >
+                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">upload_file</span> {t.vol_btn_files}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); studyFolderRef.current.click(); }}
+                    className="bg-white text-primary border border-primary/30 text-sm font-semibold px-6 py-3.5 rounded-full flex items-center gap-2 hover:bg-primary/5 transition-all shadow-sm cursor-pointer"
+                  >
+                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">folder_open</span> {t.vol_btn_folder}
+                  </button>
+                </div>
+                {/* No accept filter: DICOM files often have no extension */}
+                <input ref={studyFilesRef} className="hidden" id="study-files-input" type="file" multiple onChange={handleStudyInput} />
+                <input ref={studyFolderRef} className="hidden" id="study-folder-input" type="file" webkitdirectory="" directory="" onChange={handleStudyInput} />
+
+                <p className="text-[11px] text-amber-800 mt-8 leading-relaxed">{t.vol_experimental_text}</p>
+                <div className="flex items-center gap-2 text-on-surface-variant/70 mt-4">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px]">lock</span>
+                  <span className="text-[11px] font-medium tracking-wide">{t.dash_privacy_notice}</span>
+                </div>
               </div>
             </div>
           ) : (
