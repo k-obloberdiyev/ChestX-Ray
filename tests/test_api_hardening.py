@@ -341,6 +341,53 @@ def test_other_scan_types_are_refused(client, modality):
     assert client.get("/api/stats/dashboard").json() == before
 
 
+@pytest.mark.parametrize("modality", ["CT", "MR"])
+@pytest.mark.parametrize("route", ["/analyze", "/gradcam", "/api/draft", "/api/draft prior"])
+def test_every_upload_route_refuses_other_scan_types(client, route, modality):
+    """The patient upload is not the only door: each route that takes a file must refuse a CT or MRI slice too."""
+    path, _, which = route.partition(" ")
+    xray = (XRAY.name, XRAY.read_bytes(), "image/png")
+    files = {"file": ("scan.dcm", _dicom(modality), "application/dicom")}
+    if which == "prior":
+        files = {"file": xray, "prior": ("prior.dcm", _dicom(modality), "application/dicom")}
+    res = client.post(path, files=files)
+    assert res.status_code == 400, res.text
+    assert modality in res.json()["detail"]
+
+
+def _png(arr):
+    buf = io.BytesIO()
+    Image.fromarray(arr).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+BLANK = _png(np.full((256, 256), 128, np.uint8))
+COLOURED = _png(np.dstack([np.full((256, 256), c, np.uint8) for c in (200, 40, 40)]))
+
+
+@pytest.mark.parametrize("picture", [BLANK, COLOURED], ids=["blank", "coloured"])
+@pytest.mark.parametrize("route", ["/predict", "/analyze", "/gradcam"])
+def test_direct_routes_refuse_pictures_that_are_not_xrays(client, route, picture):
+    """The same picture checks as the patient upload, or a photo gets chest X-ray scores."""
+    res = client.post(route, files={"file": ("x.png", picture, "image/png")})
+    assert res.status_code == 400, res.text
+
+
+def test_multi_page_tiff_is_refused():
+    """A CT or MRI stack saved as one TIFF must not be read as its first slice."""
+    from backend.utils import validate_and_load_image
+
+    gray = np.array(Image.open(XRAY).convert("L"))
+    pages = [Image.fromarray(gray), Image.fromarray(255 - gray), Image.fromarray(gray[::-1])]
+    buf = io.BytesIO()
+    pages[0].save(buf, format="TIFF", save_all=True, append_images=pages[1:])
+    with pytest.raises(ValueError, match="3 ta"):
+        validate_and_load_image(buf.getvalue())
+    single = io.BytesIO()
+    pages[0].save(single, format="TIFF")
+    assert validate_and_load_image(single.getvalue())[0].shape[:2] == gray.shape
+
+
 @pytest.mark.parametrize("modality", ["CR", "DX", "RG", "XR", " dx ", "", None])
 def test_plain_xray_dicoms_are_accepted(client, modality):
     res = _upload(client, _dicom(modality), name="scan.dcm")

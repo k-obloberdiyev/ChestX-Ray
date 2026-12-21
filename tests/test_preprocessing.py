@@ -14,8 +14,9 @@ def create_dummy_image_bytes(mode: str = "L", size: tuple = (256, 256), fmt: str
         arr = np.random.randint(0, 256, size, dtype=np.uint8)
         img = Image.fromarray(arr, mode="L")
     elif mode == "RGB":
-        arr = np.random.randint(0, 256, (*size, 3), dtype=np.uint8)
-        img = Image.fromarray(arr, mode="RGB")
+        # Grey stored as RGB, like an X-ray JPEG; coloured pictures are refused as not X-rays
+        arr = np.random.randint(0, 256, size, dtype=np.uint8)
+        img = Image.fromarray(np.dstack([arr] * 3), mode="RGB")
     buf = io.BytesIO()
     img.save(buf, format=fmt)
     return buf.getvalue()
