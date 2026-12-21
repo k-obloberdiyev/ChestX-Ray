@@ -53,8 +53,8 @@ images, so "SLICE 5" works), `youden_threshold` in `src/cxr/hybrid/consistency.p
 (`src/cxr/vlm/serving.py`), login, and the design of the Kaggle notebook.
 
 **Must change:**
-- `backend/utils.py`: reads one 2D image. **Gap today:** it ignores the DICOM "Modality" field. A synthetic one-slice MRI
-  passed both upload checks, so the app would give it chest X-ray scores. Worth fixing even if MRI is never added.
+- `backend/utils.py`: reads one 2D image, and since 19 Dec 2026 refuses any DICOM whose Modality is not plain X-ray
+  (CR, DX, RG, XR) or that has several frames, on every upload route. MRI support would widen that check on purpose.
 - `backend/database/models.py`: `Scan` holds one image and one heatmap, with no modality, series or body part.
 - `backend/services/inference_orchestrator.py`, `backend/core/ml/*`: every upload goes to the chest classifier.
 - `src/cxr/vlm/infer.py`, `configs/vlm.yaml`, `configs/prompts/`: one current and one prior chest X-ray.
@@ -106,7 +106,6 @@ different finding (ACL tear) on sagittal images, which MedGemma was not trained 
 3. Will you apply for MRNet in your own name and accept its agreement?
 4. Can you find a knee (musculoskeletal) radiologist for Stage 3? If not, stop after Stage 2.
 5. Do you accept the go/stop numbers above? Change them now, not after seeing results.
-6. Should the app refuse non-X-ray DICOM files now? We suggest yes.
 
 **Not verified:** MRNet's agreement text and file size; the RSNA data's size and Kaggle rules; Kaggle's current GPU limits
 (its pages did not load for us); how long Stages 1 and 2 take.

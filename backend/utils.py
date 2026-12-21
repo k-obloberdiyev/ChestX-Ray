@@ -113,6 +113,10 @@ def validate_and_load_image(image_bytes: bytes) -> tuple[np.ndarray, Image.Image
         pil_img = Image.open(io.BytesIO(image_bytes))
         pil_img.verify()
         pil_img = Image.open(io.BytesIO(image_bytes))
+        frames = getattr(pil_img, "n_frames", 1)
+        if frames > 1:
+            # A CT or MRI stack saved as one TIFF would otherwise be read as its first slice
+            raise ValueError(f"Faylda {frames} ta kadr bor. Faqat bitta tasvirli rentgen faylini yuklang.")
         # 16-bit and float images: Pillow's convert() would clip every value above 255 to white
         if pil_img.mode.startswith(("I", "F")):
             pil_img = Image.fromarray(_to_uint8(np.array(pil_img)))

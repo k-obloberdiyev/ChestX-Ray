@@ -4,7 +4,7 @@ import torch
 from cxr.classifier import preprocess, to_gray_uint8
 
 from backend.config import IMAGE_SIZE
-from backend.utils import validate_and_load_image
+from backend.utils import check_plausible_xray, validate_and_load_image
 
 
 def preprocess_image(
@@ -31,6 +31,7 @@ def preprocess_image(
     - np.ndarray: Original image as 2D uint8 numpy array (H, W) for overlay.
     """
     img_np, _ = validate_and_load_image(image_bytes)
+    check_plausible_xray(img_np)  # /predict, /analyze and /gradcam come here directly, so photos stop here too
     orig_gray_uint8 = to_gray_uint8(img_np)
 
     # torchxrayvision reference pipeline: normalize, center-crop, skimage resize (anti-aliased)

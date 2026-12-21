@@ -62,3 +62,6 @@ gradcam_output.png
 
 # Generated reports and checkpoints (may be derived from credentialed data)
 outputs/
+
+# SSH key for the rented GPU machine (never commit)
+.claude/keys/

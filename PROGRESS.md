@@ -309,3 +309,13 @@ Built by six agents, each in its own git worktree, then merged and tested togeth
 - **Pages:** file buttons follow the app's language, guide explains the X-ray chat.
 - **Checked:** all tests, ruff, oxlint, build; pages in the browser with a stand-in model on synthetic X-rays.
 - **Not checked:** the real MedGemma inside the app, a native speaker on the new Uzbek and Russian texts.
+
+## Phase 12: close the other-scan gaps, CT plan (2026-12-21, branch `fix-modality-guard`)
+- **Already done on 19 Dec:** DICOM files that are not plain X-ray (MRI, CT and others) or have several frames were refused.
+  Now a test checks this on every upload route, not just the patient upload.
+- **Fixed:** the draft report refused a CT or MRI as the current image but took one as the prior while the model was off.
+  The prior is now checked first.
+- **Fixed:** `/predict`, `/analyze` and `/gradcam` skipped the picture checks, so a photo or a blank page got chest scores.
+- **Fixed:** a multi-page TIFF (a CT or MRI stack saved as one file) was read as its first page; now refused.
+- **CT:** not now. Reasons and a free first test (lung nodule on LUNA16, checked by MONAI's detector) in `docs/CT_PLAN.md`.
+- **Checked:** all tests, ruff. **Not checked:** anything in the CT plan was run; it is web research only.

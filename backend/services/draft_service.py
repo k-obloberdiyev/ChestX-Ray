@@ -138,16 +138,17 @@ class ReportDrafter:
               prior_report: str | None = None) -> dict:
         cur_np, cur_pil = validate_and_load_image(current)
         check_plausible_xray(cur_np)
+        # Checked before anything else, so a CT or MRI prior is refused even when the model is off and would not use it
+        prior_pil = None
+        if prior:
+            prior_np, prior_pil = validate_and_load_image(prior)
+            check_plausible_xray(prior_np)
         raw = predict(to_gray_uint8(cur_np), model=get_model())
         scores = map_scores(raw, self.label_map)
         result = {**self.status(), "report": None, "flags": None,
                   "classifier": {"raw": raw, "scores": scores, "thresholds": self.thresholds}}
         if not result["vlm_available"]:
             return result
-        prior_pil = None
-        if prior:
-            prior_np, prior_pil = validate_and_load_image(prior)
-            check_plausible_xray(prior_np)
 
         try:
             pred, boxes = self._report(cur_pil, prior_pil, indication, prior_report, scores)
