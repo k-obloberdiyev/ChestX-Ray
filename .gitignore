@@ -65,3 +65,6 @@ outputs/
 
 # SSH key for the rented GPU machine (never commit)
 .claude/keys/
+
+# Public demo CT/MRI studies, re-downloaded by scripts/fetch_demo_studies.py
+demo/studies/
