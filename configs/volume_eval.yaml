@@ -1,0 +1,94 @@
+# Can MedGemma 1.5 see a lung nodule on chest CT, or a tumour on brain MRI? (scripts/volume_eval.py)
+# Research only, public data only, run on Kaggle. Everything below was fixed on 2026-12-22, BEFORE any run.
+# Changing a threshold, split or grid after seeing held-out numbers would make them meaningless.
+#
+# Protocol, for each task:
+#   1. Split cases into a tuning set and a held-out set (seeded, by patient), before anything is scored.
+#   2. Tuning set only: try every question wording (and, for MRI, every series) at `wording_slices`, keep the
+#      best by AUC, then try that one at each of `max_slices`. Best AUC wins; a tie goes to fewer slices.
+#   3. Tuning set only: fit the yes/no cut-off on P(yes) with Youden's J.
+#   4. Score the chosen setting ONCE on the held-out set, with the blank and swapped controls.
+
+model_id: google/medgemma-1.5-4b-it      # loading settings (dtype, 4-bit) come from configs/vlm.yaml
+yes_words: ["yes", "Yes", "YES"]          # first-token scoring, as in configs/chat.yaml
+no_words: ["no", "No", "NO"]
+seed: 0
+bootstrap: 2000                           # resamples for the AUC interval (stratified by label)
+
+# Go / stop, from docs/CT_PLAN.md stage 1 (same rule for MRI, docs/MRI_PLAN.md). Applied to the held-out AUC.
+decision:
+  go_auc: 0.75              # and the lower end of the 95% interval must be above both controls
+  stop_auc: 0.65            # below this, or no better than the blank or swapped control: stop
+  control_margin: 0.05      # "clearly above": held-out AUC minus control AUC at least this much
+
+# Slices go in as captioned images, "SLICE n of N" (1-based original index), the contract of src/cxr/vlm/volume_chat.py.
+caption: "SLICE {n} of {total}"
+max_slices: [8, 16, 24, 32]     # the tuning grid. 85 is MedGemma 1.5's maximum, too slow for a T4
+wording_slices: 8               # wordings (and MRI series) are compared here first: the cheapest setting
+timing_slices: [40]             # timed on a few cases only (seconds and GPU memory), never scored
+timing_cases: 3
+swap_check_cases: 10            # held-out cases re-run with another patient's volume, to confirm the re-use (below)
+
+# MedGemma 1.5's CT input (technical report, section 2.3.1): three HU windows packed into the colour channels.
+ct_rgb:                          # [low, high] HU per channel: red, green, blue
+  - [-1024, 1024]                # everything from air to bone
+  - [-135, 215]                  # soft tissue
+  - [0, 80]                      # brain and blood
+mr_percentiles: [0.5, 99.5]      # MRI: per-volume stretch, same grey in all three channels
+
+tasks:
+  ct:
+    # LUNA16 (888 LIDC-IDRI chest CTs, slices 2.5 mm or thinner). Positive: at least one nodule of 3 mm or more
+    # accepted by 3 of 4 radiologists (annotations.csv). Negative: no such nodule. A negative scan can still hold
+    # a nodule under 3 mm, or one that only 1-2 readers marked (annotations_excluded.csv): those count as "no".
+    modality: CT
+    tune_subsets: [1]               # docs/CT_PLAN.md: choose on part 1 ...
+    test_subsets: [0, 2, 3, 4]      # ... score once on part 0, with more parts for enough negatives
+    n_tune_per_class: 20
+    n_test_per_class: 100           # fewer when the parts do not have that many negatives (reported)
+    size_groups_mm: [6, 10]         # extra held-out AUCs: positives whose largest nodule is at least this big
+    system_prompt: >-
+      You are an expert radiologist reviewing axial slices of a chest CT. Each image is labelled with its slice
+      number. Answer only from the slices shown.
+    questions:                      # neutral wordings: a question that assumes the finding makes the model agree
+      - Is there a lung nodule?
+      - Is there a pulmonary nodule in these CT slices?
+      - Do these chest CT slices show any lung nodule?
+  mri:
+    # Tumour: BraTS 2020 training (pre-operative gliomas, skull-stripped, 1 mm, SRI24 space).
+    # Normal: IXI healthy adults, skull-stripped and registered to MNI152 at 1 mm by the Kaggle uploaders.
+    # Both are skull-stripped, so neither set shows a face or skull; both then go through the same steps here:
+    # crop to the brain's bounding box, the same axial orientation, the same percentile stretch. Remaining
+    # differences (scanners, IXI denoised and bias-corrected, another template) are why `source_check` exists.
+    modality: MR
+    series: [t2, t1]                # tuning picks one. IXI has no FLAIR, so FLAIR cannot be compared fairly
+    n_tune_per_class: 20
+    n_test_per_class: 100
+    tumour_pattern: "BraTS20_Training_*_{series}.nii*"
+    normal_patterns:
+      t2: "IXI*_T2w_mni.nii*"
+      t1: "IXI*_prep.nii*"
+    system_prompt: >-
+      You are an expert radiologist reviewing axial slices of a brain MRI. Each image is labelled with its slice
+      number. Answer only from the slices shown.
+    questions:
+      - Is there a brain tumour?
+      - Is there a brain tumor in these MRI slices?
+      - Do these brain MRI slices show a mass or tumour?
+    # A question whose answer is "no" for both sets (BraTS is pre-operative, IXI healthy). If its P(yes) still
+    # separates tumour from normal scans, the model tells the two sources apart, not tumours from brains.
+    source_check:
+      question: Is there a metal implant or surgical clip?
+      n_per_class: 20
+
+# --debug: 20 cases in all, one wording, few slices, the tiny model on the CPU (see the script).
+debug:
+  n_tune_per_class: 5
+  n_test_per_class: 5
+  max_slices: [4]
+  wording_slices: 4
+  timing_slices: [6]
+  timing_cases: 1
+  swap_check_cases: 2
+  bootstrap: 50
+  n_source_check: 2
