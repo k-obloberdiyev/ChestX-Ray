@@ -30,6 +30,7 @@ from cxr.volume.segment import (
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import prepare_mri_data
+import score_mri
 import train_mri
 
 CFG = load_config(ROOT / "configs" / "mri_seg.yaml")
@@ -186,3 +187,47 @@ def test_unusable_patients_are_left_out(tmp_path):
     for name in CFG["data"]["flair"]:
         nib.save(nib.Nifti1Image(empty, AFFINE), str(tmp_path / "a" / name))
     assert "empty scan" in prepare_mri_data.check_case(tmp_path / "a", tiny)["problem"]
+
+
+def test_score_counts_overlap_and_false_alarms():
+    truth = np.zeros((20, 40, 40), bool)
+    truth[5:15, 5:15, 5:15] = True  # 1 ml
+    pred = truth.copy()
+    pred[2:4, 30:32, 30:32] = True  # a stray 0.008 ml spot
+    m = score_mri.measure(pred, truth, (1, 1, 1), [0.001, 0.5, 5])
+    assert m["0.001"]["dice"] < 1 and m["0.5"] == {"dice": 1.0, "found": 1.0} and m["5"] == {"dice": 0.0, "found": 0.0}
+    assert score_mri.measure(pred & ~truth, None, (1, 1, 1), [0.001, 0.5]) == {"0.001": {"alarm": True},
+                                                                              "0.5": {"alarm": False}}
+    assert score_mri.measure(truth & False, None, (1, 1, 1), [0.001]) == {"0.001": {"alarm": False}}
+
+
+def test_healthy_people_are_split_once():
+    ids = [f"sub-{i:05d}" for i in range(1, 86)]
+    a, b = (score_mri.split_healthy(x, CFG["score"]) for x in (ids, ids[::-1]))
+    assert a == b and (len(a["tune"]), len(a["test"])) == (25, 60) and not set(a["tune"]) & set(a["test"])
+    assert set(CFG["score"]["healthy_seen"]) <= set(a["tune"])
+
+
+def test_score_tunes_the_size_then_scores_the_test_patients_once(data, tmp_path, monkeypatch):
+    healthy, weights, split = tmp_path / "healthy", tmp_path / "best.pt", tmp_path / "split.json"
+    healthy.mkdir()
+    split.write_text(json.dumps({"val": ["BT0000", "BT0001"], "test": ["BT0002", "BT0003"]}))
+    torch.save({"model": UNet(SMALL).state_dict(), "threshold": 0.5}, weights)
+    brain = np.zeros((40, 48, 24), np.uint8)
+    brain[5:35, 5:43, 3:21] = 1
+    for i in range(30):
+        nib.save(nib.Nifti1Image((brain * 100 + 20).astype(np.float32), AFFINE), str(healthy / f"sub-{i:05d}_flair.nii.gz"))
+        nib.save(nib.Nifti1Image(brain, AFFINE), str(healthy / f"sub-{i:05d}_brain.nii.gz"))
+    argv = ["x", "--debug", "--model", "ours", "--weights", str(weights), "--data-root", str(data), "--split", str(split),
+            "--healthy", str(healthy), "--out", str(tmp_path), "--stage"]
+    monkeypatch.setattr(sys, "argv", [*argv, "tune"])
+    score_mri.main()
+    tuned = json.loads((tmp_path / "tune_ours.json").read_text())
+    assert set(tuned["patients"]) == {"BT0000", "BT0001"} and tuned["summary"]["min_ml"] in CFG["score"]["min_ml"]
+    monkeypatch.setattr(sys, "argv", [*argv, "test"])
+    score_mri.main()
+    test = json.loads((tmp_path / "test_ours.json").read_text())
+    assert set(test["patients"]) == {"BT0002", "BT0003"} and test["summary"]["min_ml"] == tuned["summary"]["min_ml"]
+    assert not set(test["healthy"]) & set(tuned["healthy"])
+    with pytest.raises(SystemExit, match="once"):
+        score_mri.main()

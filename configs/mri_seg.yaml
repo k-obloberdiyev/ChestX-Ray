@@ -43,3 +43,12 @@ debug:                               # --debug: 20 patients, CPU
   split: {test: 3, val: 3}
   input: {size: 64}
   train: {epochs: 1, steps_per_epoch: 2, batch_size: 4, workers: 0}
+score:                               # fixed on 2026-12-22, before any test patient or healthy brain was scored
+  healthy: {tune: 25, test: 60, seed: 0}
+  healthy_seen: [sub-00002, sub-00005]   # looked at while testing the tools, so they are tuning people
+  # Smallest tumour worth reporting: the smallest size with a false alarm in at most this share of the tuning people.
+  # Chosen the same way for both models.
+  min_ml: [0.05, 0.5, 1, 2, 3, 5, 10]
+  max_false_alarms: 0.1              # also the limit on the 60 test people (6 of 60)
+  found_overlap: 0.1                 # a tumour counts as found when at least this share of it is outlined
+  bootstrap: 2000
