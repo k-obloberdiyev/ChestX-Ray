@@ -319,3 +319,16 @@ Built by six agents, each in its own git worktree, then merged and tested togeth
 - **Fixed:** a multi-page TIFF (a CT or MRI stack saved as one file) was read as its first page; now refused.
 - **CT:** not now. Reasons and a free first test (lung nodule on LUNA16, checked by MONAI's detector) in `docs/CT_PLAN.md`.
 - **Checked:** all tests, ruff. **Not checked:** anything in the CT plan was run; it is web research only.
+
+## Phase 13: the real MedGemma inside the app (2026-12-22, branch of `ct-mri`; GPU run blocked)
+- `scripts/app_gpu_check.py` + `configs/app_gpu_check.yaml`: the app in one process under TestClient (startup
+  included, so the model loads as under uvicorn), throwaway database, seeded admin login. Per IU X-ray: two uploads,
+  a draft without and with a prior, 3 ready-made questions (describe, heart with the tuned yes/no, compare) in en and
+  ru. Then the same through `serve_vlm.py` on 127.0.0.1 with `AVICENNA_VLM_URL`, the demo's setup. Records status
+  codes, latency, model-side time to first text, GPU peaks (torch and nvidia-smi), events and answers.
+- `--debug` (tiny model, CPU, fixtures) passes in both modes: every call 200, check/yes_no/translation all arrive.
+  `tests/test_app_gpu_check.py` runs it (about 35 s).
+- `notebooks/kaggle_app_test.ipynb`: the Kaggle run. **Not run yet:** a version pushed with the kaggle CLI cannot
+  read notebook secrets ("Connection error" from the secrets service, also on the chat-test notebook that has
+  HF_TOKEN ticked), so the gated model cannot download. Run it from the Kaggle editor instead.
+- Kaggle's image is now Python 3.13 (our code is tested on 3.11).
