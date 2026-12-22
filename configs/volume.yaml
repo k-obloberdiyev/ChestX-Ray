@@ -280,3 +280,47 @@ chat:
         uz: Oxirgi javobingizda nimani bu kesimlardan yoki bu ketma-ketlikdan ishonchli baholab bo'lmaydi?
         ru: Что в вашем последнем ответе нельзя надёжно оценить по этим срезам или по этой последовательности?
         en: What in your last answer cannot be judged reliably from these slices or this sequence?
+
+# --- findings section: owned by Part N (specialist finders), backend/services/study_findings.py -----------------------
+# A small detector runs in the background after a CT upload and its candidates are shown beside the viewer and given
+# to the study chat as focus slices. Experimental: it can miss or over-call; never a diagnosis. Contract:
+# docs/ACCURACY_PLAN.md. Licence and limits: docs/NODULE_DETECTOR.md.
+findings:
+  enabled: true               # false: every study's findings are "unavailable" and nothing runs
+  notice: "Detector, experimental - can miss or over-call. Not a diagnosis."
+  models_dir: models          # relative to the repo root; git-ignored; filled by scripts/fetch_models.py
+  # One detector run at a time: the CT detector holds a few GB while it runs, and two at once on a laptop would
+  # swap. Uploads never wait for it.
+  max_concurrent_runs: 1
+  CT:
+    kind: nodule
+    model: "MONAI lung_nodule_ct_detection 0.6.11 (RetinaNet, trained on LUNA16)"
+    bundle_dir: lung_nodule_ct_detection   # inside models_dir
+    weights: models/model.pt               # inside bundle_dir
+    # Pinned download (Hugging Face, Apache-2.0). bytes and sha256 checked by scripts/fetch_models.py.
+    source:
+      url: "https://huggingface.co/MONAI/lung_nodule_ct_detection/resolve/{revision}/{path}"
+      revision: 5d768f488cd8b73d7ed6ccac09d10ee955458b8a
+      files:
+        - {path: models/model.pt, bytes: 83709381, sha256: b5e79231466adae93a6fe8e8594029e9add142914e223b879aa0343bb2402d01}
+        - {path: configs/inference.json, bytes: 6991, sha256: d8e69c1ac4fa419181d0af3a03d5a6aef7f8f4cb1e46cfecbc4dc6879090cda3}
+        - {path: configs/metadata.json, bytes: 4546, sha256: 153abaa4f89b917eb8db9b31eede9ddae74b6fd9dcdafe92a5c4779be316a352}
+        - {path: LICENSE, bytes: 11357, sha256: c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4}
+        - {path: docs/data_license.txt, bytes: 467, sha256: 4b841ee56f244d13db9b9a8eea2fc3823ef86775ded9e7a371012465181412ef}
+    # Everything below is copied from the bundle's configs/inference.json at that revision; changing it means the
+    # detector no longer sees what it was trained on.
+    spacing_mm: [0.703125, 0.703125, 1.25]  # RAS order (x, y, z): the voxel size LUNA16 was resampled to
+    hu_window: [-1024.0, 300.0]             # ScaleIntensityRanged a_min/a_max -> 0..1, clipped
+    size_divisible: [16, 16, 8]
+    anchor_shapes: [[6, 8, 4], [8, 6, 5], [10, 10, 6]]
+    feature_map_scales: [1, 2, 4]
+    # The bundle's own patch. A smaller one needs less memory; whether it gives the same boxes is not measured.
+    patch_size: [512, 512, 192]
+    overlap: 0.25
+    score_thresh: 0.02          # box selector, as the bundle: candidates before NMS
+    topk_candidates_per_level: 1000
+    nms_thresh: 0.22
+    detections_per_img: 300
+    # What the app shows: candidates at or above min_score, at most max_items, highest first.
+    min_score: 0.5
+    max_items: 5
