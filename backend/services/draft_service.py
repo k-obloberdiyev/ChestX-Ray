@@ -180,7 +180,7 @@ class ReportDrafter:
 DRAFTER = ReportDrafter()
 
 
-def require_remote_consent(remote_ok: bool) -> None:
+def require_remote_consent(remote_ok: bool, images: str = "X-rays") -> None:
     """With a model server, no image leaves this machine until the doctor has agreed."""
     if DRAFTER.remote and not remote_ok:
-        raise HTTPException(status_code=403, detail="X-rays go to a remote GPU: accept this first")
+        raise HTTPException(status_code=403, detail=f"{images} go to a remote GPU: accept this first")

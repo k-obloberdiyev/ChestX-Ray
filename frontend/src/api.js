@@ -8,12 +8,17 @@ export const setToken = (token) => sessionStorage.setItem(TOKEN_KEY, token);
 export const clearToken = () => {
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(REMOTE_KEY); // the next doctor has to agree for themselves
+  sessionStorage.removeItem(STUDY_REMOTE_KEY);
 };
 
 // Did the doctor agree, in this session, that X-rays may go to the remote GPU?
 const REMOTE_KEY = 'avicenna_remote_ok';
 export const remoteAccepted = () => sessionStorage.getItem(REMOTE_KEY) === '1';
 export const acceptRemote = () => sessionStorage.setItem(REMOTE_KEY, '1');
+// CT/MRI slices are asked about separately: agreeing for one X-ray does not cover a whole study.
+const STUDY_REMOTE_KEY = 'avicenna_study_remote_ok';
+export const studyRemoteAccepted = () => sessionStorage.getItem(STUDY_REMOTE_KEY) === '1';
+export const acceptStudyRemote = () => sessionStorage.setItem(STUDY_REMOTE_KEY, '1');
 
 // fetch() with the Authorization header. A 401 means the session ended: clear it and tell App to log out.
 export async function apiFetch(url, options = {}) {
@@ -93,4 +98,32 @@ export async function apiStream(url, body, onEvent, signal) {
   } finally {
     reader.cancel().catch(() => {});
   }
+}
+
+// POST a FormData with upload progress (fetch() cannot report it, so this uses XMLHttpRequest).
+// onProgress gets a share from 0 to 1 while the bytes go up. Resolves to a Response, like apiFetch, so
+// errorText() works on it; rejects on a network failure, and with an AbortError when the signal aborts.
+export function apiUpload(url, body, onProgress, signal) {
+  return new Promise((resolve, reject) => {
+    const token = getToken();
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.onload = () => {
+      if (xhr.status === 401 && token && token === getToken()) {
+        clearToken();
+        window.dispatchEvent(new Event('avicenna:logout'));
+      }
+      const empty = [204, 205, 304].includes(xhr.status); // a Response with these may not have a body
+      resolve(new Response(empty ? null : xhr.responseText, {
+        status: xhr.status,
+        headers: { 'Content-Type': xhr.getResponseHeader('Content-Type') || 'application/json' },
+      }));
+    };
+    xhr.onerror = () => reject(new TypeError('Network error'));
+    xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
+    signal?.addEventListener('abort', () => xhr.abort());
+    xhr.send(body);
+  });
 }

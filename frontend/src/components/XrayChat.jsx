@@ -8,7 +8,7 @@ import RemoteConsent from './RemoteConsent';
 
 const SHOWN = 3; // a long list under every answer would teach doctors to ignore the warnings
 
-function Check({ check, lang, t }) {
+export function Check({ check, lang, t }) {
   const name = (f) => `${getPathologyTranslation(f.label, lang)} (${f.score.toFixed(2)})`;
   const conflicts = check.flags.filter((f) => f.kind !== 'not_mentioned');
   const silent = check.flags.filter((f) => f.kind === 'not_mentioned');
@@ -61,7 +61,7 @@ function YesNo({ result, lang, t }) {
 }
 
 // Group chips; the open group's questions float over the end of the conversation instead of pushing it away.
-function ReadyQuestions({ groups, questions, disabled, canAsk, onPick, lang, t }) {
+export function ReadyQuestions({ groups, questions, disabled, canAsk, onPick, lang, t }) {
   const [open, setOpen] = useState(null);
   const chips = useRef(null);
   const group = disabled ? null : groups.find((g) => g.id === open);
@@ -105,11 +105,11 @@ function ReadyQuestions({ groups, questions, disabled, canAsk, onPick, lang, t }
   );
 }
 
-function ModelOff({ status, onRefresh, t }) {
+export function ModelOff({ status, onRefresh, t, title }) {
   const [checking, setChecking] = useState(false);
   return (
     <div className="rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 p-3 text-xs space-y-1.5">
-      <p className="font-bold">{t.xchat_off}</p>
+      <p className="font-bold">{title || t.xchat_off}</p>
       <p>{status.remote ? t.xchat_off_remote : t.xchat_off_local}</p>
       <button
         type="button"

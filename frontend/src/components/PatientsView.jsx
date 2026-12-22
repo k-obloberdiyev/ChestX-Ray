@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
 import { apiFetch, errorText } from '../api';
 import { isCorrected } from './ResultView';
+import { PatientStudies } from './StudyList';
 
 const EMPTY_FORM = { name: '', age: '', gender: '', phone: '', medical_status: 'Nazoratda' };
 
-export default function PatientsView({ patients, onSelectPatient, onRegisterNewPatient, lang = 'uz' }) {
+export default function PatientsView({ patients, onSelectPatient, onRegisterNewPatient, onOpenStudy, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
   // The server stores Uzbek values ("Erkak", "Statsionar"...): show them in the interface language
   const sv = (value) => t.server_values[value] || value;
@@ -395,6 +396,17 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                   )}
                 </div>
               </div>
+
+              {/* CT/MRI studies (experimental); nothing while CT/MRI is switched off */}
+              {onOpenStudy && (
+                <PatientStudies
+                  patientId={selectedPatientModal.id}
+                  onOpenStudy={(study) => { setSelectedPatientModal(null); onOpenStudy(study); }}
+                  lang={lang}
+                  showEmpty
+                  framed={false}
+                />
+              )}
             </div>
 
             <div className="pt-4 border-t border-outline-variant/30 flex items-center justify-end gap-3">

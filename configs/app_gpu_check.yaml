@@ -1,0 +1,29 @@
+# scripts/app_gpu_check.py: the whole web-app path with the real model, on public IU X-ray images.
+# Model settings come from vlm.yaml, app.yaml and chat.yaml, exactly as the app reads them.
+n_images: 5                 # current X-rays; each gets one more X-ray as its "prior"
+split: train                # nothing is trained on IU X-ray; "test" stays untouched for final numbers
+seed: 0
+# IU X-ray has no follow-up studies, so the "prior" is another patient's X-ray. It proves the two-image path
+# works, not that comparisons are right.
+prior_report_from_dataset: true   # send the prior's own public report as the prior report
+indication: "Cough and shortness of breath."
+# Placeholders: a new patient in the app needs an age and a sex, and IU X-ray has neither.
+patient: {age: 50, gender: Erkak}
+# Ready-made questions of configs/chat.yaml. compare: also send the prior X-ray. cardiomegaly has a fitted
+# cut-off in chat_cutoffs.json, so it should also get the tuned yes/no.
+questions:
+  - {id: describe, compare: false}
+  - {id: cardiomegaly, compare: false}
+  - {id: change, compare: true}
+languages: [en, ru]
+chexbert: true              # load CheXbert for the answer check, as the app does; false: "not_checked"
+server:
+  port: 8011                # serve_vlm.py in remote mode, on 127.0.0.1 only
+  start_timeout: 1800       # seconds; the first start may download the model (~9 GB)
+gpu_poll_seconds: 1.0       # nvidia-smi sampling, to catch the model server's memory too
+
+# --debug: tiny random model on the CPU, tests/fixtures images, short answers, no CheXbert download.
+debug:
+  n_images: 1
+  max_new_tokens: 8
+  chexbert: false

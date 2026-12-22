@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
 import { apiFetch, errorText, openReport } from '../api';
 import ChatPanel from './ChatPanel';
+import { PatientStudies } from './StudyList';
 
 const CORRECT_OPTIONS = [
   "Surunkali Obstruktiv O'pka Kasalligi (SOO'K / XOBL)",
@@ -31,7 +32,7 @@ const heatmapFinding = (scan) => {
   return pathologies.reduce((top, p) => (p.score > top.score ? p : top)).disease;
 };
 
-export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
+export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
   const scans = patient?.scans || [];
 
@@ -93,6 +94,7 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
 
   if (!activeScan) {
     return (
+      <div className="flex-1 flex flex-col gap-6">
       <div className="bg-surface-container-lowest rounded-3xl p-10 shadow-sm border border-outline-variant/20 flex flex-col items-center text-center gap-2">
         <span aria-hidden="true" className="material-symbols-outlined text-primary text-4xl">personal_injury</span>
         <h2 className="font-geist text-xl font-bold text-on-surface">{patient.name}</h2>
@@ -101,6 +103,9 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
         </p>
         <p className="text-sm font-semibold text-on-surface mt-4">{t.pt_no_scans}</p>
         <p className="text-sm text-on-surface-variant max-w-md">{t.rv_upload_hint}</p>
+      </div>
+      {/* CT/MRI studies (experimental): nothing is shown while there are none or CT/MRI is off */}
+      {onOpenStudy && <PatientStudies patientId={patient.id} onOpenStudy={onOpenStudy} lang={lang} />}
       </div>
     );
   }
@@ -391,6 +396,9 @@ export default function ResultView({ patient, onApproveSuccess, lang = 'uz' }) {
           </div>
         </div>
       )}
+
+      {/* CT/MRI studies of this patient (experimental): nothing is shown while there are none or CT/MRI is off */}
+      {onOpenStudy && <PatientStudies patientId={patient.id} onOpenStudy={onOpenStudy} lang={lang} />}
 
       {/* 2. MAIN CONTENT AREA */}
       {comparing && (

@@ -319,3 +319,38 @@ Built by six agents, each in its own git worktree, then merged and tested togeth
 - **Fixed:** a multi-page TIFF (a CT or MRI stack saved as one file) was read as its first page; now refused.
 - **CT:** not now. Reasons and a free first test (lung nodule on LUNA16, checked by MONAI's detector) in `docs/CT_PLAN.md`.
 - **Checked:** all tests, ruff. **Not checked:** anything in the CT plan was run; it is web research only.
+
+## Phase 13: CT and MRI, experimental (2026-12-22, branch `ct-mri`)
+Chest CT and brain MRI for the hackathon demo, built as parts on separate branches against one contract
+(`docs/VOLUME_DESIGN.md`). Model choice in `docs/MODEL_RESEARCH.md`: MedGemma 1.5 for both, because it is the
+one model we already run; its published CT/MRI accuracy is low (about 61-65% on yes/no), so every screen says
+"Experimental - not validated" and nothing checks its CT/MRI answers yet.
+- **A, core (`src/cxr/volume/`):** DICOM series and NIfTI loading (recognised by content), series choice, CT
+  windows (lung, mediastinum, bone; brain first for head CT), MR percentile stretch, MedGemma input (three HU
+  windows packed into RGB, as in Google's CT notebook). Limits in `configs/volume.yaml`. Adds `nibabel`.
+- **B, backend:** `Study` table; streamed upload to `/api/studies` (size and file count capped while reading,
+  uploaded names never used as paths, raw files deleted on every path); stored as `volume.npy` + `meta.json`
+  with no DICOM patient field; list, get, slice PNG, delete; `/api/patients/<id>/studies`.
+- **C, frontend:** CT/MRI tab on the dashboard, `StudyView` (slice viewer: wheel, arrows, slider, window
+  buttons), `StudyChat`, studies in the patient card and archive; uz/ru/en text. Hidden if the backend says off.
+- **D, chat:** `POST /api/study-chat`, up to `chat.max_slices` (24) evenly spaced slices captioned "SLICE n of
+  N"; ready-made questions; a tuned yes/no only when `configs/volume_cutoffs.json` matches the model, prompt
+  and question exactly.
+- **S, demo studies:** `scripts/fetch_demo_studies.py` downloads 5 public studies (LIDC-IDRI chest CT with a
+  nodule and a near-normal one, UPENN-GBM brain tumour T1c and FLAIR, AOMIC normal brain) into `demo/studies/`
+  (git-ignored); licences and slices to show in `docs/DEMO_STUDIES.md`.
+- **App GPU check:** `scripts/app_gpu_check.py` + `notebooks/kaggle_app_test.ipynb` run the real MedGemma inside
+  the app (local and through `serve_vlm.py`). `--debug` passes on CPU. **Not run on a GPU yet:** a Kaggle
+  notebook pushed from the CLI cannot read the HF_TOKEN secret; it must be started from the Kaggle editor.
+- **E, accuracy test:** `scripts/volume_eval.py` + `configs/volume_eval.yaml` + `notebooks/kaggle_volume_test.ipynb`:
+  yes/no "lung nodule" on LUNA16 CT and "mass lesion" on BraTS tumours vs IXI healthy brains, sent exactly as the
+  app sends it. Wording, MRI series and slice count are tuned on one split; AUC with a bootstrap interval is scored
+  once on a held-out split, next to blank-volume, other-patient and dataset-source controls. Go: AUC >= 0.75 above
+  both controls; stop: < 0.65. It writes the cut-off file the chat uses. Checked end to end on Kaggle with a tiny
+  model only. **No MedGemma numbers yet:** it needs the HF_TOKEN secret, so it must be started from the Kaggle editor.
+- **Switch:** `configs/volume.yaml: enabled: true` for the demo; `false` hides the feature and every route 404s.
+- **Checked:** full suite and ruff; `tests/test_study_flow.py` (an uploaded study is what the chat reads and
+  the viewer shows); a browser run on a throwaway database: the 5 demo studies upload (133-slice CT in 0.5 s),
+  the viewer scrolls and windows, slices match the source files, the chat says plainly when the model is off.
+- **Not checked:** MedGemma's answers on real CT/MRI slices, speed and memory at 24 slices, any review by a
+  radiologist.
