@@ -372,8 +372,17 @@ UTSW-Glioma (CC BY 4.0). The model and its settings were fixed on the tuning peo
 
   Raidionics was trained partly on BraTS 2023/2024. Neither its paper nor the UTSW page says whether UTSW patients were in
   there; if so, its score is a little too high.
-- **Final test, ours, once:** 70 new UTSW patients: Dice 0.898 (0.877-0.917), 70 of 70 found. 60 healthy people: 3 false
-  alarms. UTSW is our model's home ground. Raidionics on the same people is still running, so the app rule is not decided.
+- **Final test, run once:** 70 new UTSW patients and 60 healthy people (Bonn), the same for both models.
+
+  | | Ours | Raidionics |
+  |---|---|---|
+  | Dice, 95% interval | 0.898 (0.877-0.917) | 0.906 (0.884-0.925) |
+  | Tumours found (10% or more of it outlined) | 70 of 70 | 70 of 70 |
+  | False alarms on healthy people | 3 of 60 | 3 of 60 |
+
+  Ours is 0.009 lower per patient; the 95% interval (0.023 lower to 0.005 higher) includes no difference.
+- **Decision: our model does not go into the app.** The rule fixed beforehand asks for a Dice of at least Raidionics', and
+  it is lower, on our model's home ground. Whether Raidionics (Part M) goes in is the user's decision.
 - **Another hospital, once:** 18 ReMIND patients with a mask drawn on FLAIR, several apparently already operated on.
 
   | | Ours | Raidionics |
