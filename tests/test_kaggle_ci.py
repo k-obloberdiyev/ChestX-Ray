@@ -9,7 +9,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-import kaggle_ci  # noqa: E402
+import kaggle_ci
 
 CFG = yaml.safe_load((ROOT / "configs/kaggle_ci.yaml").read_text())
 

@@ -69,6 +69,8 @@ if ok:
     if FRONTEND:
         summary["steps"]["frontend build"] = (sh("npm ci --no-audit --no-fund && npm run build", cwd="/tmp/repo/frontend")
                                               if shutil.which("npm") else "skipped: no node on this image")
+        if summary["steps"]["frontend build"] == 0:  # sent back, so the built frontend never has to be built locally
+            shutil.make_archive(f"{{OUT}}/dist", "zip", "/tmp/repo/frontend/dist")
 json.dump(summary, open(f"{{OUT}}/summary.json", "w"), indent=1)
 log.close()
 '''
@@ -82,7 +84,7 @@ def kaggle_cli() -> str:
 
 
 def run(*args: str, check: bool = True) -> str:
-    res = subprocess.run(args, capture_output=True, text=True)
+    res = subprocess.run(args, check=False, capture_output=True, text=True)
     if check and res.returncode != 0:
         sys.exit(f"Failed: {' '.join(args[:3])}...\n{res.stdout[-2000:]}{res.stderr[-2000:]}")
     return res.stdout + res.stderr
@@ -182,6 +184,8 @@ def main() -> int:
     log = (out / "ci_log.txt").read_text().splitlines()
     print("\n".join(log[-40:]))
     print(f"\nlog: {out / 'ci_log.txt'}")
+    if (out / "dist.zip").exists():
+        print(f"built frontend: {out / 'dist.zip'} (unzip into frontend/dist to commit it)")
     if summary["commit"] != commit:
         print(f"WARNING: Kaggle ran commit {summary['commit'][:10]}, not {commit[:10]} (dataset not updated yet).")
     failed = {k: v for k, v in summary["steps"].items() if v not in (0, ) and not str(v).startswith("skipped")}
