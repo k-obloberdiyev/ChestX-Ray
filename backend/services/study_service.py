@@ -171,6 +171,8 @@ def create_study(db: Session, paths: list[Path], *, modality: Optional[str] = No
         raise
     db.refresh(study)
     logger.info(f"Stored study {study_id}: {series.modality}, {series.n_slices} slices")
+    from backend.services import study_findings  # here, not at the top: study_findings imports this module
+    study_findings.start(study)  # the detector runs in a background thread and never raises
     return study_to_dict(study)
 
 

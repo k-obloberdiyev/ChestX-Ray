@@ -6,6 +6,7 @@ import tempfile
 _TEST_DIR = tempfile.mkdtemp(prefix="avicenna_tests_")
 os.environ["AVICENNA_DB_PATH"] = os.path.join(_TEST_DIR, "test.db")
 os.environ["AVICENNA_UPLOAD_DIR"] = os.path.join(_TEST_DIR, "uploads")
+os.environ["AVICENNA_MODELS_DIR"] = os.path.join(_TEST_DIR, "models")  # no detector weights: findings "unavailable"
 
 import pytest
 from fastapi.testclient import TestClient
