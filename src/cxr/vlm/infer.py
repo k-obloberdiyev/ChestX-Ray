@@ -15,6 +15,7 @@ import yaml
 from PIL import Image
 
 from cxr.data.sections import parse_report
+from cxr.vlm.fast import needs_half_math, remember_images, use_half_math
 
 IMAGE_MARKERS = re.compile(r"(<current_image>|<prior_image>)")
 
@@ -91,8 +92,9 @@ def _parse_boxes(text: str) -> list[dict]:
 
 
 def load_vlm(model_id: str, dtype: str = "bfloat16", load_in_4bit: bool = False, device: str | None = None,
-             device_map: str | None = None, max_memory: dict | None = None, image_tokens: int | None = None):
-    """(model, processor) ready for batched generation."""
+             device_map: str | None = None, max_memory: dict | None = None, image_tokens: int | None = None,
+             half_math: bool = False, remembered_images: int = 0):
+    """(model, processor) ready for batched generation. half_math and remembered_images: see cxr.vlm.fast."""
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -118,7 +120,12 @@ def load_vlm(model_id: str, dtype: str = "bfloat16", load_in_4bit: bool = False,
         # Gemma 3 encodes all images of a request in one batch. On a T4 the encoder's attention then needs about 1 GB
         # per image, so 24 CT slices never fit. One at a time gives the same features and needs 1 GB in total.
         encode = model.model.get_image_features
+        if remembered_images:
+            encode = remember_images(encode, remembered_images)
         model.model.get_image_features = lambda pixel_values: torch.cat([encode(p[None]) for p in pixel_values])
+        # Not with a device map or 4 bits: those put their own code around the same layers
+        if half_math and "device_map" not in kwargs and needs_half_math(model.dtype):
+            use_half_math(model)
     processor = AutoProcessor.from_pretrained(model_id)
     if image_tokens:
         # Gemma 4 / MedGemma 2 cut each image into a chosen number of tokens (70 to 1120). More tokens

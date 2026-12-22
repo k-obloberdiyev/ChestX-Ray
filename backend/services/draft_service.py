@@ -85,7 +85,9 @@ class ReportDrafter:
     def _load_local(self) -> bool:
         try:
             model_id = os.environ.get("AVICENNA_VLM_MODEL") or self.vlm_cfg["model_id"]
-            model, processor = load_vlm(model_id, self.vlm_cfg["dtype"], self.vlm_cfg["load_in_4bit"])
+            model, processor = load_vlm(model_id, self.vlm_cfg["dtype"], self.vlm_cfg["load_in_4bit"],
+                                        half_math=self.vlm_cfg["half_math"],
+                                        remembered_images=self.vlm_cfg["remembered_images"])
             adapter = None
             if (ROOT / self.cfg["adapter"]).exists():
                 from peft import PeftModel

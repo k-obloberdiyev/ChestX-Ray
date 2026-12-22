@@ -3,6 +3,8 @@
 model_id: google/medgemma-2-E4B-it   # gated: accept the terms on Hugging Face. Needs transformers>=5.15
 debug_model_id: trl-internal-testing/tiny-Gemma3ForConditionalGeneration   # serve_vlm.py --debug
 dtype: bfloat16          # keep bf16 even on a T4 (slower there): Gemma 3 can return empty text in float16
+half_math: true          # this and the next only do something for Gemma 3 models, see vlm.yaml
+remembered_images: 48
 load_in_4bit: false      # true on <16 GB GPUs: ~3 GB of weights instead of ~8 GB (needs CUDA + bitsandbytes)
 device_map: auto         # 8B stored parameters, ~16 GB in bf16: split over Kaggle's two 15 GB T4s
 max_memory: {0: 7GiB, 1: 14GiB}  # GPU 0 runs the image encoder: 4 GB+ attention at 1120 tokens

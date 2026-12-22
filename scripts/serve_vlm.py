@@ -33,7 +33,7 @@ def main() -> None:
         model, processor = load_vlm(model_id, "float32", device="cpu")
     else:
         model, processor = load_vlm(model_id, cfg["dtype"], cfg["load_in_4bit"], None, cfg["device_map"],
-                                    cfg["max_memory"], cfg["image_tokens"])
+                                    cfg["max_memory"], cfg["image_tokens"], cfg["half_math"], cfg["remembered_images"])
     if args.adapter:
         from peft import PeftModel
 

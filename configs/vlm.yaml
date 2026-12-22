@@ -1,7 +1,10 @@
 # MedGemma inference (Phase 4). Run on the GPU machine with the [vlm] extra installed.
 model_id: google/medgemma-1.5-4b-it   # gated: accept the terms on Hugging Face, then `hf auth login`
 debug_model_id: trl-internal-testing/tiny-Gemma3ForConditionalGeneration   # serve_vlm.py --debug
-dtype: bfloat16          # keep bf16 even on a T4 (slower there): Gemma 3 can return empty text in float16
+dtype: bfloat16          # keep bf16 even on a T4: Gemma 3 can return empty text in pure float16
+half_math: true          # app and serve_vlm.py: on a GPU without bf16 (T4), only the heavy multiplications in float16.
+                         # First word about 24 CT slices after 21 s instead of 113 s (src/cxr/vlm/fast.py)
+remembered_images: 48    # app and serve_vlm.py: the next question about the same scan does not encode its 24 slices again
 load_in_4bit: false      # true on <16 GB GPUs: ~3 GB of weights instead of ~8 GB (needs CUDA + bitsandbytes)
 device_map: null         # "auto" to spread a model over several GPUs; null = one device
 max_memory: null         # with device_map: per-GPU limit, e.g. {0: 7GiB, 1: 14GiB}
