@@ -5,7 +5,7 @@
 export const translations = {
   uz: {
     // Shell: title, footer, header, sidebar
-    page_title: "AvicennaX AI - ko'krak rentgeni tadqiqot prototipi",
+    page_title: "AvicennaX AI - rentgen, KT va MRT uchun tadqiqot prototipi",
     footer_note: "Tadqiqot prototipi, klinik foydalanish uchun emas. AI natijalari tashxis emas: yakuniy xulosani shifokor beradi. © 2026 AvicennaX AI",
     menu_open: "Menyuni ochish",
     menu_close: "Menyuni yopish",
@@ -42,7 +42,7 @@ export const translations = {
     err_dicom_frames: "DICOM faylda bir nechta kadr bor. Bitta tasvirli rentgen faylini yuklang.",
     err_image_small: "Rasm juda kichik. Ko'krak qafasi rentgenini yuklang.",
     // Login
-    login_tagline: "Ko'krak rentgeni bo'yicha tadqiqot prototipi",
+    login_tagline: "Rentgen, KT va MRT uchun tadqiqot prototipi",
     login_title: "Tizimga kirish",
     login_hint: "Login va parolni klinika administratori beradi.",
     login_email: "Email",
@@ -132,12 +132,11 @@ export const translations = {
     gd_data_text: "Ma'lumotlar shu klinika serverida saqlanadi. Haqiqiy bemorlar bilan ishlashdan oldin HTTPS va disk shifrlashini sozlang.",
 
     // Navigation
-    nav_dashboard: "Asosiy Panel",
+    nav_dashboard: "Asosiy panel",
     nav_patients: "Bemorlar",
     nav_archive: "Arxiv",
-    nav_pricing: "Tariflar va To'lov",
+    nav_pricing: "Tariflar va to'lov",
     nav_analytics: "Yo'riqnoma",
-    nav_settings: "Sozlamalar",
     nav_stats: "Statistika",
     nav_new_analysis: "Yangi tahlil",
     nav_draft: "Hisobot qoralamasi",
@@ -209,19 +208,17 @@ export const translations = {
     draft_error: "Qoralama tuzib bo'lmadi",
 
     // Header & System
-    doctor_title: "Bosh Radiolog-Pulmonolog",
-    system_status: "Yangi rentgenogramma va patologiyani aniqlash tizimi",
+    system_status: "Rentgen, KT va MRT tasvirlarini tahlil qilish (tadqiqot)",
 
     // Dashboard & Upload
     dash_title: "Asosiy ish paneli",
-    dash_dropzone_title: "O'pka rentgen suratini bu yerga tashlang",
-    dash_dropzone_desc: "yoki kompyuter o'zidan tanlang. PNG, JPG, DICOM (.dcm) va PDF (.pdf) formatlari qo'llab-quvvatlanadi.",
+    dash_dropzone_title: "Ko'krak qafasi rentgenini bu yerga tashlang",
+    dash_dropzone_desc: "yoki kompyuterdan tanlang. PNG, JPG, DICOM (.dcm) va PDF (.pdf) formatlari qo'llab-quvvatlanadi.",
     dash_btn_select_file: "Kompyuterdan tanlash",
     dash_privacy_notice: "Bemor ma'lumotlari faqat shu klinika serverida saqlanadi.",
-    dash_ai_calculating: "AvicennaX AI tahlil modellari hisoblamoqda.",
     
     // Patient Match Modal
-    modal_card_title: "Bemor Kartochkasi Ma'lumotlari",
+    modal_card_title: "Bemor kartochkasi ma'lumotlari",
     modal_card_subtitle: "Rentgen tahlilini bemor tarixiga biriktiring",
     modal_match_found: "Tizimda mos bemorlar topildi",
     modal_create_new: "Yangi bemor sifatida yaratish",
@@ -233,56 +230,34 @@ export const translations = {
     gender_male: "Erkak",
     gender_female: "Ayol",
     btn_cancel: "Bekor qilish",
-    btn_start_analysis: "Tahlilni Boshlash",
+    btn_start_analysis: "Tahlilni boshlash",
     placeholder_last_name: "Masalan: Azizov",
     placeholder_first_name: "Masalan: Bekzod",
 
     // Patient Directory (Bemorlar)
-    patients_title: "Bemorlar Katalogi va Shaxsiy Kartochkalar",
+    patients_title: "Bemorlar katalogi va shaxsiy kartochkalar",
     patients_subtitle: "Har bir bemor bo'yicha rentgenogrammalar dinamikasi va klinik tarixi",
-    btn_register_patient: "Yangi Bemor Qo'shish",
+    btn_register_patient: "Yangi bemor qo'shish",
     search_patients_placeholder: "Bemor ismi, ID yoki telefon raqami bo'yicha qidiruv...",
-    card_view_history: "Klinik Tarix va Rentgenogrammalar",
-    card_new_scan: "Yangi Rentgen Yuklash",
-    patient_status_monitoring: "Nazoratda",
-    patient_status_hospitalized: "Statsionar",
-    patient_status_discharged: "Chiqarilgan",
 
     // Scan Archive (Arxiv)
-    archive_title: "Rentgenogrammalar Arxivi va Repozitoriysi",
-    archive_subtitle: "Tizimda ro'yxatdan o'tgan barcha rentgenogramma tasvirlari xronologik tartibda (so'nggi sana birinchi)",
-    table_date: "Sana va Vaqt",
+    archive_title: "Rentgenogrammalar arxivi",
+    archive_subtitle: "Tizimdagi barcha rentgenogrammalar, eng yangisi birinchi",
+    table_date: "Sana va vaqt",
     table_scan_id: "Rentgen ID",
-    table_patient: "Bemor Ma'lumotlari",
-    table_preview: "Grad-CAM Tasvir",
-    table_diagnosis: "AI Tashxis",
-    table_prob: "Ishonchlilik",
+    table_patient: "Bemor ma'lumotlari",
+    table_preview: "Grad-CAM tasviri",
     table_status: "Holati",
     table_actions: "Harakatlar",
-    btn_details: "Tafsilotlar",
     status_approved: "Tasdiqlangan",
-    status_pending: "Ko'rik kutilmoqda",
 
     // Result / Diagnostic View
-    result_title: "Rentgenogramma Tahlili va Grad-CAM Vizualizatsiyasi",
-    result_urgency_title: "SHOSHILINCH HOLLAT / URGENCY",
-    result_urgency_critical: "🚨 O'TA SHOSHILINCH (Zudlik bilan vrach ko'rigi zarur!)",
-    result_urgency_high: "⚠️ YUQORI SHOSHILINCHLIK",
-    result_urgency_moderate: "⚡ O'RTA SHOSHILINCHLIK",
-    result_urgency_normal: "ME'YORDA / NORMAL",
-    result_normal_desc: "Sun'iy intellekt o'pka to'qimalarida hech qanday yaqqol patologiyani aniqlamadi. O'pka a'zolari me'yorda.",
-    btn_compare: "Taqoslash",
     tab_simple: "Sodda xulosa",
-    tab_raw_scores: "Raw Model Score'lar",
     tab_technical: "Rentgenologik hisobot (Texnik)",
-    btn_approve: "Hisobotni Tasdiqlash",
-    btn_print_pdf: "Chop Etish / PDF",
-    label_opacity: "Qatlam Shaffofligi",
+    label_opacity: "Qatlam shaffofligi",
 
     // Modals & Chat
-    modal_register_title: "Yangi Bemor Ro'yxatdan O'tkazish",
-    chat_assistant_name: "SSV AI Yordamchi",
-    chat_status_online: "Tibbiy maslahat • Onlayn",
+    modal_register_title: "Yangi bemorni ro'yxatdan o'tkazish",
     chat_placeholder: "Simptom yoki savol yozing...",
     btn_send: "Yuborish",
 
@@ -308,7 +283,7 @@ export const translations = {
     pt_full_name: "Bemorning to'liq ismi (F.I.SH.)",
     pt_full_name_example: "Masalan: Karimov Farrux Olimovich",
     pt_save: "Saqlash",
-    pt_invalid: "Ism va 0 dan 120 gacha bo'lgan yoshni kiriting.",
+    pt_invalid: "Ism va 0 dan 130 gacha bo'lgan yoshni kiriting.",
     pt_save_error: "Bemorni saqlab bo'lmadi. Qayta urinib ko'ring.",
 
     // Result page
@@ -461,7 +436,6 @@ export const translations = {
     vol_slice_error: "Bu kesimni yuklab bo'lmadi.",
     vol_retry: "Qayta urinish",
     vol_loading: "Tekshiruv yuklanmoqda...",
-    vol_load_error: "Tekshiruvni ochib bo'lmadi.",
     vol_model_saw: "Model ko'rgan kesimlar",
     vol_find_title: "Detektor topgan joylar",
     vol_find_label: "Detektor, tajribaviy: o'tkazib yuborishi yoki ortiqcha belgilashi mumkin",
@@ -503,19 +477,19 @@ export const translations = {
     schat_remote_title: "KT/MRT kesimlari boshqa kompyuterga yuboriladi",
     schat_remote_text: "Model uzoqdagi GPU kompyuterida ishlaydi. Bu tekshiruvning {k} tagacha kesimi va savolingiz u yerga yuboriladi, ism va bemor raqami yuborilmaydi. Lekin tasvir ustiga yozilgan matn (masalan, ism) u bilan birga ketadi.",
 
-    quick_prompts_title: "Tezkor Savollar:",
+    quick_prompts_title: "Tezkor savollar:",
     quick_prompts: [
       "💊 SOO'K dori vositalari va dozalari",
-      "🚨 Statsionarga yotqizish mezonlari",
-      "🫁 mMRC va CAT shkalalari bo'yicha guruhlash",
+      "🚨 SOO'K: statsionarga yotqizish mezonlari",
+      "🫁 SOO'K: mMRC va CAT shkalalari bo'yicha guruhlash",
       "🩺 SOO'K xurujida birinchi yordam va antibakterial terapiya",
-      "💉 Vaktsinatsiya (Gripp va Pnevmokok) tartibi"
+      "💉 SOO'K: gripp va pnevmokokka qarshi emlash"
     ]
   },
 
   ru: {
     // Shell: title, footer, header, sidebar
-    page_title: "AvicennaX AI - исследовательский прототип для рентгена грудной клетки",
+    page_title: "AvicennaX AI - исследовательский прототип для рентгена, КТ и МРТ",
     footer_note: "Исследовательский прототип, не для клинического применения. Результаты ИИ не являются диагнозом: заключение даёт врач. © 2026 AvicennaX AI",
     menu_open: "Открыть меню",
     menu_close: "Закрыть меню",
@@ -552,7 +526,7 @@ export const translations = {
     err_dicom_frames: "В файле DICOM несколько кадров. Загрузите файл с одним снимком.",
     err_image_small: "Изображение слишком маленькое. Загрузите рентгенограмму грудной клетки.",
     // Login
-    login_tagline: "Исследовательский прототип для рентгена грудной клетки",
+    login_tagline: "Исследовательский прототип для рентгена, КТ и МРТ",
     login_title: "Вход в систему",
     login_hint: "Логин и пароль выдаёт администратор клиники.",
     login_email: "Email",
@@ -642,12 +616,11 @@ export const translations = {
     gd_data_text: "Данные хранятся на сервере клиники. Перед работой с реальными пациентами настройте HTTPS и шифрование диска.",
 
     // Navigation
-    nav_dashboard: "Главная Панель",
+    nav_dashboard: "Главная панель",
     nav_patients: "Пациенты",
     nav_archive: "Архив снимков",
-    nav_pricing: "Тарифы и Оплата",
+    nav_pricing: "Тарифы и оплата",
     nav_analytics: "Инструкция",
-    nav_settings: "Настройки",
     nav_stats: "Статистика",
     nav_new_analysis: "Новый анализ",
     nav_draft: "Черновик отчёта",
@@ -719,23 +692,21 @@ export const translations = {
     draft_error: "Не удалось создать черновик",
 
     // Header & System
-    doctor_title: "Главный Радиолог-Пульмонолог",
-    system_status: "Система распознавания рентгенограмм и патологий",
+    system_status: "Анализ снимков рентгена, КТ и МРТ (исследование)",
 
     // Dashboard & Upload
     dash_title: "Главная рабочая панель",
-    dash_dropzone_title: "Перетащите рентгеновский снимок сюда",
+    dash_dropzone_title: "Перетащите сюда рентген грудной клетки",
     dash_dropzone_desc: "или выберите с компьютера. Поддерживаются форматы PNG, JPG, DICOM (.dcm) и PDF (.pdf).",
     dash_btn_select_file: "Выбрать с компьютера",
     dash_privacy_notice: "Данные пациентов хранятся только на сервере клиники.",
-    dash_ai_calculating: "Модели ИИ AvicennaX выполняют вычисления.",
 
     // Patient Match Modal
     modal_card_title: "Данные карточки пациента",
     modal_card_subtitle: "Привяжите рентгенологический анализ к истории пациента",
     modal_match_found: "В системе найдены совпадающие пациенты",
     modal_create_new: "Создать как нового пациента",
-    modal_ask_select_existing: "Выберите существующую карту или создайте новую?",
+    modal_ask_select_existing: "Выбрать существующую карту или создать новую?",
     label_last_name: "Фамилия",
     label_first_name: "Имя",
     label_age: "Возраст",
@@ -743,7 +714,7 @@ export const translations = {
     gender_male: "Мужской",
     gender_female: "Женский",
     btn_cancel: "Отмена",
-    btn_start_analysis: "Начать Анализ",
+    btn_start_analysis: "Начать анализ",
     placeholder_last_name: "Например: Азизов",
     placeholder_first_name: "Например: Бекзод",
 
@@ -752,47 +723,25 @@ export const translations = {
     patients_subtitle: "Динамика рентгенограмм и клиническая история по каждому пациенту",
     btn_register_patient: "Зарегистрировать пациента",
     search_patients_placeholder: "Поиск по имени пациента, ID или телефону...",
-    card_view_history: "История и снимки",
-    card_new_scan: "Загрузить новый снимок",
-    patient_status_monitoring: "На наблюдении",
-    patient_status_hospitalized: "Стационар",
-    patient_status_discharged: "Выписан",
 
     // Scan Archive (Arxiv)
-    archive_title: "Архив и репозиторий рентгенограмм",
-    archive_subtitle: "Все зарегистрированные снимки в хронологическом порядке (сначала новые)",
-    table_date: "Дата и Время",
-    table_scan_id: "ID Снимка",
+    archive_title: "Архив рентгенограмм",
+    archive_subtitle: "Все рентгенограммы в системе, сначала новые",
+    table_date: "Дата и время",
+    table_scan_id: "ID снимка",
     table_patient: "Данные пациента",
-    table_preview: "Grad-CAM Превью",
-    table_diagnosis: "ИИ Диагноз",
-    table_prob: "Вероятность",
+    table_preview: "Снимок Grad-CAM",
     table_status: "Статус",
     table_actions: "Действия",
-    btn_details: "Подробнее",
     status_approved: "Утверждено",
-    status_pending: "Ожидает осмотра",
 
     // Result / Diagnostic View
-    result_title: "Анализ рентгенограммы и Grad-CAM Визуализация",
-    result_urgency_title: "СРОЧНОЕ СОСТОЯНИЕ / URGENCY",
-    result_urgency_critical: "🚨 СРОЧНЫЙ ВЫЗОВ (Требуется осмотр врача!)",
-    result_urgency_high: "⚠️ ВЫСОКАЯ СРОЧНОСТЬ",
-    result_urgency_moderate: "⚡ СРЕДНЯЯ СРОЧНОСТЬ",
-    result_urgency_normal: "В НОРМЕ / NORMAL",
-    result_normal_desc: "Искусственный интеллект не выявил явных патологических изменений в легочной ткани. Органы грудной клетки в норме.",
-    btn_compare: "Сравнить",
     tab_simple: "Краткое заключение",
-    tab_raw_scores: "Сырые балы модели",
     tab_technical: "Радиологический отчет (Технический)",
-    btn_approve: "Утвердить отчет",
-    btn_print_pdf: "Печать / PDF",
     label_opacity: "Прозрачность слоя",
 
     // Modals & Chat
     modal_register_title: "Регистрация нового пациента",
-    chat_assistant_name: "ИИ Ассистент Минздрава",
-    chat_status_online: "Медицинская консультация • Онлайн",
     chat_placeholder: "Введите симптом или вопрос...",
     btn_send: "Отправить",
 
@@ -829,7 +778,7 @@ export const translations = {
     pt_full_name: "Полное имя пациента (Ф.И.О.)",
     pt_full_name_example: "Например: Каримов Фаррух Олимович",
     pt_save: "Сохранить",
-    pt_invalid: "Укажите имя и возраст от 0 до 120.",
+    pt_invalid: "Укажите имя и возраст от 0 до 130.",
     pt_save_error: "Не удалось сохранить пациента. Попробуйте ещё раз.",
 
     // Result page
@@ -982,7 +931,6 @@ export const translations = {
     vol_slice_error: "Не удалось загрузить этот срез.",
     vol_retry: "Повторить",
     vol_loading: "Загрузка исследования...",
-    vol_load_error: "Не удалось открыть исследование.",
     vol_model_saw: "Срезы, которые видела модель",
     vol_find_title: "Находки детектора",
     vol_find_label: "Детектор, экспериментальный: может пропустить или найти лишнее",
@@ -1027,16 +975,16 @@ export const translations = {
     quick_prompts_title: "Частые вопросы:",
     quick_prompts: [
       "💊 Препараты и дозировки при ХОБЛ",
-      "🚨 Критерии госпитализации",
-      "🫁 Шкалы mMRC, CAT и GOLD A-B-E",
-      "🩺 Первая помощь и антибиотики при обострении",
-      "💉 Порядок вакцинации (Грипп и Пневмококк)"
+      "🚨 ХОБЛ: критерии госпитализации",
+      "🫁 ХОБЛ: шкалы mMRC, CAT и GOLD A-B-E",
+      "🩺 Обострение ХОБЛ: первая помощь и антибиотики",
+      "💉 ХОБЛ: вакцинация от гриппа и пневмококка"
     ]
   },
 
   en: {
     // Shell: title, footer, header, sidebar
-    page_title: "AvicennaX AI - chest X-ray research prototype",
+    page_title: "AvicennaX AI - research prototype for X-ray, CT and MRI",
     footer_note: "Research prototype, not for clinical use. AI results are not a diagnosis: the physician makes the final decision. © 2026 AvicennaX AI",
     menu_open: "Open menu",
     menu_close: "Close menu",
@@ -1073,7 +1021,7 @@ export const translations = {
     err_dicom_frames: "This DICOM file has several frames. Upload a file with a single X-ray.",
     err_image_small: "The image is too small. Upload a chest X-ray.",
     // Login
-    login_tagline: "Chest X-ray research prototype",
+    login_tagline: "Research prototype for X-ray, CT and MRI",
     login_title: "Sign in",
     login_hint: "Your clinic administrator issues the login and password.",
     login_email: "Email",
@@ -1086,8 +1034,8 @@ export const translations = {
     login_expired: "Your session has ended. Please sign in again.",
     login_help: "If you have a problem, contact your clinic administrator.",
     // Dashboard
-    up_working: "Analyzing the X-ray...",
-    up_failed: "The X-ray was not analyzed",
+    up_working: "Analysing the X-ray...",
+    up_failed: "The X-ray was not analysed",
     up_file: "File",
     up_need_name: "Enter the last and first name, or select an existing patient.",
     up_retry: "Try again",
@@ -1166,12 +1114,11 @@ export const translations = {
     nav_dashboard: "Dashboard",
     nav_patients: "Patients",
     nav_archive: "Archive",
-    nav_pricing: "Pricing & Plans",
+    nav_pricing: "Plans and pricing",
     nav_analytics: "Guide",
-    nav_settings: "Settings",
     nav_stats: "Statistics",
-    nav_new_analysis: "New Analysis",
-    nav_draft: "Draft Report",
+    nav_new_analysis: "New analysis",
+    nav_draft: "Draft report",
 
     // Draft report (research)
     xchat_tab_xray: "X-ray",
@@ -1240,81 +1187,57 @@ export const translations = {
     draft_error: "Could not create the draft",
 
     // Header & System
-    doctor_title: "Chief Radiologist-Pulmonologist",
-    system_status: "Chest X-ray and Pathology Recognition System",
+    system_status: "X-ray, CT and MRI analysis (research)",
 
     // Dashboard & Upload
-    dash_title: "Main Workspace Panel",
-    dash_dropzone_title: "Drag and drop chest X-ray image here",
-    dash_dropzone_desc: "or choose from your computer. Formats supported: PNG, JPG, DICOM (.dcm), and PDF (.pdf).",
-    dash_btn_select_file: "Select from Computer",
+    dash_title: "Main dashboard",
+    dash_dropzone_title: "Drop a chest X-ray here",
+    dash_dropzone_desc: "or choose one from your computer. PNG, JPG, DICOM (.dcm) and PDF (.pdf) are supported.",
+    dash_btn_select_file: "Select from computer",
     dash_privacy_notice: "Patient data is stored only on this clinic's server.",
-    dash_ai_calculating: "AvicennaX AI inference models are processing.",
 
     // Patient Match Modal
-    modal_card_title: "Patient Demographic Information",
-    modal_card_subtitle: "Attach X-ray analysis to existing patient timeline",
-    modal_match_found: "Matching patients found in system",
+    modal_card_title: "Patient details",
+    modal_card_subtitle: "Attach the X-ray analysis to a patient",
+    modal_match_found: "Matching patients found",
     modal_create_new: "Create as new patient",
-    modal_ask_select_existing: "Select an existing card or register new?",
-    label_last_name: "Last Name",
-    label_first_name: "First Name",
+    modal_ask_select_existing: "Select an existing patient or create a new one?",
+    label_last_name: "Last name",
+    label_first_name: "First name",
     label_age: "Age",
     label_gender: "Gender",
     gender_male: "Male",
     gender_female: "Female",
     btn_cancel: "Cancel",
-    btn_start_analysis: "Start Analysis",
+    btn_start_analysis: "Start analysis",
     placeholder_last_name: "Example: Azizov",
     placeholder_first_name: "Example: Bekzod",
 
     // Patient Directory (Bemorlar)
-    patients_title: "Patient Directory & Medical Cards",
-    patients_subtitle: "Longitudinal X-ray timeline progression and clinical history per patient",
-    btn_register_patient: "Register New Patient",
-    search_patients_placeholder: "Search by patient name, ID, or phone number...",
-    card_view_history: "Clinical History & Scans",
-    card_new_scan: "Upload New Scan",
-    patient_status_monitoring: "Outpatient",
-    patient_status_hospitalized: "Inpatient",
-    patient_status_discharged: "Discharged",
+    patients_title: "Patients and medical cards",
+    patients_subtitle: "Each patient's X-rays over time and clinical history",
+    btn_register_patient: "Register a new patient",
+    search_patients_placeholder: "Search by patient name, ID or phone number...",
 
     // Scan Archive (Arxiv)
-    archive_title: "X-ray Scan Archive Repository",
-    archive_subtitle: "Chronological repository log of all registered X-ray scans (newest date first)",
-    table_date: "Date & Time",
+    archive_title: "X-ray archive",
+    archive_subtitle: "All X-rays in the system, newest first",
+    table_date: "Date and time",
     table_scan_id: "Scan ID",
-    table_patient: "Patient Information",
-    table_preview: "Grad-CAM Preview",
-    table_diagnosis: "AI Diagnosis",
-    table_prob: "Probability",
+    table_patient: "Patient",
+    table_preview: "Grad-CAM preview",
     table_status: "Status",
     table_actions: "Actions",
-    btn_details: "View Details",
     status_approved: "Approved",
-    status_pending: "Pending Review",
 
     // Result / Diagnostic View
-    result_title: "X-ray Analysis & Grad-CAM Heatmap Visualization",
-    result_urgency_title: "URGENCY LEVEL",
-    result_urgency_critical: "🚨 CRITICAL URGENCY (Immediate physician review required!)",
-    result_urgency_high: "⚠️ HIGH URGENCY",
-    result_urgency_moderate: "⚡ MODERATE URGENCY",
-    result_urgency_normal: "NORMAL",
-    result_normal_desc: "Artificial intelligence detected no pathology. Lung structures are normal.",
-    btn_compare: "Compare Scans",
     tab_simple: "Patient Summary",
-    tab_raw_scores: "Raw Model Scores",
     tab_technical: "Radiological Report (Technical)",
-    btn_approve: "Approve Report",
-    btn_print_pdf: "Print / PDF Report",
-    label_opacity: "Overlay Opacity",
+    label_opacity: "Overlay opacity",
 
     // Modals & Chat
-    modal_register_title: "Register New Patient Profile",
-    chat_assistant_name: "MOH AI Assistant",
-    chat_status_online: "Medical Advice • Online",
-    chat_placeholder: "Type symptom or question...",
+    modal_register_title: "Register a new patient",
+    chat_placeholder: "Type a symptom or question...",
     btn_send: "Send",
 
     // Quick Prompts
@@ -1336,7 +1259,7 @@ export const translations = {
     pt_filter_all: "All",
     pt_flagged: "Pathology",
     pt_last_finding: "Latest result:",
-    pt_not_analyzed: "Not analyzed yet",
+    pt_not_analyzed: "Not analysed yet",
     pt_phone: "Phone",
     pt_xrays: "X-rays:",
     pt_card: "Medical card",
@@ -1350,11 +1273,11 @@ export const translations = {
     pt_full_name: "Patient's full name",
     pt_full_name_example: "Example: Karimov Farrux Olimovich",
     pt_save: "Save",
-    pt_invalid: "Enter a name and an age from 0 to 120.",
+    pt_invalid: "Enter a name and an age from 0 to 130.",
     pt_save_error: "Could not save the patient. Please try again.",
 
     // Result page
-    rv_upload_hint: "To run an analysis, press \"New Analysis\" at the top, upload the X-ray and choose this patient.",
+    rv_upload_hint: "To run an analysis, press \"New analysis\" at the top, upload the X-ray and choose this patient.",
     rv_approved_by: "Approved",
     rv_single_view: "Analysis view",
     rv_compare: "Compare",
@@ -1462,11 +1385,11 @@ export const translations = {
     vol_modality_hint: "A NIfTI file does not say whether it is CT or MRI: choose.",
     vol_need_modality: "Choose CT or MRI for the NIfTI file.",
     // CT/MRI upload refusals (frontend/src/api.js SERVER_ERRORS maps the server's message to these)
-    vol_err_few_slices: (n, min) => `Too few slices: the series has ${n}; a CT or MR volume needs at least ${min}.`,
+    vol_err_few_slices: (n, min) => `Too few slices: the series has ${n}; a CT or MRI volume needs at least ${min}.`,
     vol_err_many_slices: (n, max) => `Too many slices: the series has ${n}; at most ${max} can be loaded.`,
-    vol_err_modality: "These images are not CT or MR (for example an X-ray). Only CT and MR series can be loaded.",
+    vol_err_modality: "These images are not CT or MRI (for example an X-ray). Only CT and MRI series can be loaded.",
     vol_err_multiframe: "Multi-frame (enhanced) DICOM is not supported yet. Export the series as one file per slice.",
-    vol_err_colour: "Colour images are not a CT or MR volume.",
+    vol_err_colour: "Colour images are not a CT or MRI volume.",
     vol_err_deflated: "Deflated DICOM is not supported. Export the series uncompressed or as JPEG.",
     vol_err_axial: "Only axial series can be shown for now; this upload has only sagittal, coronal or oblique series.",
     vol_err_too_large: "The study is too large: it holds more image data than the app can load at once.",
@@ -1474,7 +1397,7 @@ export const translations = {
     vol_err_zip: "The zip file is damaged or not a zip.",
     vol_err_nifti: "The NIfTI file is damaged or not a single .nii / .nii.gz file.",
     vol_err_nifti_4d: "Only 3D NIfTI volumes are supported, not 4D time series.",
-    vol_err_no_series: "No CT or MR series was found in the upload.",
+    vol_err_no_series: "No CT or MRI series was found in the upload.",
     vol_err_sizes: "A series has slices of different sizes.",
     vol_err_positions: "A series has several slices at the same position (several echoes or phases).",
     vol_err_decode: "The image data cannot be decoded: this DICOM compression is not supported.",
@@ -1503,10 +1426,9 @@ export const translations = {
     vol_slice_error: "This slice could not be loaded.",
     vol_retry: "Try again",
     vol_loading: "Loading the study...",
-    vol_load_error: "Could not open the study.",
     vol_model_saw: "Slices the model saw",
     vol_find_title: "Detector findings",
-    vol_find_label: "Detector, experimental — can miss or over-call",
+    vol_find_label: "Detector, experimental: it can miss or over-call",
     vol_find_pending: "Detector running (a few minutes on a CPU)...",
     vol_find_error: "The detector did not run on this study.",
     vol_find_none: "No candidate above the detector's threshold. This does not rule out a nodule.",
@@ -1545,13 +1467,13 @@ export const translations = {
     schat_remote_title: "CT/MRI slices are sent to another computer",
     schat_remote_text: "The model runs on a remote GPU. Up to {k} slices of this study and your question are sent there, without the patient's name or ID. Text burned into the images, such as a name, goes with them.",
 
-    quick_prompts_title: "Quick Questions:",
+    quick_prompts_title: "Quick questions:",
     quick_prompts: [
-      "💊 COPD Medications & Dosages",
-      "🚨 Hospitalization Criteria",
-      "🫁 GOLD A-B-E & mMRC/CAT Scales",
-      "🩺 Exacerbation Management & Antibiotics",
-      "💉 Vaccination Schedule (Flu & Pneumococcal)"
+      "💊 COPD medications and doses",
+      "🚨 COPD: criteria for hospital admission",
+      "🫁 COPD: GOLD A-B-E, mMRC and CAT scales",
+      "🩺 COPD exacerbation: first treatment and antibiotics",
+      "💉 COPD: flu and pneumococcal vaccination"
     ]
   }
 };
@@ -1566,7 +1488,7 @@ export const getPathologyTranslation = (name, lang = 'uz') => {
     Consolidation: { uz: "Konsolidatsiya", ru: "Консолидация", en: "Consolidation" },
     Infiltration: { uz: "Infiltratsiya", ru: "Инфильтрация", en: "Infiltration" },
     Pneumothorax: { uz: "Pnevmotoraks", ru: "Пневмоторакс", en: "Pneumothorax" },
-    Edema: { uz: "O'pka shishi", ru: "Отек легких", en: "Edema" },
+    Edema: { uz: "O'pka shishi", ru: "Отёк лёгких", en: "Edema" },
     Emphysema: { uz: "Emfizema", ru: "Эмфизема", en: "Emphysema" },
     Fibrosis: { uz: "Fibroz", ru: "Фиброз", en: "Fibrosis" },
     Effusion: { uz: "Plevral efuziya", ru: "Плевральный выпот", en: "Pleural Effusion" },
@@ -1574,12 +1496,12 @@ export const getPathologyTranslation = (name, lang = 'uz') => {
     Pneumonia: { uz: "Pnevmoniya", ru: "Пневмония", en: "Pneumonia" },
     Pleural_Thickening: { uz: "Plevra qalinlashishi", ru: "Утолщение плевры", en: "Pleural Thickening" },
     Cardiomegaly: { uz: "Kardiomegaliya", ru: "Кардиомегалия", en: "Cardiomegaly" },
-    Nodule: { uz: "O'pka tuguni", ru: "Узелок легкого", en: "Lung Nodule" },
-    Mass: { uz: "Hajmli hosila", ru: "Объемное образование", en: "Lung Mass" },
+    Nodule: { uz: "O'pka tuguni", ru: "Узел в лёгком", en: "Lung Nodule" },
+    Mass: { uz: "Hajmli hosila", ru: "Объёмное образование", en: "Lung Mass" },
     Hernia: { uz: "Churra", ru: "Грыжа", en: "Hernia" },
-    "Lung Lesion": { uz: "O'pka zararlanishi", ru: "Поражение легких", en: "Lung Lesion" },
+    "Lung Lesion": { uz: "O'pka zararlanishi", ru: "Поражение лёгких", en: "Lung Lesion" },
     Fracture: { uz: "Qovurg'a sinishi", ru: "Перелом ребра", en: "Rib Fracture" },
-    "Lung Opacity": { uz: "O'pka xiralashishi", ru: "Затемнение легкого", en: "Lung Opacity" },
+    "Lung Opacity": { uz: "O'pka xiralashishi", ru: "Затемнение лёгкого", en: "Lung Opacity" },
     "Enlarged Cardiomediastinum": { uz: "Kengaygan kardiomediastinum", ru: "Расширение средостения", en: "Enlarged Cardiomediastinum" }
   };
 

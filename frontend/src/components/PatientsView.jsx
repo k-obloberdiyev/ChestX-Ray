@@ -37,7 +37,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
     e.preventDefault();
     const name = newPatientForm.name.trim();
     const age = Number(newPatientForm.age);
-    if (!name || newPatientForm.age === '' || !Number.isInteger(age) || age < 0 || age > 120) {
+    if (!name || newPatientForm.age === '' || !Number.isInteger(age) || age < 0 || age > 130) {
       setFormError(t.pt_invalid);
       return;
     }
@@ -476,7 +476,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                     type="number"
                     required
                     min="0"
-                    max="120"
+                    max="130"
                     step="1"
                     placeholder="35"
                     id="new-patient-age"
