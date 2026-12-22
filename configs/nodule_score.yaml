@@ -1,5 +1,5 @@
 # A fair score for the CT nodule detector (docs/CT_SCORE_PLAN.md): LIDC-IDRI scans that LUNA16, its training data, left out.
-# Every rule here was fixed on 2026-12-22, before any of these scans was scored. Nothing is tuned on them.
+# Every rule here but `cutoff` was fixed on 2026-12-22, before any of these scans was scored.
 scans: configs/nodule_score_scans.json   # the 130 series ids, no patient of theirs is in LUNA16
 images_url: "https://services.cancerimagingarchive.net/nbia-api/services/v1/getImage?SeriesInstanceUID={uid}"
 marks_url: https://www.cancerimagingarchive.net/wp-content/uploads/LIDC-XML-only.zip
@@ -8,3 +8,7 @@ min_readers: 3             # ... marked by at least this many of the four radiol
 ignore_radius_mm: 5        # other marks count neither way; those without an outline get this radius (LUNA16's code)
 fp_rates: [0.125, 0.25, 0.5, 1, 2, 4, 8]   # wrong marks per scan at which LUNA16 averages the share found (CPM)
 bootstrap: 2000            # 95% intervals, by patient
+# The app's cut-off (scripts/fit_nodule_cutoff.py), added on 2026-12-23, after the first score had been seen.
+cutoff:
+  grid: [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
+  keep: 0.99               # of the nodules found at the lowest cut-off
