@@ -159,9 +159,9 @@ def test_only_the_lungs_are_searched_and_marks_come_back_to_the_whole_scan():
     hu[((z - blob[0]) * 2) ** 2 + (y - blob[1]) ** 2 + (x - blob[2]) ** 2 <= 9] = 900      # the brightest spot
     series = Series(uid="t", modality="CT", description="", body_part="CHEST", pixels=hu, spacing=(2.5, 1.0, 1.0), source="dicom")
     det = BlobDetector()
-    whole = nodules.detect(series, _cfg(lung_margin_mm=None), detector=det)[0]
+    whole = nodules.detect(series, _cfg(lung_margin_mm=None, min_score=0.5), detector=det)[0]
     all_voxels = det.seen.size
-    item = nodules.detect(series, _cfg(lung_margin_mm=5), detector=det)[0]
+    item = nodules.detect(series, _cfg(lung_margin_mm=5, min_score=0.5), detector=det)[0]
     np.testing.assert_allclose(item["center"], blob, atol=1)
     np.testing.assert_allclose(item["center"], whole["center"], atol=0.5)
     assert item["slice"] == whole["slice"] and item["slices"] == whole["slices"]
