@@ -342,6 +342,12 @@ one model we already run; its published CT/MRI accuracy is low (about 61-65% on 
 - **App GPU check:** `scripts/app_gpu_check.py` + `notebooks/kaggle_app_test.ipynb` run the real MedGemma inside
   the app (local and through `serve_vlm.py`). `--debug` passes on CPU. **Not run on a GPU yet:** a Kaggle
   notebook pushed from the CLI cannot read the HF_TOKEN secret; it must be started from the Kaggle editor.
+- **E, accuracy test:** `scripts/volume_eval.py` + `configs/volume_eval.yaml` + `notebooks/kaggle_volume_test.ipynb`:
+  yes/no "lung nodule" on LUNA16 CT and "mass lesion" on BraTS tumours vs IXI healthy brains, sent exactly as the
+  app sends it. Wording, MRI series and slice count are tuned on one split; AUC with a bootstrap interval is scored
+  once on a held-out split, next to blank-volume, other-patient and dataset-source controls. Go: AUC >= 0.75 above
+  both controls; stop: < 0.65. It writes the cut-off file the chat uses. Checked end to end on Kaggle with a tiny
+  model only. **No MedGemma numbers yet:** it needs the HF_TOKEN secret, so it must be started from the Kaggle editor.
 - **Switch:** `configs/volume.yaml: enabled: true` for the demo; `false` hides the feature and every route 404s.
 - **Checked:** full suite and ruff; `tests/test_study_flow.py` (an uploaded study is what the chat reads and
   the viewer shows); a browser run on a throwaway database: the 5 demo studies upload (133-slice CT in 0.5 s),
