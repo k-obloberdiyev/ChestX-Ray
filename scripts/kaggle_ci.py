@@ -119,7 +119,7 @@ def write_metadata(cfg: dict, user: str, data_dir: Path, kernel_dir: Path) -> tu
     (data_dir / "dataset-metadata.json").write_text(json.dumps(
         {"title": cfg["dataset_slug"], "id": dataset, "licenses": [{"name": "other"}]}))
     (kernel_dir / "kernel-metadata.json").write_text(json.dumps({
-        "id": kernel, "title": cfg["kernel_slug"], "code_file": "run.py", "language": "python",
+        "id": kernel, "title": cfg["kernel_title"], "code_file": "run.py", "language": "python",
         "kernel_type": "script", "is_private": True, "enable_gpu": False, "enable_tpu": False,
         "enable_internet": True, "dataset_sources": [dataset], "competition_sources": [], "kernel_sources": []}))
     return dataset, kernel
