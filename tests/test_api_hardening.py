@@ -74,7 +74,7 @@ def test_stored_images_need_a_signed_link(client, monkeypatch):
 
 
 def test_sample_images_stay_unsigned(client):
-    assert client.get("/api/patient/MX-8924").json()["original_image"] == "/static/samples/sample_pneumonia.png"
+    assert client.get("/api/patient/MX-8924").json()["original_image"] == "/static/samples/demo_effusion.jpg"
 
 
 @pytest.mark.parametrize("path", ["/predict", "/analyze", "/gradcam"])

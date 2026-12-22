@@ -7,6 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from backend.database.connection import SessionLocal
+from backend.database.models import Scan
 from backend.main import app
 from backend.services.draft_service import DRAFTER, ReportDrafter
 from backend.services.xray_chat import CHAT
@@ -65,7 +67,7 @@ def vlm(monkeypatch):
 
 @pytest.fixture(scope="module")
 def scans(client):
-    """The seeded patient's scans, newest first, after uploading two. (The seeded pictures are blank placeholders.)"""
+    """The seeded patient's scans, newest first, after uploading two."""
     for name in ("synthetic_0.png", "synthetic_1.png"):
         res = client.post("/api/upload", files={"file": (name, (FIXTURES / name).read_bytes(), "image/png")},
                           data={"existing_patient_id": PATIENT})
@@ -173,7 +175,11 @@ def test_compare_adds_the_previous_scan(client, vlm, scans):
 
 
 def test_blank_picture_is_refused(client, vlm, scans):
-    """Shown a blank image, MedGemma describes a normal chest, so it must never get one."""
+    """Shown a blank image, MedGemma describes a normal chest, so it must never get one. Databases made before
+    2026-12-23 still have demo patients with this placeholder."""
+    with SessionLocal() as db:
+        db.query(Scan).filter(Scan.scan_id == scans[-1]["scan_id"]).one().original_image = "/static/samples/sample_pneumonia.png"
+        db.commit()
     assert ask(client, scans[-1]["scan_id"]).status_code == 400
     assert not vlm.calls
 

@@ -317,7 +317,7 @@ GitHub runs the same checks, and a frontend build, on every push and for pull re
 > 5. Model scores are **not probabilities**, and "no AI flag" is **not** a statement that the patient is healthy.
 > 6. Uploads that are strongly coloured or nearly uniform are rejected as "not an X-ray". This is a simple heuristic, not a trained out-of-distribution detector.
 > 7. Approving a result records the doctor's name and time; it is **not** a legal electronic signature.
-> 8. The demo patients created on first start (`MX-8924`, `MX-8925`) have **made-up scores** and a placeholder drawing instead of an X-ray.
+> 8. The demo patients created on first start (`MX-8924`, `MX-8925`) have invented names. Their X-rays are public ([sources](static/samples/SOURCES.md)) and their scores are the model's real output.
 
 ## 🔐 Accounts & Security
 

@@ -53,6 +53,7 @@ gradcam_output.png
 !frontend/public/logo-icon.png
 !frontend/dist/logo-icon.png
 !static/samples/*.png
+!static/samples/*.jpg
 
 # Model weights / large archives (GitHub rejects files over 100 MB)
 *.zip

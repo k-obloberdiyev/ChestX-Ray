@@ -1,0 +1,278 @@
+{
+ "effusion": {
+  "diagnosis": "Plevral efuziya",
+  "diagnosis_eng": "Effusion",
+  "probability": 79.7,
+  "urgency": {
+   "urgency_code": "CRITICAL",
+   "urgency_badge": "Eng yuqori ustuvorlik 🚨",
+   "urgency_color": "error",
+   "urgency_title": "🚨 AI: eng yuqori ustuvorlikdagi ko'rik tavsiya etiladi",
+   "action_required": "🚨 AI natijasi tasdiqlanmagan. Rentgenogrammani shifokor imkon qadar tezroq ko'rib chiqishi tavsiya etiladi."
+  },
+  "raw_scores": [
+   {
+    "disease": "Atelectasis",
+    "disease_uz": "Atelektaz",
+    "disease_ru": "Ателектаз",
+    "score": 0.5192531943321228
+   },
+   {
+    "disease": "Consolidation",
+    "disease_uz": "Konsolidatsiya",
+    "disease_ru": "Консолидация",
+    "score": 0.515526294708252
+   },
+   {
+    "disease": "Infiltration",
+    "disease_uz": "Infiltratsiya",
+    "disease_ru": "Инфильтрация",
+    "score": 0.31654396653175354
+   },
+   {
+    "disease": "Pneumothorax",
+    "disease_uz": "Pnevmotoraks",
+    "disease_ru": "Пневмоторакс",
+    "score": 0.5029237270355225
+   },
+   {
+    "disease": "Edema",
+    "disease_uz": "O'pka shishi",
+    "disease_ru": "Отек легких",
+    "score": 0.0018392765196040273
+   },
+   {
+    "disease": "Emphysema",
+    "disease_uz": "Emfizema",
+    "disease_ru": "Эмфизема",
+    "score": 0.2496739774942398
+   },
+   {
+    "disease": "Fibrosis",
+    "disease_uz": "Fibroz",
+    "disease_ru": "Фиброз",
+    "score": 0.37201207876205444
+   },
+   {
+    "disease": "Effusion",
+    "disease_uz": "Plevral efuziya",
+    "disease_ru": "Плевральный выпот",
+    "score": 0.7968707084655762
+   },
+   {
+    "disease": "Pneumonia",
+    "disease_uz": "Pnevmoniya",
+    "disease_ru": "Пневмония",
+    "score": 0.0634874701499939
+   },
+   {
+    "disease": "Pleural_Thickening",
+    "disease_uz": "Plevra qalinlashishi",
+    "disease_ru": "Утолщение плевры",
+    "score": 0.5134202241897583
+   },
+   {
+    "disease": "Cardiomegaly",
+    "disease_uz": "Kardiomegaliya",
+    "disease_ru": "Кардиомегалия",
+    "score": 0.02277805656194687
+   },
+   {
+    "disease": "Nodule",
+    "disease_uz": "O'pka tuguni",
+    "disease_ru": "Узелок легкого",
+    "score": 0.5108299255371094
+   },
+   {
+    "disease": "Mass",
+    "disease_uz": "Hajmli hosila",
+    "disease_ru": "Объемное образование",
+    "score": 0.5512339472770691
+   },
+   {
+    "disease": "Hernia",
+    "disease_uz": "Churra",
+    "disease_ru": "Грыжа",
+    "score": 0.0015853543300181627
+   },
+   {
+    "disease": "Lung Lesion",
+    "disease_uz": "O'pka zararlanishi",
+    "disease_ru": "Поражение легких",
+    "score": 0.43283024430274963
+   },
+   {
+    "disease": "Fracture",
+    "disease_uz": "Qovurg'a sinishi",
+    "disease_ru": "Перелом ребра",
+    "score": 0.27528584003448486
+   },
+   {
+    "disease": "Lung Opacity",
+    "disease_uz": "O'pka xiralashishi",
+    "disease_ru": "Затемнение легкого",
+    "score": 0.4120315909385681
+   },
+   {
+    "disease": "Enlarged Cardiomediastinum",
+    "disease_uz": "Kengaygan kardiomediastinum",
+    "disease_ru": "Расширение средостения",
+    "score": 0.5407864451408386
+   },
+   {
+    "disease": "Norma",
+    "disease_uz": "Norma (Me'yorda)",
+    "disease_ru": "Норма",
+    "score": 0.20312929153442383
+   }
+  ],
+  "findings": {
+   "summary": "TorchXRayVision DenseNet-121 modeli belgisi: Plevral efuziya (Effusion, model bahosi: 0.797). 🚨 AI: eng yuqori ustuvorlikdagi ko'rik tavsiya etiladi",
+   "simple_lang": "Sun'iy intellekt rentgen tasvirida Plevral efuziya belgilarini taxmin qildi (model bahosi 79.7%). Bu tashxis emas: shifokor tasdiqlashi shart.",
+   "precautions": [
+    "🚨 AI natijasi tasdiqlanmagan. Rentgenogrammani shifokor imkon qadar tezroq ko'rib chiqishi tavsiya etiladi.",
+    "Shifokor-pulmonolog ko'rigiga murojaat qiling.",
+    "Qo'shimcha tekshiruvlar zarurligini shifokor belgilaydi.",
+    "Nafas olish holatini va tana haroratini kuzatib boring."
+   ],
+   "technical": "DenseNet-121 (res224-all) model orqali 18 ta patologiya va Norma baholandi. Shoshilinchlik darajasi: CRITICAL. Raw score'lar: Atelektaz: 0.519, Konsolidatsiya: 0.516, Infiltratsiya: 0.317, Pnevmotoraks: 0.503, O'pka shishi: 0.002, Emfizema: 0.250"
+  }
+ },
+ "normal": {
+  "diagnosis": "Norma",
+  "diagnosis_eng": "Norma",
+  "probability": 77.7,
+  "urgency": {
+   "urgency_code": "NORMAL",
+   "urgency_badge": "AI belgisi yo'q",
+   "urgency_color": "success",
+   "urgency_title": "AI: patologiya belgisi aniqlanmadi",
+   "action_required": "Model ishonch chegarasidan yuqori patologiya aniqlamadi. Shifokor rentgenogrammani ko'rib tasdiqlashi shart."
+  },
+  "raw_scores": [
+   {
+    "disease": "Atelectasis",
+    "disease_uz": "Atelektaz",
+    "disease_ru": "Ателектаз",
+    "score": 0.028316495940089226
+   },
+   {
+    "disease": "Consolidation",
+    "disease_uz": "Konsolidatsiya",
+    "disease_ru": "Консолидация",
+    "score": 0.08428745716810226
+   },
+   {
+    "disease": "Infiltration",
+    "disease_uz": "Infiltratsiya",
+    "disease_ru": "Инфильтрация",
+    "score": 0.22276461124420166
+   },
+   {
+    "disease": "Pneumothorax",
+    "disease_uz": "Pnevmotoraks",
+    "disease_ru": "Пневмоторакс",
+    "score": 0.1155204027891159
+   },
+   {
+    "disease": "Edema",
+    "disease_uz": "O'pka shishi",
+    "disease_ru": "Отек легких",
+    "score": 8.95393022801727e-05
+   },
+   {
+    "disease": "Emphysema",
+    "disease_uz": "Emfizema",
+    "disease_ru": "Эмфизема",
+    "score": 0.005201425403356552
+   },
+   {
+    "disease": "Fibrosis",
+    "disease_uz": "Fibroz",
+    "disease_ru": "Фиброз",
+    "score": 0.006681721191853285
+   },
+   {
+    "disease": "Effusion",
+    "disease_uz": "Plevral efuziya",
+    "disease_ru": "Плевральный выпот",
+    "score": 0.00980775523930788
+   },
+   {
+    "disease": "Pneumonia",
+    "disease_uz": "Pnevmoniya",
+    "disease_ru": "Пневмония",
+    "score": 0.05312401056289673
+   },
+   {
+    "disease": "Pleural_Thickening",
+    "disease_uz": "Plevra qalinlashishi",
+    "disease_ru": "Утолщение плевры",
+    "score": 0.00954517163336277
+   },
+   {
+    "disease": "Cardiomegaly",
+    "disease_uz": "Kardiomegaliya",
+    "disease_ru": "Кардиомегалия",
+    "score": 0.002556299092248082
+   },
+   {
+    "disease": "Nodule",
+    "disease_uz": "O'pka tuguni",
+    "disease_ru": "Узелок легкого",
+    "score": 0.11066646128892899
+   },
+   {
+    "disease": "Mass",
+    "disease_uz": "Hajmli hosila",
+    "disease_ru": "Объемное образование",
+    "score": 0.16788066923618317
+   },
+   {
+    "disease": "Hernia",
+    "disease_uz": "Churra",
+    "disease_ru": "Грыжа",
+    "score": 6.706132262479514e-05
+   },
+   {
+    "disease": "Lung Lesion",
+    "disease_uz": "O'pka zararlanishi",
+    "disease_ru": "Поражение легких",
+    "score": 0.006646459922194481
+   },
+   {
+    "disease": "Fracture",
+    "disease_uz": "Qovurg'a sinishi",
+    "disease_ru": "Перелом ребра",
+    "score": 0.05204172432422638
+   },
+   {
+    "disease": "Lung Opacity",
+    "disease_uz": "O'pka xiralashishi",
+    "disease_ru": "Затемнение легкого",
+    "score": 0.015206234529614449
+   },
+   {
+    "disease": "Enlarged Cardiomediastinum",
+    "disease_uz": "Kengaygan kardiomediastinum",
+    "disease_ru": "Расширение средостения",
+    "score": 0.03960898146033287
+   },
+   {
+    "disease": "Norma",
+    "disease_uz": "Norma (Me'yorda)",
+    "disease_ru": "Норма",
+    "score": 0.7772353887557983
+   }
+  ],
+  "findings": {
+   "summary": "TorchXRayVision DenseNet-121 modeli hech bir patologiyani ishonch chegarasidan (0.5) yuqori aniqlamadi.",
+   "simple_lang": "Sun'iy intellekt yaqqol patologiya belgisini topmadi. Bu yakuniy tibbiy xulosa emas: shifokor tasdiqlashi shart.",
+   "precautions": [
+    "Yakuniy xulosa uchun shifokor ko'rigini kuting.",
+    "Sog'lom turmush tarziga rioya qiling."
+   ],
+   "technical": "DenseNet-121 (res224-all) model orqali 18 ta patologiya va Norma baholandi. Shoshilinchlik darajasi: NORMAL. Raw score'lar: Atelektaz: 0.028, Konsolidatsiya: 0.084, Infiltratsiya: 0.223, Pnevmotoraks: 0.116, O'pka shishi: 0.000, Emfizema: 0.005"
+  }
+ }
+}
