@@ -147,3 +147,23 @@ def test_anchors_sit_where_the_weights_were_trained_for():
     maps = [torch.zeros(1, 1, 8, 8, 8), torch.zeros(1, 1, 4, 4, 4), torch.zeros(1, 1, 2, 2, 2)]
     first = det.anchor_generator(torch.zeros(1, 1, 32, 32, 16), maps)[0][0]
     assert ((first[:3] + first[3:]) / 2).abs().max() <= 0.5  # around voxel 0, not half a step further
+
+
+def test_only_the_lungs_are_searched_and_marks_come_back_to_the_whole_scan():
+    z, y, x = np.mgrid[:30, :120, :140]
+    hu = np.full((30, 120, 140), -1000, np.int16)
+    hu[((y - 60) / 45) ** 2 + ((x - 70) / 60) ** 2 <= 1] = 40                             # the body
+    lungs = (((x - 45) / 14) ** 2 + ((y - 60) / 20) ** 2 <= 1) | (((x - 95) / 14) ** 2 + ((y - 60) / 20) ** 2 <= 1)
+    hu[lungs & (z >= 8) & (z < 24)] = -850
+    blob = (18, 66, 97)
+    hu[((z - blob[0]) * 2) ** 2 + (y - blob[1]) ** 2 + (x - blob[2]) ** 2 <= 9] = 900      # the brightest spot
+    series = Series(uid="t", modality="CT", description="", body_part="CHEST", pixels=hu, spacing=(2.5, 1.0, 1.0), source="dicom")
+    det = BlobDetector()
+    whole = nodules.detect(series, _cfg(lung_margin_mm=None), detector=det)[0]
+    all_voxels = det.seen.size
+    item = nodules.detect(series, _cfg(lung_margin_mm=5), detector=det)[0]
+    np.testing.assert_allclose(item["center"], blob, atol=1)
+    np.testing.assert_allclose(item["center"], whole["center"], atol=0.5)
+    assert item["slice"] == whole["slice"] and item["slices"] == whole["slices"]
+    assert det.seen.size < all_voxels / 2
+    assert nodules.lung_box(_series(), _cfg()) == tuple(slice(0, n) for n in SHAPE)  # no lungs found: search everything

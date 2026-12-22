@@ -320,6 +320,7 @@ findings:
     # The bundle's own patch. A smaller one needs less memory; whether it gives the same boxes is not measured.
     patch_size: [512, 512, 192]
     overlap: 0.25
+    lung_margin_mm: 15          # only the box around the lungs plus this much is searched: under half of a scan. null: all
     score_thresh: 0.02          # box selector, as the bundle: candidates before NMS
     topk_candidates_per_level: 1000
     nms_thresh: 0.22

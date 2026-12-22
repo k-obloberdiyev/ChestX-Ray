@@ -13,10 +13,12 @@ monai and torch are imported only when the detector runs: the app imports this m
 """
 import os
 import threading
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
+from cxr.volume.regions import organ_mask
 from cxr.volume.series import CONFIG_PATH, Series, load_config
 
 REPO_ROOT = CONFIG_PATH.parents[1]
@@ -197,6 +199,17 @@ def preprocess(series: Series, sec: dict):
     return img, affine_in
 
 
+def lung_box(series: Series, cfg: dict) -> tuple[slice, slice, slice]:
+    """The box (z, y, x) around both lungs plus `lung_margin_mm`; the whole scan when no lungs are found."""
+    margin = section(cfg).get("lung_margin_mm")
+    found = np.nonzero(organ_mask(series, cfg)) if margin is not None else ((), (), ())
+    if not len(found[0]):
+        return tuple(slice(0, n) for n in series.pixels.shape)
+    grow = [int(np.ceil(margin / s)) for s in series.spacing]
+    return tuple(slice(max(0, int(i.min()) - g), min(n, int(i.max()) + 1 + g))
+                 for i, g, n in zip(found, grow, series.pixels.shape))
+
+
 def detect(series: Series, cfg: dict | None = None, detector=None) -> list[dict]:
     """Run the detector on a CT Series; contract items above `min_score`, at most `max_items`, best first."""
     import torch
@@ -208,6 +221,8 @@ def detect(series: Series, cfg: dict | None = None, detector=None) -> list[dict]
     if series.orientation not in ("axial", ""):  # the RAS mapping above assumes (z, y, x) axial slices
         raise ValueError("the nodule detector needs an axial series")
     det = detector or load_detector(cfg)
+    box = lung_box(series, cfg)
+    series = replace(series, pixels=series.pixels[box])
     img, affine_in = preprocess(series, sec)
     affine_out = np.asarray(img.affine, dtype=np.float64)
     spacing_out = tuple(float(v) for v in np.linalg.norm(affine_out[:3, :3], axis=0))
@@ -223,8 +238,11 @@ def detect(series: Series, cfg: dict | None = None, detector=None) -> list[dict]
     size = np.asarray(x.shape[1:], dtype=np.float64)
     boxes = np.concatenate([np.clip(boxes[:, :3], 0, size), np.clip(boxes[:, 3:], 0, size)], axis=1)
     nonempty = np.all(boxes[:, 3:] > boxes[:, :3], axis=1)
-    return boxes_to_items(boxes[nonempty], scores[nonempty], affine_in, affine_out, tuple(series.pixels.shape),
-                          spacing_out, float(sec["min_score"]), int(sec["max_items"]), kind=sec.get("kind", "nodule"))
+    items = boxes_to_items(boxes[nonempty], scores[nonempty], affine_in, affine_out, tuple(series.pixels.shape),
+                           spacing_out, float(sec["min_score"]), int(sec["max_items"]), kind=sec.get("kind", "nodule"))
+    z, y, x = (b.start for b in box)  # back to the whole scan
+    return [{**i, "slice": i["slice"] + z, "slices": [s + z for s in i["slices"]],
+             "center": [round(c + o, 1) for c, o in zip(i["center"], (z, y, x))]} for i in items]
 
 
 def find(series: Series, cfg: dict | None = None) -> list[dict]:
