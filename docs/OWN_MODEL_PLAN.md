@@ -20,8 +20,8 @@ Research only, never a diagnosis. The grand final is about 2026-12-25.
 ## Where things stand
 - `main` has CT/MRI upload, viewer and MedGemma chat (PR #6). Branch `ct-mri-accuracy` (local, not pushed) adds
   region slices (MedGemma sees only lung or brain slices) and `scripts/kaggle_ci.py`.
-- **No MedGemma CT/MRI numbers exist yet.** The eval notebook `avicennax-volume-test` (LUNA16; BraTS vs IXI) is ready
-  and needs the user to start it from the Kaggle editor. That gives the baseline every model below must beat.
+- **Update, 2026-12-22:** the baseline, our MRI model, Raidionics and the CT nodule detector are all scored; numbers in
+  `PROGRESS.md`, Phase 14. MedGemma alone cannot see lung nodules (AUC 0.608); the nodule detector finds 88%.
 - Stopped, unreviewed work in worktrees (see the handoff note): MONAI lung nodule detector wiring (Part N), Raidionics
   FLAIR/T1c tumour checker (Part M, licence BSD-2-Clause, verdict in its `docs/MRI_CHECKER.md`), eval update with
   even vs region slices and translated loader errors (Part E2).

@@ -347,12 +347,12 @@ one model we already run; its published CT/MRI accuracy is low (about 61-65% on 
   app sends it. Wording, MRI series and slice count are tuned on one split; AUC with a bootstrap interval is scored
   once on a held-out split, next to blank-volume, other-patient and dataset-source controls. Go: AUC >= 0.75 above
   both controls; stop: < 0.65. It writes the cut-off file the chat uses. Checked end to end on Kaggle with a tiny
-  model only. **No MedGemma numbers yet:** it needs the HF_TOKEN secret, so it must be started from the Kaggle editor.
+  model only. It needs the HF_TOKEN secret, so it must be started from the Kaggle editor. Results: Phase 14.
 - **Switch:** `configs/volume.yaml: enabled: true` for the demo; `false` hides the feature and every route 404s.
 - **Checked:** full suite and ruff; `tests/test_study_flow.py` (an uploaded study is what the chat reads and
   the viewer shows); a browser run on a throwaway database: the 5 demo studies upload (133-slice CT in 0.5 s),
   the viewer scrolls and windows, slices match the source files, the chat says plainly when the model is off.
-- **Not checked:** MedGemma's answers on real CT/MRI slices, speed and memory at 24 slices, any review by a
+- **Not checked:** MedGemma's written answers on real CT/MRI slices, any review by a
   radiologist.
 
 ## Phase 14: our own MRI tumour model (2026-12-22, branch `mri-seg`, not in the app)
@@ -393,7 +393,22 @@ UTSW-Glioma (CC BY 4.0). The model and its settings were fixed on the tuning peo
   Ours is 0.077 lower per patient (95% interval 0.014-0.154 lower) and better in 6 of 18. Raidionics may have seen
   patients of this hospital in training. Both drop far below their UTSW scores: neither is reliable on other hospitals' scans.
   In ReMIND-094 SynthStrip cut away 31% of the tumour, so skull removal can hide tumour at the edge of the brain.
-- **MedGemma CT/MRI baseline:** started on Kaggle, no numbers yet.
+- **MedGemma 1.5 CT/MRI baseline, held-out set scored once** (`scripts/volume_eval.py`, 100 with and 100 without the
+  finding; rules in `configs/volume_eval.yaml`):
+
+  | | CT, lung nodule | MRI, tumour |
+  |---|---|---|
+  | AUC, 95% interval | 0.608 (0.527-0.685) | 0.975 (0.949-0.995) |
+  | Another patient's slices (should be 0.5) | 0.521 | 0.518 |
+  | At 50%: finds / clears | 6% / 96% | 8% / 100% |
+  | At the tuned cut-off: finds / clears | 19% / 87% | 92% / 100% |
+  | Verdict by the fixed rules | **stop** | **go** |
+
+  The MRI number flatters it: tumours are BraTS and healthy brains IXI, so scans differ by more than the tumour. A question
+  about metal implants, which should score 0.5, gave 0.713. The cut-off does not fit the app (skull removed, T2 only,
+  8 evenly spread slices), so `configs/volume_cutoffs.json` is not added.
+  **For the demo:** a "no" from MedGemma about a nodule or a tumour means little. On a Kaggle T4, 24 slices (the app's
+  number) took about 108 s per yes/no question, 8 slices 35 s.
 
 ### Review of the stopped parts (own branches, not merged)
 - **M, Raidionics check:** scans without contrast and "T1 FLAIR" went to the wrong model; now only a clear name is run.
