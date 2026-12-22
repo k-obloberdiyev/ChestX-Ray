@@ -8,12 +8,11 @@ import copy
 
 import numpy as np
 import pytest
+import torch
 
-from cxr.volume import Series, load_config
-from cxr.volume import nodules
+from cxr.volume import Series, load_config, nodules
 
-pytest.importorskip("monai")
-import torch  # noqa: E402
+nodules.import_monai()
 
 CFG = load_config()
 SHAPE = (20, 40, 48)            # (z, y, x)
@@ -65,7 +64,7 @@ def test_ras_mapping_is_its_own_inverse():
 
 def test_preprocess_matches_the_bundle_spacing_and_intensity():
     sec = CFG["findings"]["CT"]
-    img, affine_in = nodules.preprocess(_series(), sec)
+    img, _ = nodules.preprocess(_series(), sec)
     out_spacing = np.linalg.norm(np.asarray(img.affine, float)[:3, :3], axis=0)
     np.testing.assert_allclose(out_spacing, sec["spacing_mm"], rtol=1e-6)
     # the physical extent is kept: 48 x 0.75 mm along x becomes about 36 / 0.703 voxels
@@ -122,6 +121,12 @@ def test_missing_weights_are_reported(tmp_path, monkeypatch):
     w.parent.mkdir(parents=True)
     w.write_bytes(b"x")
     assert nodules.missing(CFG) is None
+
+    def broken():
+        raise AttributeError("module 'torch.jit' has no attribute 'interface'")  # monai 1.6 with torch 2.16
+
+    monkeypatch.setattr(nodules, "import_monai", broken)
+    assert "monai" in nodules.missing(CFG)  # "unavailable", not a server error
 
 
 def test_bundle_architecture_matches_the_checkpoint_layout():

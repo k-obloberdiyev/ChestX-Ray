@@ -38,13 +38,24 @@ def weights_path(cfg: dict | None = None) -> Path:
     return models_dir / f["CT"]["bundle_dir"] / f["CT"]["weights"]
 
 
+def import_monai():
+    """monai 1.6 uses torch.jit.interface in one network we never build (DiNTS); torch 2.16 removed it, so every
+    import of monai fails. A stand-in that does nothing is enough. Call this before importing from monai."""
+    import torch
+
+    if not hasattr(torch.jit, "interface"):
+        torch.jit.interface = lambda cls: cls
+    import monai
+
+    return monai
+
+
 def missing(cfg: dict | None = None) -> str | None:
     """Why the detector cannot run here (a short reason for the log), or None when it can."""
     try:
-        import monai  # noqa: F401
-        import torch  # noqa: F401
-    except ImportError:
-        return "monai or torch is not installed"
+        import_monai()
+    except (ImportError, AttributeError) as e:  # not installed, or broken by another package's version: the app must work without it
+        return f"monai or torch cannot be imported ({type(e).__name__})"
     if not weights_path(cfg).is_file():
         return "weights not found (run scripts/fetch_models.py)"
     return None
@@ -62,13 +73,13 @@ def to_ras(pixels: np.ndarray) -> np.ndarray:
 
 def ras_to_ours(points: np.ndarray, shape_zyx: tuple[int, int, int]) -> np.ndarray:
     """(N, 3) continuous RAS-array indices (i, j, k) -> (N, 3) indices (z, y, x) of our grid."""
-    nz, ny, nx = shape_zyx
+    _, ny, nx = shape_zyx
     p = np.asarray(points, dtype=np.float64)
     return np.stack([p[:, 2], (ny - 1) - p[:, 1], (nx - 1) - p[:, 0]], axis=1)
 
 
 def ours_to_ras(points: np.ndarray, shape_zyx: tuple[int, int, int]) -> np.ndarray:
-    nz, ny, nx = shape_zyx
+    _, ny, nx = shape_zyx
     p = np.asarray(points, dtype=np.float64)
     return np.stack([(nx - 1) - p[:, 2], (ny - 1) - p[:, 1], p[:, 0]], axis=1)
 
@@ -112,6 +123,7 @@ def boxes_to_items(boxes: np.ndarray, scores: np.ndarray, affine_in: np.ndarray,
 def build_detector(sec: dict, network=None):
     """The bundle's `network_def` + `detector` + `detector_ops`, from configs/volume.yaml (findings.CT).
     `network` replaces the RetinaNet (tests pass a tiny fake)."""
+    import_monai()
     from monai.apps.detection.networks.retinanet_detector import RetinaNetDetector
     from monai.apps.detection.utils.anchor_utils import AnchorGeneratorWithAnchorShape
 
@@ -166,6 +178,7 @@ def _device():
 def preprocess(series: Series, sec: dict):
     """Our Series -> the image the bundle's `preprocessing` would give, plus the affine before resampling."""
     import torch
+    import_monai()
     from monai.data import MetaTensor
     from monai.transforms import Orientation, ScaleIntensityRange, Spacing
 
@@ -201,10 +214,9 @@ def detect(series: Series, cfg: dict | None = None, detector=None) -> list[dict]
     x = img.as_tensor().to(_device())
     # As the bundle's RetinaNetInferer: the sliding window only when the image is larger than one patch
     use_inferer = x[0].numel() >= int(np.prod(sec["patch_size"]))
-    with torch.no_grad():
-        # Mixed precision on CUDA, as the bundle (amp: true); the CPU runs float32
-        with torch.autocast("cuda", enabled=x.is_cuda):
-            out = det([x], use_inferer=use_inferer)[0]
+    # Mixed precision on CUDA, as the bundle (amp: true); the CPU runs float32
+    with torch.no_grad(), torch.autocast("cuda", enabled=x.is_cuda):
+        out = det([x], use_inferer=use_inferer)[0]
     boxes = out["box"].detach().float().cpu().numpy()
     scores = out["label_scores"].detach().float().cpu().numpy()
     # ClipBoxToImaged: keep boxes inside the resampled image
