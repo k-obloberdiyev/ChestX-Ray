@@ -1,7 +1,7 @@
 import uuid
 import datetime
 from typing import Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
@@ -93,7 +93,7 @@ async def login_user(req: LoginRequest, request: Request, db: Session = Depends(
 async def change_password(
     req: PasswordChangeRequest,
     request: Request,
-    authorization: Optional[str] = Header(None),
+    token: Optional[str] = Depends(bearer_token),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -106,13 +106,12 @@ async def change_password(
         raise HTTPException(status_code=400, detail="Joriy parol noto'g'ri.")
     user.password_hash = hash_password(req.new_password)
     db.commit()
-    delete_other_sessions(db, user, bearer_token(authorization))
+    delete_other_sessions(db, user, token)
     return {"status": "ok"}
 
 
 @router.post("/api/auth/logout")
-async def logout_user(authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
-    token = bearer_token(authorization)
+async def logout_user(token: Optional[str] = Depends(bearer_token), db: Session = Depends(get_db)):
     if token:
         delete_session(db, token)
     return {"status": "ok"}

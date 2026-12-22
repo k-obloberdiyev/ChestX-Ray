@@ -20,11 +20,13 @@ const STUDY_REMOTE_KEY = 'avicenna_study_remote_ok';
 export const studyRemoteAccepted = () => sessionStorage.getItem(STUDY_REMOTE_KEY) === '1';
 export const acceptStudyRemote = () => sessionStorage.setItem(STUDY_REMOTE_KEY, '1');
 
-// fetch() with the Authorization header. A 401 means the session ended: clear it and tell App to log out.
+// The token goes in two headers: Colab's proxy drops Authorization.
+const authHeaders = (token) => (token ? { Authorization: `Bearer ${token}`, 'X-Avicenna-Token': token } : {});
+
+// fetch() with the login headers. A 401 means the session ended: clear it and tell App to log out.
 export async function apiFetch(url, options = {}) {
   const token = getToken();
-  const headers = { ...(options.headers || {}) };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const headers = { ...(options.headers || {}), ...authHeaders(token) };
   const res = await fetch(url, { ...options, headers });
   // Compare tokens: a slow request from the previous session must not end the new one
   if (res.status === 401 && token && token === getToken()) {
@@ -134,7 +136,7 @@ export function apiUpload(url, body, onProgress, signal) {
     const token = getToken();
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
-    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    Object.entries(authHeaders(token)).forEach(([name, value]) => xhr.setRequestHeader(name, value));
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
     xhr.onload = () => {
       if (xhr.status === 401 && token && token === getToken()) {

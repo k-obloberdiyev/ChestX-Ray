@@ -95,18 +95,23 @@ def delete_other_sessions(db: Session, user: User, token: str) -> None:
     db.commit()
 
 
-def bearer_token(authorization: Optional[str]) -> Optional[str]:
+def bearer_token(
+    authorization: Optional[str] = Header(None),
+    x_avicenna_token: Optional[str] = Header(None),
+) -> Optional[str]:
+    """FastAPI dependency: the login token. The page sends it in both headers, as Colab's proxy drops Authorization."""
+    if x_avicenna_token:
+        return x_avicenna_token
     if authorization and authorization.lower().startswith("bearer "):
         return authorization[7:].strip() or None
     return None
 
 
 def get_current_user(
-    authorization: Optional[str] = Header(None),
+    token: Optional[str] = Depends(bearer_token),
     db: Session = Depends(get_db),
 ) -> User:
     """FastAPI dependency: the logged-in user, or 401."""
-    token = bearer_token(authorization)
     if token:
         session = db.query(AuthSession).filter(AuthSession.token_hash == _token_hash(token)).first()
         if session and session.expires_at > _utcnow():

@@ -47,6 +47,17 @@ def test_password_change_replaces_the_old_one_and_ends_other_sessions(client, us
     assert client.get("/api/auth/me", headers=other).status_code == 401
 
 
+def test_login_works_through_a_proxy_that_drops_authorization(client, user):
+    token = _login(client).json()["token"]
+    mine = {"X-Avicenna-Token": token}
+    assert client.get("/api/auth/me", headers=mine).status_code == 200
+    assert client.get("/api/auth/me", headers={"X-Avicenna-Token": "wrong"}).status_code == 401
+    assert _change(client, mine).status_code == 200  # keeps this session...
+    assert client.get("/api/auth/me", headers=mine).status_code == 200
+    client.post("/api/auth/logout", headers=mine)  # ...until it logs out
+    assert client.get("/api/auth/me", headers=mine).status_code == 401
+
+
 @pytest.mark.parametrize("current, new", [("not-it", NEW), (OLD, "short"), (OLD, OLD), (OLD, " " * 10)])
 def test_bad_password_change_is_refused_and_changes_nothing(client, user, current, new):
     mine = _auth(_login(client))
