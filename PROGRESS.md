@@ -354,3 +354,31 @@ one model we already run; its published CT/MRI accuracy is low (about 61-65% on 
   the viewer scrolls and windows, slices match the source files, the chat says plainly when the model is off.
 - **Not checked:** MedGemma's answers on real CT/MRI slices, speed and memory at 24 slices, any review by a
   radiologist.
+
+## Phase 14: our own MRI tumour model (2026-12-22, branch `mri-seg`, not in the app)
+Plan and rules: `docs/MRI_MODEL_PLAN.md`. A 2.5D U-Net that outlines a glioma on one FLAIR series, trained on Kaggle on
+UTSW-Glioma (CC BY 4.0). Everything below is from tuning. **The final test has not been run yet.**
+- **Code:** `src/cxr/volume/segment.py`, `scripts/{prepare_mri_data,train_mri,score_mri}.py`, `configs/mri_seg.yaml`.
+  Split fixed before training in `configs/mri_seg_split.json`: 496 train, 50 validation, 70 test patients.
+- **Training:** 40 epochs; best validation Dice 0.901 (epoch 27, mean of 1 mm and 5 mm slices).
+- **Same scoring for both models**, 50 validation patients and 25 healthy people (Bonn, skull removed by SynthStrip):
+
+  | | Ours | Raidionics FLAIR (one fold) |
+  |---|---|---|
+  | Dice, 95% interval | 0.900 (0.871-0.925) | 0.908 (0.881-0.932) |
+  | Tumours found | 50 of 50 | 50 of 50 |
+  | False alarms on healthy people | 2 of 25 | 2 of 25 |
+  | Smallest tumour reported | 0.5 ml | 1 ml |
+
+  Raidionics was trained partly on BraTS 2023/2024. Neither its paper nor the UTSW page says whether UTSW patients were in
+  there; if so, its score is a little too high.
+- **Outside check, being prepared:** 18 ReMIND patients with a mask drawn on FLAIR. In ReMIND-094 SynthStrip cut away 31% of
+  the tumour, so skull removal can hide tumour at the edge of the brain.
+- **MedGemma CT/MRI baseline:** started on Kaggle, no numbers yet.
+
+### Review of the stopped parts (own branches, not merged)
+- **M, Raidionics check:** scans without contrast and "T1 FLAIR" went to the wrong model; now only a clear name is run.
+  Smallest tumour raised from 0.05 to 1 ml: 0.05 gave a false alarm in 15 of 25 healthy people, 1 ml in 2. That was with
+  SynthStrip in front; Part M's own rim filter has not been scored.
+- **N, CT nodule detector:** monai 1.6 cannot be imported with torch 2.16, which also broke the findings page; both fixed.
+  Accuracy unknown: plan for a fair score in `docs/CT_SCORE_PLAN.md`.
