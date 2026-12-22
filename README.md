@@ -1,9 +1,10 @@
-# AvicennaX: chest X-ray reading assistant (research prototype)
+# AvicennaX AI: reading assistant for chest X-rays, with experimental CT and MRI (research prototype)
 
 [![CI](https://github.com/k-obloberdiyev/ChestX-Ray/actions/workflows/ci.yml/badge.svg)](https://github.com/k-obloberdiyev/ChestX-Ray/actions/workflows/ci.yml)
 
 A web app that shows a radiologist what a public chest X-ray model sees in an image: scores for 18 findings,
-a Grad-CAM heatmap, and a report for the doctor to edit and approve. Built with **FastAPI**, **PyTorch**,
+a Grad-CAM heatmap, and a report for the doctor to check and approve. It also opens chest CT and brain MRI (experimental) and
+marks places to look at. Built with **FastAPI**, **PyTorch**,
 **TorchXRayVision**, **React** and **SQLite**. The interface is in Uzbek, Russian and English.
 
 > [!WARNING]
@@ -147,9 +148,24 @@ backend/services/               workflows: analyse and save a scan, build the re
   pneumonia and others). If a [Qwen](https://ollama.com/library/qwen2.5) model is running locally in Ollama, it words the answer; otherwise the
   protocol text is shown. The summaries have not been checked by a clinician for this project.
 * **Image formats:** PNG, JPEG, WebP, BMP, TIFF, DICOM (`.dcm`) and PDF. DICOM files that are not a single plain X-ray
-  (MRI, CT, several frames) are refused. Why MRI is not supported, and how it could be tested: [docs/MRI_PLAN.md](docs/MRI_PLAN.md).
+  (MRI, CT, several frames) are refused on the X-ray page; CT and MRI have their own upload (below).
 * **Storage:** SQLite, with images as files on disk.
 * **Frontend:** React 19, Vite 8, Tailwind CSS 4.
+
+### Chest CT and brain MRI (experimental)
+
+Upload a series as DICOM files, a folder, a `.zip` or NIfTI. The app shows the slices, and a small detector marks places to look at.
+A mark is not a diagnosis, and no mark does not mean the scan is normal.
+
+| Scan | Detector | Measured on public scans it was not trained on |
+|---|---|---|
+| Chest CT | MONAI lung nodule detector | 87% of nodules found, 0.23 wrong marks per scan; same hospitals as its training data, so another hospital may score lower ([docs/NODULE_DETECTOR.md](docs/NODULE_DETECTOR.md)) |
+| Brain MRI, FLAIR only | Raidionics tumour segmentation | 17 of 18 tumours marked; false alarm in 4 of 60 healthy people ([docs/MRI_CHECKER.md](docs/MRI_CHECKER.md)) |
+
+- Other MRI sequences get no answer from the detector, never "no tumour".
+- With MedGemma on, the doctor can ask questions about the slices. MedGemma alone misses most nodules, so for the nodule and tumour
+  questions its answer is shown next to the detector's marks, with a warning when they disagree.
+- Download the detectors with `python scripts/fetch_models.py` and `python scripts/fetch_mri_model.py`. The app works without them.
 
 ---
 
