@@ -66,8 +66,12 @@ def yes_no_messages(question: str, image: Image.Image, system_prompt: str) -> li
 def translation_messages(text: str, language: str, glossary: Mapping[str, str] | None = None) -> list[dict]:
     """Text-only request: translate an English answer. No image, so it cannot add new findings.
     glossary: {English term: translation}; the terms found in the text are given to the model."""
-    terms = "; ".join(f"{en} = {other}" for en, other in (glossary or {}).items()
-                      if re.search(rf"\b{re.escape(en)}(e?s)?\b", text, re.IGNORECASE))
+    terms, rest = [], text
+    for en in sorted(glossary or {}, key=len, reverse=True):  # longest first, so "mass effect" does not count as a mass
+        rest, found = re.subn(rf"\b{re.escape(en)}(e?s)?\b", " ", rest, flags=re.IGNORECASE)
+        if found:
+            terms.append(f"{en} = {glossary[en]}")
+    terms = "; ".join(terms)
     return [{"role": "user", "content": [_text(
         f"Translate this radiology text into {language}. Keep the meaning, every negation and every "
         f"left/right exactly. {f'Use these terms: {terms}. ' if terms else ''}Output only the translation.\n\n{text}")]}]
@@ -78,15 +82,20 @@ def _numbers(text: str) -> list[str]:
 
 
 def translation_is_safe(english: str, translated: str, rules: Mapping) -> bool:
-    """Did sides, numbers and negations survive, and is every word translated? rules: chat.yaml `translation`.
+    """Did sides, sizes, numbers and negations survive, and is every word translated? rules: chat.yaml `translation`.
     It cannot prove a translation right; it catches the mistakes that change a finding."""
     def count(pattern: str, text: str) -> int:
         return len(re.findall(pattern, text, re.IGNORECASE))
 
+    def sides(text: str, language: int) -> list[int]:
+        return [side for _, side in sorted((m.start(), side) for side, pair in enumerate(rules["sides"])
+                                           for m in re.finditer(pair[language], text, re.IGNORECASE))]
+
     said_no, says_no = rules["negation"]
     return (bool(translated) and not re.search(rules["foreign"], translated)
             and _numbers(english) == _numbers(translated)
-            and all(count(en, english) == count(other, translated) for en, other in rules["must_keep"])
+            and sides(english, 0) == sides(translated, 1)
+            and all(bool(count(en, english)) == bool(count(other, translated)) for en, other in rules["sizes"])
             and bool(count(said_no, english)) == bool(
                 count(says_no, re.sub(rules["not_negation"], "", translated, flags=re.IGNORECASE))))
 
@@ -99,7 +108,7 @@ def translate(ask: Callable[[list[dict]], Iterable[str]], text: str, language: s
             yield part
             continue
         translated = "".join(ask(translation_messages(part, language, rules["glossary"]))).strip()
-        yield translated if translation_is_safe(part, translated, rules) else part
+        yield translated[:1].upper() + translated[1:] if translation_is_safe(part, translated, rules) else part
 
 
 def hide_thinking(pieces: Iterable[str], markers: Sequence[Sequence[str]]) -> Iterator[str]:

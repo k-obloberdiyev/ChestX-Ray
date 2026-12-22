@@ -14,13 +14,17 @@ languages: {uz: "Uzbek (Latin script)", ru: Russian}   # English needs no transl
 answer_languages: [en, ru]
 # Translation is done sentence by sentence. In a Kaggle test (2026-12-23) MedGemma 1.5 wrote "lung" for liver, "frontal"
 # for parietal and "pneumonitis" for atelectasis; given the right terms it did not. It gets those found in the sentence.
-# must_keep: a pattern in the English and its pattern in the translation must be found equally often, `negation` in
-# both or in neither. A sentence that fails, or that keeps foreign words, is shown in English (cxr.vlm.chat.translate).
+# Pairs are [English pattern, pattern in the translation]. sides: the same sides in the same order ("right denser than
+# left" once came back reversed); sizes and negation: in both or in neither. A sentence that fails, or that keeps
+# foreign words, is shown in English (cxr.vlm.chat.translate).
 translation:
   ru:
-    must_keep:
+    sides:
       - ['\bleft\b', '\bлев\w*|\bслева\b|\bвлево\b']
       - ['\bright\b', '\bправ(?!ил)\w*|\bсправа\b|\bвправо\b']
+    sizes:
+      - ['\b(small|smaller|tiny)\b', '\b(небольш|мал|меньш|мелк|крошечн)\w*']
+      - ['\b(large|larger)\b', '\b(больш|крупн)(?!ого мозга)\w*']
     negation: ['\b(no|not|without|absent|absence|never)\b', '\b(нет|не|без|ни)\b|\bотсутств\w*']
     not_negation: '\bбез (особенностей|изменений|патологи\w*)'   # unremarkable, clear
     foreign: '[a-z]{4,}|[^\W\d_A-Za-z\u0400-\u04FF]'
@@ -30,6 +34,7 @@ translation:
       opacities: затемнения
       nodule: узел
       mass: объёмное образование
+      mass lesion: объёмное образование
       lesion: очаг
       pleural effusion: плевральный выпот
       effusion: выпот
@@ -70,6 +75,9 @@ translation:
       mass effect: масс-эффект
       edema: отёк
       brain parenchyma: вещество мозга
+      gray matter: серое вещество
+      T2-weighted: Т2-взвешенный
+      enlarged: увеличен
       brainstem: ствол мозга
       cerebellum: мозжечок
       cerebellar hemisphere: полушарие мозжечка
@@ -82,7 +90,7 @@ translation:
       middle lobe: средняя доля
       lower lobe: нижняя доля
       orbit: глазница
-      paranasal sinus: околоносовая пазуха
+      paranasal sinuses: околоносовые пазухи
       mastoid air cell: ячейка сосцевидного отростка
       calvarium: свод черепа
       skull base: основание черепа

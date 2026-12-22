@@ -216,6 +216,9 @@ RU = CFG["translation"]["ru"]
     ("There is a pneumothorax.", "Пневмоторакса нет.", False),
     ("The right heart border is obscured.", "Контур сердца не виден.", False),
     ("The left lung is clear.", "Правое лёгкое без изменений.", False),
+    ("The right lung appears somewhat denser than the left.", "Левое лёгкое выглядит немного плотнее правого.", False),
+    ("There is a small nodule.", "Узел.", False),
+    ("A mass in the left cerebral hemisphere.", "Образование в левом полушарии большого мозга.", True),
     ("Best seen on slice 55.", "Лучше всего виден на срезе 56.", False),
     ("A small opacity.", "Небольшая оclusio.", False),
     ("The cardiac silhouette is enlarged.", "Сердечная silhouette увеличена.", False),
@@ -235,6 +238,7 @@ def test_translate_keeps_an_unsafe_sentence_in_english():
     text = "The liver is normal.\nA mass on the right."
     assert "".join(translate(ask, text, "Russian", RU)) == "Печень в норме.\nA mass on the right."
     assert "liver = печень" in asked[0] and "spleen" not in asked[0]
+    assert "mass = " not in translation_messages("There is mass effect.", "Russian", RU["glossary"])[0]["content"][0]["text"]
 
 
 def test_thinking_markers_are_configured():
