@@ -16,6 +16,14 @@ questions:
   - {id: cardiomegaly, compare: false}
   - {id: change, compare: true}
 languages: [en, ru]
+# With --studies <dir> (scripts/fetch_demo_studies.py): the CT/MRI demo studies. Upload, wait for the detector, then
+# these ready-made questions of configs/volume.yaml in every language. A folder that is not there is left out.
+studies:
+  - {name: chest_ct_nodule, modality: CT, questions: [ct_describe, ct_nodule]}
+  - {name: chest_ct_normal, modality: CT, questions: [ct_nodule]}
+  - {name: brain_mri_tumour_flair, modality: MR, questions: [mr_describe, mr_mass]}
+  - {name: brain_mri_normal, modality: MR, questions: [mr_mass]}
+findings_timeout: 2400      # seconds to wait for a detector
 chexbert: true              # load CheXbert for the answer check, as the app does; false: "not_checked"
 server:
   port: 8011                # serve_vlm.py in remote mode, on 127.0.0.1 only

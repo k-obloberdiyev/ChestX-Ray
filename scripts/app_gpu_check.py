@@ -1,6 +1,7 @@
 """Does the web app work with the real model? Upload, draft report and X-ray chat, end to end, on a GPU.
 
     python scripts/app_gpu_check.py --data-root <IU X-ray folder> --out <dir> [--mode local|remote|both] [--n 5]
+    ... --studies <demo studies>                           # also the CT/MRI pages: upload, detector, study chat
     python scripts/app_gpu_check.py --debug --out <dir>    # tiny random model on the CPU, test fixtures
 
 The app runs in this process under FastAPI's TestClient, startup included, so the model loads exactly as it does
@@ -208,7 +209,10 @@ def run_mode(mode: str, cfg: dict, cases: list[dict], args, work: Path) -> dict:
             os.environ["AVICENNA_VLM_MODEL"] = DRAFTER.vlm_cfg["debug_model_id"]
             DRAFTER.vlm_cfg["dtype"] = "float32"  # what the CPU tests use
             DRAFTER.cfg["adapter"] = str(work / "no-adapter")  # never a real adapter on the tiny model
+            from backend.services.study_chat import STUDY_CHAT
+
             DRAFTER.vlm_cfg["max_new_tokens"] = CHAT.cfg["max_new_tokens"] = cfg["max_new_tokens"]
+            STUDY_CHAT.cfg["max_new_tokens"], STUDY_CHAT.cfg["max_slices"] = cfg["max_new_tokens"], 2
             CHAT.cfg["yes_cutoffs"] = str(debug_cutoffs(work, DRAFTER.vlm_cfg["debug_model_id"], CHAT.prompt_hash))
 
         t0 = time.perf_counter()
@@ -227,6 +231,9 @@ def run_mode(mode: str, cfg: dict, cases: list[dict], args, work: Path) -> dict:
                                      ("available", "reason", "remote", "check_available", "check_reason", "languages")}
             for i, case in enumerate(cases):
                 run_case(client, i, case, cfg, CHAT, result["calls"])
+            for study in cfg["studies"] if args.studies else []:
+                if (args.studies / study["name"]).is_dir():
+                    run_study(client, args.studies / study["name"], study, cfg, CHAT.drafter.vlm, result["calls"])
     except Exception as e:  # noqa: BLE001 -- recorded: a failed mode must not hide the other mode's results
         result["error"] = f"{type(e).__name__}: {e}"
     finally:
@@ -309,8 +316,38 @@ def run_case(client, i: int, case: dict, cfg: dict, chat, calls: list[dict]) -> 
             record("chat", lambda body=body: ask(client, body), question=q["id"], lang=lang, compare=q["compare"])
 
 
-def ask(client, body: dict) -> dict:
-    with client.stream("POST", "/api/xray-chat", json=body) as res:
+def run_study(client, folder: Path, study: dict, cfg: dict, vlm, calls: list[dict]) -> None:
+    """One CT or MRI demo study: upload, the detector in the background, then the study chat."""
+    from backend.services.study_chat import STUDY_CHAT
+
+    paths = [p for p in sorted(folder.rglob("*")) if p.name.lower().endswith((".dcm", ".nii", ".nii.gz", ".zip"))]
+    data = {"first_name": "Demo", "last_name": study["name"], "modality": study["modality"],
+            **{k: str(v) for k, v in cfg["patient"].items()}}
+    t0 = time.perf_counter()
+    res = client.post("/api/studies", files=[("files", (p.name, p.read_bytes())) for p in paths], data=data)
+    body = res.json() if res.status_code == 200 else {}
+    calls.append({"case": study["name"], "kind": "study_upload", "status": res.status_code, "model_calls": [],
+                  "latency_s": round(time.perf_counter() - t0, 3), "detail": None if body else res.text[:300]})
+    if not body:
+        return
+    t0, found = time.perf_counter(), {"status": "pending"}
+    while found["status"] == "pending" and time.perf_counter() - t0 < cfg["findings_timeout"]:
+        found = client.get(f"/api/studies/{body['study_id']}/findings").json()
+        time.sleep(0.5)
+    calls.append({"case": study["name"], "kind": "findings", "status": 200, "model_calls": [],
+                  "latency_s": round(time.perf_counter() - t0, 3), "findings": found})
+    for question in study["questions"]:
+        for lang in cfg["languages"]:
+            start, t0 = len(vlm.calls), time.perf_counter()
+            row = ask(client, {"patient_id": body["patient_id"], "study_id": body["study_id"], "lang": lang, "remote_ok": True,
+                               "history": [{"role": "user", "text": STUDY_CHAT.questions[question]["text"][lang],
+                                            "question_id": question}]}, "/api/study-chat")
+            calls.append({"case": study["name"], "kind": "study_chat", "question": question, "lang": lang, **row,
+                          "latency_s": round(time.perf_counter() - t0, 3), "model_calls": vlm.calls[start:]})
+
+
+def ask(client, body: dict, route: str = "/api/xray-chat") -> dict:
+    with client.stream("POST", route, json=body) as res:
         if res.status_code != 200:
             res.read()
             return {"status": res.status_code, "detail": res.text[:300]}
@@ -321,16 +358,20 @@ def ask(client, body: dict) -> dict:
             "text_events": sum(e["type"] == "text" for e in events), "answer": joined["text"],
             "translation": joined["translation"] or None,
             "check": {k: v for k, v in first["check"].items() if k != "type"} if "check" in first else None,
+            "detector": {k: v for k, v in first["detector"].items() if k != "type"} if "detector" in first else None,
             "yes_no": {k: v for k, v in first["yes_no"].items() if k != "type"} if "yes_no" in first else None,
             "error": first["error"]["message"] if "error" in first else None}
 
 
 # ---------------------------------------------------------------- report
 
+KINDS = ("upload", "draft", "chat", "study_upload", "findings", "study_chat")
+
+
 def summarize(result: dict) -> dict:
     calls = result["calls"]
     out = {}
-    for kind in ("upload", "draft", "chat"):
+    for kind in KINDS:
         rows = [c for c in calls if c["kind"] == kind]
         lat = [c["latency_s"] for c in rows if c.get("status") == 200]
         out[kind] = {"n": len(rows), "status": dict(Counter(str(c.get("status")) for c in rows)),
@@ -379,7 +420,7 @@ def write_summary(path: Path, results: dict) -> None:
             f"nvidia-smi peak {gpu['peak_used_mib']} MiB"),
             "", "| call | n | status | median s | max s |", "|---|---|---|---|---|",
             *[f"| {k} | {s[k]['n']} | {s[k]['status']} | {s[k]['latency_median_s']} | {s[k]['latency_max_s']} |"
-              for k in ("upload", "draft", "chat")],
+              for k in KINDS if s[k]["n"]],
             "", f"- drafts: {d['with_report']} with a report, {d['with_boxes']} with boxes, {d['with_flags']} with flags",
             (f"- chat events: done {c['done']}, error {c['error']}, check {c['check']} {c['check_status']}, "
             f"yes_no {c['yes_no']}, translation {c['translation']}"),
@@ -394,6 +435,16 @@ def write_summary(path: Path, results: dict) -> None:
             if r.get("yes_no"):
                 lines.append(f"  - tuned yes/no: {r['yes_no']}")
             lines.append("")
+        for r in mode["calls"]:
+            if r["kind"] == "findings":
+                marks = [f"slice {i['slice'] + 1}, {i['size_mm']} mm" for i in r["findings"].get("items", [])]
+                lines += [f"### {r['case']}: detector {r['findings']['status']} in {r['latency_s']} s", f"{marks}", ""]
+            elif r["kind"] == "study_chat":
+                lines += [f"**{r['question']} ({r['lang']}, {r['latency_s']} s)** {r.get('answer') or r.get('detail')}"]
+                lines += [f"  - ru: {r['translation']}"] if r.get("translation") else []
+                lines += [f"  - detector check: {r['detector']}"] if r.get("detector") else []
+                lines += [f"  - error: {r['error']}"] if r.get("error") else []
+                lines.append("")
     path.write_text("\n".join(lines))
 
 
@@ -401,6 +452,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=ROOT / "configs" / "app_gpu_check.yaml")
     ap.add_argument("--data-root", type=Path, help="IU X-ray folder with indiana_reports.csv (default: configs/data.yaml)")
+    ap.add_argument("--studies", type=Path, help="folder of scripts/fetch_demo_studies.py: also check the CT/MRI pages")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--mode", choices=["local", "remote", "both"], default="both")
     ap.add_argument("--n", type=int, help="override n_images")
