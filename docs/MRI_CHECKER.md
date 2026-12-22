@@ -34,7 +34,7 @@ investors. Research only: its output is a hint for MedGemma and the doctor, neve
   specificity: **these models over-call.** Always report a normal-brain result next to a tumour result.
 - Our normal demo (AOMIC sub-0001) is a T1w without contrast, neither FLAIR nor T1c: running either model on it is
   off-distribution, a smoke test only. A fair specificity check needs normal FLAIR / T1c brains outside BraTS
-  (for example IXI has T2/PD, not FLAIR; OpenNeuro FLAIR sets exist): **not measured yet.**
+  (for example IXI has T2/PD, not FLAIR). For FLAIR it is measured below, on OpenNeuro ds004199; for T1c it is not.
 - We run one fold, not the five-fold ensemble, and replace Raidionics' brain-mask model with a cheap head mask:
   our numbers are below the paper's.
 
@@ -74,8 +74,24 @@ SOURCES.md gives slices 24-48 of 60 for FLAIR and 85-123 of 192 for T1c, 1-based
 sampled slices. **This is not accuracy:** the patient is very likely in the training data (BraTS). The forced FLAIR
 run shows why the sequence gate matters: on the wrong sequence the model marks normal tissue.
 
+## Scores of the check as the app runs it (2026-12-22)
+
+`scripts/score_tumour_app.py`, rule fixed beforehand in `configs/mri_seg.yaml`: whole heads, our rim filter, marks of 1 ml
+or more, at most 3. FLAIR model only.
+
+| | Result |
+|---|---|
+| Healthy people with a false mark, tuning (Bonn ds004199) | 2 of 25 |
+| Healthy people with a false mark, test, scored once | **4 of 60** (limit 6) |
+| Patients of another hospital with the tumour marked (ReMIND, centre in it or within 10 mm) | **17 of 18** |
+| Wrong marks in those patients | 1 in all 18 |
+
+- The 18 were chosen because doctors had drawn a tumour on their FLAIR scan; the model may have seen patients of this hospital.
+- A mark shows where to look. The size and volume are rough: on these patients the outline matched the doctors' only
+  moderately (Dice 0.64, measured with a separate brain mask, `PROGRESS.md` Phase 14).
+- **The T1C model is switched off** (`tumour.sequences`): its false alarms on healthy brains have not been measured.
+
 ## Not checked
-- Specificity on normal FLAIR / T1c brains outside BraTS, sensitivity on tumours outside BraTS: not measured.
 - Small lesions (metastases under 1 cm), post-operative scans, non-axial or very thick-slice series.
 - Whether series descriptions in real uploads name the sequence (Raidionics has a 42 MB sequence classifier we
   did not add).

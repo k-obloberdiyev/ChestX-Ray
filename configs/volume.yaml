@@ -377,7 +377,7 @@ tumour:
   # what overlaps a brain mask from an 87 MB model; we instead drop components lying wholly in the outer rim of
   # the head (scalp, fat, eyes), a cheap stand-in, see tumour.py.
   # 1 ml, not the paper's 0.05: with 0.05 the FLAIR model raised a false alarm in 15 of 25 healthy people, with 1 ml
-  # in 2 of 25 (2026-12-22, with a real brain mask; the rim filter here was not scored). Not measured for T1c.
+  # in 2 of 25; with this section exactly, 2 of 25 and then 4 of 60 test people (docs/MRI_CHECKER.md). Not for T1c.
   min_volume_ml: 1.0
   min_slices: 2
   rim_mm: 8
