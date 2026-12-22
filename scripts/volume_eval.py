@@ -2,16 +2,18 @@
 
     python scripts/volume_eval.py --task ct --ct-root <LUNA16 folder> --out <dir>
     python scripts/volume_eval.py --task mri --tumour-root <BraTS 2020> --normal-root <IXI T2> <IXI T1> --out <dir>
-    python scripts/volume_eval.py --debug ...      # 20 cases, one wording, few slices, the tiny model on the CPU
+    python scripts/volume_eval.py --debug ...      # 20 cases, two wordings, few slices, the tiny model on the CPU
 
 Forced choice, as scripts/chat_eval.py does for X-rays, with the exact request the app sends (cxr.vlm.volume_chat:
 its system prompt and intro, each slice followed by "SLICE n of N", the question, "Answer with one word: yes or
-no."). The score is P(yes) / (P(yes) + P(no)) read from the model's first answer token. The question is the same for every scan, so a model that ignores the slices
+no."). The score is P(yes) / (P(yes) + P(no)) read from the model's first answer token; for a wording average, the
+mean of that over the wordings. The questions are the same for every scan, so a model that ignores the slices
 scores an AUC of exactly 0.50.
 
 The protocol in configs/volume_eval.yaml was fixed before any run: a seeded split into a tuning set and a
-held-out set; a small grid (question wording, MRI series, number of slices) and the yes/no cut-off chosen on the
-tuning set only; the chosen setting scored once on the held-out set, next to two controls:
+held-out set; a small grid (question wording or an average of the best wordings, MRI series, slice choice "even"
+or "region", number of slices) and the yes/no cut-off chosen on the tuning set only; the chosen setting scored once
+on the held-out set, next to two controls:
 - blank volume: black slices with the same captions. One P(yes); a constant score has an AUC of 0.50.
 - another patient's volume: each held-out question asked about a different patient's scan (a seeded
   derangement). The question is identical for everyone, so that answer is exactly the other patient's own
@@ -19,10 +21,13 @@ tuning set only; the chosen setting scored once on the held-out set, next to two
 Also time and peak GPU memory per question at every number of slices tried.
 
 Writes rows.csv (one line per question, saved as it goes), results.json and cutoff.json per task; cutoff.json has
-the shape of configs/volume_cutoffs.json.
+the shape of configs/volume_cutoffs.json, with the app's own request fingerprint for the chosen slice choice (null
+when the app cannot send it) and, for a wording average, the list of wordings instead of one question, so it can
+never match a request it was not fitted on. No detector is scored here: see configs/volume_eval.yaml.
 """
 import argparse
 import hashlib
+import inspect
 import json
 import random
 import re
@@ -86,8 +91,27 @@ def local_medgemma_rgb(vol: Volume, i: int, cfg: dict) -> Image.Image:
     return Image.fromarray(rgb)
 
 
+SLICE_CHOICES = ("even", "region")
+
+
+def region_chat_slices():
+    """cxr.volume.regions.chat_slices (docs/ACCURACY_PLAN.md, Part R), imported only when "region" is tried.
+
+    The contract: chat_slices(series, max_slices, focus=(), cfg=None) -> sorted unique 0-based indices, at most
+    max_slices, spread evenly over the slices that hold the organ (lungs on CT, brain on MR), the whole scan when the
+    organ is not found. The app's shown_slices calls the same function, so the eval sees what the app shows.
+    """
+    try:
+        from cxr.volume.regions import chat_slices
+    except ImportError as e:
+        raise SystemExit("slice choice 'region' needs cxr.volume.regions.chat_slices (docs/ACCURACY_PLAN.md, Part R), "
+                         f"which this code lacks ({e}). Update the code, or run with --slice-choice even.") from None
+    return chat_slices
+
+
 class Encoder:
-    """volume + slice index -> RGB image, through cxr.volume if it works here, else the local copy."""
+    """volume + slice index -> RGB image, through cxr.volume if it works here, else the local copy. Also which
+    slices are shown: "even" (an even spread over the whole scan) or "region" (the organ's slices, Part R)."""
 
     def __init__(self, cfg: dict, prefer_package: bool = True):
         self.cfg, self.backend, self._pkg = cfg, "local", None
@@ -101,28 +125,47 @@ class Encoder:
     def pick(self, n: int, max_slices: int) -> list[int]:
         return self._pkg.pick_slices(n, max_slices) if self._pkg else local_pick_slices(n, max_slices)
 
+    @staticmethod
+    def series(vol: Volume):
+        """The cxr.volume.Series of a Volume: only pixels, modality and spacing, as the app's loader gives them."""
+        from cxr.volume import Series
+
+        return Series(uid="eval", modality=vol.modality, description="", body_part="", pixels=vol.pixels,
+                      spacing=vol.spacing, source="nifti", orientation="axial")
+
+    def choose(self, vol: Volume, max_slices: int, choice: str = "even") -> list[int]:
+        """0-based indices of the slices shown, by slice choice."""
+        if choice == "even":
+            return self.pick(vol.pixels.shape[0], max_slices)
+        if choice == "region":
+            picked = [int(i) for i in region_chat_slices()(self.series(vol), max_slices)]
+            if not picked or len(picked) > max_slices or picked != sorted(set(picked)):
+                raise RuntimeError(f"chat_slices broke its contract: {picked[:5]}... for max_slices {max_slices}")
+            return picked
+        raise ValueError(f"unknown slice choice {choice!r}; use one of {SLICE_CHOICES}")
+
     def rgb(self, vol: Volume, i: int) -> Image.Image:
         if self._pkg:
             try:
-                series = self._pkg.Series(uid="eval", modality=vol.modality, description="", body_part="",
-                                          pixels=vol.pixels, spacing=vol.spacing, source="nifti")
-                return self._pkg.medgemma_rgb(series, i)
+                return self._pkg.medgemma_rgb(self.series(vol), i)
             except Exception as e:  # noqa: BLE001 -- e.g. its config is missing; fall back and say so
                 print(f"cxr.volume.medgemma_rgb failed ({type(e).__name__}: {e}); using the local copy", flush=True)
                 self._pkg, self.backend = None, "local"
         return local_medgemma_rgb(vol, i, self.cfg)
 
-    def images(self, vol: Volume, max_slices: int, caption: str) -> list[tuple[str, Image.Image]]:
+    def images(self, vol: Volume, max_slices: int, caption: str, choice: str = "even") -> list[tuple[str, Image.Image]]:
         n = vol.pixels.shape[0]
-        return [(caption.format(n=i + 1, total=n), self.rgb(vol, i)) for i in self.pick(n, max_slices)]
+        return [(caption.format(n=i + 1, total=n), self.rgb(vol, i)) for i in self.choose(vol, max_slices, choice)]
 
-
-def blank_images(n_total: int, max_slices: int, size: tuple[int, int], caption: str,
-                 pick=local_pick_slices) -> list[tuple[str, Image.Image]]:
-    """Black slices with the captions a real volume of n_total slices would get. Air (-1024 HU) in all three CT
-    windows and zero in an MR stretch both encode to black, so this is the blank volume in either encoding."""
-    black = Image.new("RGB", size, "black")
-    return [(caption.format(n=i + 1, total=n_total), black) for i in pick(n_total, max_slices)]
+    def blank(self, modality: str, n_total: int, max_slices: int, size: tuple[int, int], caption: str,
+              choice: str = "even") -> list[tuple[str, Image.Image]]:
+        """Black slices captioned as `choice` would pick them from a blank scan of n_total slices. The indices come
+        from a small blank volume (air for CT, zero for MR): the region rule finds no organ there and, by its
+        contract, falls back to the whole scan, as it would in the app."""
+        tiny = Volume(np.full((n_total, 16, 16), -1024.0 if modality == "CT" else 0.0, np.float32), modality,
+                      (1.0, 1.0, 1.0))
+        black = Image.new("RGB", size, "black")
+        return [(caption.format(n=i + 1, total=n_total), black) for i in self.choose(tiny, max_slices, choice)]
 
 
 # ---------------------------------------------------------------- the request, exactly as the app sends it
@@ -161,6 +204,36 @@ def request_tools():
         return volume_yes_no_messages, request_sha256, CAPTION, "cxr.vlm.volume_chat"
     except ImportError:
         return local_volume_yes_no_messages, local_request_sha256, LOCAL_CAPTION, "local copy"
+
+
+def _volume_chat():
+    try:
+        import cxr.vlm.volume_chat as vc
+        return vc
+    except ImportError:
+        return None
+
+
+def app_fingerprints(system: str, intro: str, choices, module=None) -> tuple[dict[str, str | None], str]:
+    """({slice choice: the app's own request fingerprint for it, or None}, the app's slice choice).
+
+    The fingerprint always comes from the app's request_sha256, so a cut-off can never carry a hash the app would
+    not compute. The slice rule is part of it (docs/ACCURACY_PLAN.md): if request_sha256 takes `slice_rule=`, each
+    choice gets its own; if not, only the app's own choice can be used there, and the other gets None (a cut-off
+    fitted on it is written, marked not for the app, and never matches). The app's choice is its SLICE_RULE
+    constant when it declares one; otherwise "even" while its fingerprint is still the pre-region formula
+    (local_request_sha256), and "region" once it changed, as the contract requires of Part R.
+    """
+    vc = module if module is not None else _volume_chat()
+    fp = getattr(vc, "request_sha256", None) or local_request_sha256
+    declared = getattr(vc, "SLICE_RULE", None)
+    if declared in SLICE_CHOICES:
+        app = declared
+    else:
+        app = "even" if fp(system, intro) == local_request_sha256(system, intro) else "region"
+    takes_rule = "slice_rule" in inspect.signature(fp).parameters
+    return {c: fp(system, intro, slice_rule=c) if takes_rule else (fp(system, intro) if c == app else None)
+            for c in choices}, app
 
 
 @dataclass
@@ -367,19 +440,80 @@ def derangement(n: int, seed: int) -> list[int]:
             return perm
 
 
-def best_setting(table: pd.DataFrame, keys: list[str]) -> dict:
-    """The setting with the highest tuning AUC. Settings with an out-of-memory question are out. A tie goes to
-    fewer slices (faster), then to the earlier wording in the config."""
-    rows = []
-    for values, group in table.groupby(keys, sort=False, dropna=False):
-        if group["p_yes"].isna().any():
-            continue
-        rows.append({**dict(zip(keys, values if isinstance(values, tuple) else (values,), strict=True)),
-                     "auc": auc(group["label"], group["p_yes"]), "order": group["order"].min()})
-    if not rows:
+def setting_scores(table: pd.DataFrame, setting: dict, stage: str = "tune") -> pd.DataFrame:
+    """One row per case for a setting {series, questions, slice_choice, max_slices}: its score is the mean P(yes)
+    over the setting's wordings (one wording: its own P(yes)), NaN when any of them ran out of memory. Only cases
+    asked every wording count."""
+    t = table
+    sub = t[(t["stage"] == stage) & (t["series"] == setting["series"]) & (t["slice_choice"] == setting["slice_choice"])
+            & (t["max_slices"] == setting["max_slices"]) & t["question"].isin(setting["questions"])]
+    if sub.empty:
+        return pd.DataFrame(columns=["case_id", "label", "p_yes", "seconds", "oom", "max_diameter_mm"])
+    out = sub.groupby("case_id", sort=False).agg(
+        label=("label", "first"), p_yes=("p_yes", "mean"), seconds=("seconds", "sum"), oom=("oom", "any"),
+        n=("question", "nunique"), max_diameter_mm=("max_diameter_mm", "first")).reset_index()
+    out.loc[out["oom"].astype(bool), "p_yes"] = np.nan
+    return out[out["n"] == len(setting["questions"])].drop(columns="n")
+
+
+def score_setting(table: pd.DataFrame, setting: dict, stage: str = "tune") -> dict:
+    """The setting with its tuning AUC; out of memory (or never asked) gives oom=True and no AUC."""
+    sc = setting_scores(table, setting, stage)
+    oom = sc.empty or bool(sc["oom"].any())
+    return {**setting, "questions": tuple(setting["questions"]),
+            "auc": float("nan") if oom else auc(sc["label"], sc["p_yes"]), "oom": oom}
+
+
+def pick_best(candidates: list[dict], tie_break) -> dict:
+    """The candidate with the highest tuning AUC (to 6 digits); settings with an out-of-memory question are out.
+    tie_break(candidate) -> a sortable key, smaller wins: always the cheaper or the app's own option."""
+    ok = [c for c in candidates if not c["oom"] and not np.isnan(c["auc"])]
+    if not ok:
         raise RuntimeError("every setting ran out of memory")
-    best = min(rows, key=lambda r: (-round(r["auc"], 6), r.get("max_slices", 0), r["order"]))
-    return {k: best[k] for k in [*keys, "auc"]}
+    return min(ok, key=lambda c: (-round(c["auc"], 6), *tie_break(c)))
+
+
+def wording_candidates(table: pd.DataFrame, series_list: list, questions: list[str], choice: str, max_slices: int,
+                       top_k: list[int]) -> list[dict]:
+    """Stage A: each wording alone, and for every k in top_k the mean P(yes) of the k wordings with the best tuning
+    AUC (per series). Averaging asks the same slices k times with other words; if the wordings err differently, the
+    mean is steadier than any one of them. The k best are picked on tuning, so their tuning AUC is optimistic, like
+    every tuning number; only the held-out score counts."""
+    out = []
+    for series in series_list:
+        singles = [score_setting(table, {"series": series, "questions": (q,), "slice_choice": choice,
+                                         "max_slices": max_slices}) for q in questions]
+        out += singles
+        ranked = sorted((c for c in singles if not c["oom"]),
+                        key=lambda c: (-round(c["auc"], 6), questions.index(c["questions"][0])))
+        for k in sorted(set(top_k)):
+            if 2 <= k <= len(ranked):
+                top = {c["questions"][0] for c in ranked[:k]}
+                out.append(score_setting(table, {"series": series, "questions": tuple(q for q in questions if q in top),
+                                                 "slice_choice": choice, "max_slices": max_slices}))
+    return out
+
+
+def plan_slice_counts(others: list[int], base_seconds: float, base_slices: int, n_cases: int, n_wordings: int,
+                      reserve_cases: int, seconds_left: float | None) -> list[int]:
+    """Stage B's slice counts that fit the time left, smallest first, decided from timing alone.
+
+    The cost of a question grows about linearly with the slices (each adds 256 image tokens), so a count's cost is
+    estimated from the measured speed at base_slices. A count is kept only if, after it and the counts before it,
+    there is still time for `reserve_cases` held-out cases (the minimum per class, both classes, plus the controls)
+    at that count, with a 10% margin.
+    """
+    if seconds_left is None:
+        return sorted(others)
+    kept, spent = [], 0.0
+    for m in sorted(others):
+        per_case = base_seconds * m / base_slices * n_wordings
+        cost = n_cases * per_case
+        if spent + cost + 1.1 * reserve_cases * per_case > seconds_left:
+            break
+        kept.append(m)
+        spent += cost
+    return kept
 
 
 def verdict(held_auc: float, ci_low: float, control_aucs: dict[str, float], d: dict) -> str:
@@ -426,135 +560,206 @@ class Asker:
 # ---------------------------------------------------------------- one task
 
 def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, encoder: Encoder, load,
-             out: Path, opts: dict, request: Request, request_hash: str, caption: str) -> dict:
-    """Tune on split['tune'], fit the cut-off, score once on split['test']. load(case, series) -> Volume."""
+             out: Path, opts: dict, request: Request, fingerprints: dict[str, str | None], app_choice: str,
+             caption: str) -> dict:
+    """Tune on split['tune'], fit the cut-off, score once on split['test']. load(case, series) -> Volume.
+
+    Tuning order (configs/volume_eval.yaml): A. wordings (and series) at `wording_slices` with the app's slice
+    choice; S. the other slice choices with A's winner; B. the other numbers of slices with the winners of A and S.
+    """
     out.mkdir(parents=True, exist_ok=True)
     rows: list[dict] = []
-    system = request  # every question of this task goes out with the same fixed request
     questions = tcfg["questions"][:opts["n_questions"]]
     series_list = tcfg.get("series", ["volume"])  # CT has one series per LUNA16 scan
+    ws = opts["wording_slices"]
+    choices = opts["slice_choice"]
+    default = app_choice if app_choice in choices else choices[0]  # kept on a tie: its cut-off works in the app
 
-    def record(stage: str, case: dict, series, question: str, max_slices: int, vol: Volume | None, result: dict,
-               **extra):
+    def record(stage: str, case: dict, series, question: str, choice: str, max_slices: int, vol: Volume | None,
+               result: dict, **extra):
         rows.append({"stage": stage, "case_id": case["case_id"], "label": case["label"], "series": series,
                      "question": question, "order": questions.index(question) if question in questions else -1,
-                     "max_slices": max_slices, "n_slices": None if vol is None else int(vol.pixels.shape[0]),
-                     "max_diameter_mm": case.get("max_diameter_mm"),
-                     **result, **extra})
+                     "slice_choice": choice, "max_slices": max_slices,
+                     "n_slices": None if vol is None else int(vol.pixels.shape[0]),
+                     "max_diameter_mm": case.get("max_diameter_mm"), **result, **extra})
         pd.DataFrame(rows).to_csv(out / "rows.csv", index=False)  # saved as it goes: Kaggle sessions can end
+
+    def ask_all(stage: str, case: dict, setting: dict, vol: Volume | None, images, **extra) -> float:
+        """Every wording of the setting about the same slices; the case's score is their mean P(yes)."""
+        ps = []
+        for q in setting["questions"]:
+            res = ask(images, q, request)
+            record(stage, case, setting["series"], q, setting["slice_choice"], setting["max_slices"], vol, res,
+                   **extra)
+            ps.append(res["p_yes"])
+        return float(np.mean(ps))  # NaN if one ran out of memory
 
     def progress(stage: str, done: int, total: int) -> None:
         recent = [r["seconds"] for r in rows[-20:]]
         print(f"  [{task}] {stage} {done}/{total} cases ({np.mean(recent):.1f} s per question)", flush=True)
 
-    # 1. Tuning, stage A: every wording (and series) at the cheapest number of slices
+    def table() -> pd.DataFrame:
+        return pd.DataFrame(rows)
+
+    grid: list[dict] = []
+
+    def log_grid(stage: str, cands: list[dict]) -> None:
+        grid.extend({"stage": stage, "series": c["series"], "questions": list(c["questions"]),
+                     "slice_choice": c["slice_choice"], "max_slices": int(c["max_slices"]),
+                     "tuning_auc": None if c["oom"] else round(c["auc"], 3), "oom": c["oom"]} for c in cands)
+
+    # A. Every wording (and series) at the cheapest number of slices, with the app's slice choice
     n_slices_seen = []
     for k, case in enumerate(split["tune"], 1):
         for series in series_list:
             vol = load(case, series)
             n_slices_seen.append(vol.pixels.shape[0])
-            images = encoder.images(vol, opts["wording_slices"], caption)
-            for q in questions:
-                record("tune", case, series, q, opts["wording_slices"], vol, ask(images, q, system))
-        progress("tuning A", k, len(split["tune"]))
-    table = pd.DataFrame(rows)
-    stage_a = best_setting(table, ["series", "question"])
-    chosen_series, chosen_q = stage_a["series"], stage_a["question"]
-    print(f"  [{task}] best wording: {chosen_q!r} series {chosen_series} (tuning AUC {stage_a['auc']:.3f})", flush=True)
+            ask_all("tune", case, {"series": series, "questions": questions, "slice_choice": default,
+                                   "max_slices": ws}, vol, encoder.images(vol, ws, caption, default))
+        progress("tuning A (wordings)", k, len(split["tune"]))
+    cands = wording_candidates(table(), series_list, questions, default, ws, opts["top_k"])
+    log_grid("A", cands)
+    best = pick_best(cands, lambda c: (len(c["questions"]), series_list.index(c["series"]),
+                                       [questions.index(q) for q in c["questions"]]))
+    print(f"  [{task}] best wording: {list(best['questions'])} series {best['series']} "
+          f"(tuning AUC {best['auc']:.3f})", flush=True)
 
-    # 2. Tuning, stage B: that wording at every other number of slices
-    others = [m for m in opts["max_slices"] if m != opts["wording_slices"]]
+    # S. The other slice choices with that wording, at the same number of slices
+    others = [c for c in choices if c != default]
     if others:
         for k, case in enumerate(split["tune"], 1):
-            vol = load(case, chosen_series)
-            for m in others:
-                record("tune", case, chosen_series, chosen_q, m, vol,
-                       ask(encoder.images(vol, m, caption), chosen_q, system))
-            progress("tuning B", k, len(split["tune"]))
-    table = pd.DataFrame(rows)
-    tuned = table[(table["series"] == chosen_series) & (table["question"] == chosen_q)]
-    pick = best_setting(tuned, ["max_slices"])
-    chosen_m = int(pick["max_slices"])
-    fit = tuned[tuned["max_slices"] == chosen_m]
+            vol = load(case, best["series"])
+            for choice in others:
+                ask_all("tune", case, {**best, "slice_choice": choice}, vol, encoder.images(vol, ws, caption, choice))
+            progress("tuning S (slice choice)", k, len(split["tune"]))
+        cands_s = [best] + [score_setting(table(), {**best, "slice_choice": c}) for c in others]
+        log_grid("S", cands_s[1:])
+        best = pick_best(cands_s, lambda c: (c["slice_choice"] != default,))  # another choice must be strictly better
+    print(f"  [{task}] slice choice: {best['slice_choice']} (app: {app_choice}; tuning AUC {best['auc']:.3f})",
+          flush=True)
+
+    # B. That setting at every other number of slices that fits the time left
+    stage_a = table()
+    base_seconds = float(stage_a["seconds"].mean())
+    reserve = 2 * opts["min_test_per_class"] + opts["swap_check_cases"] + 1 + 2 * opts["n_source_check"]
+    wanted = [m for m in opts["max_slices"] if m != ws]
+    left = opts["deadline"] - time.time() if opts.get("deadline") else None
+    slice_counts = plan_slice_counts(wanted, base_seconds, ws, len(split["tune"]), len(best["questions"]), reserve, left)
+    skipped = [m for m in wanted if m not in slice_counts]
+    if skipped:
+        print(f"  [{task}] time budget: slice counts {skipped} not tried ({base_seconds:.0f} s per question at {ws})",
+              flush=True)
+    if slice_counts:
+        for k, case in enumerate(split["tune"], 1):
+            vol = load(case, best["series"])
+            for m in slice_counts:
+                ask_all("tune", case, {**best, "max_slices": m}, vol, encoder.images(vol, m, caption, best["slice_choice"]))
+            progress("tuning B (slices)", k, len(split["tune"]))
+    cands_b = [best] + [score_setting(table(), {**best, "max_slices": m}) for m in slice_counts]
+    log_grid("B", cands_b[1:])
+    chosen = pick_best(cands_b, lambda c: (c["max_slices"],))  # a tie goes to fewer slices (faster)
+    chosen_s, chosen_q, choice, chosen_m = (chosen["series"], list(chosen["questions"]), chosen["slice_choice"],
+                                            int(chosen["max_slices"]))
+    setting = {"series": chosen_s, "questions": tuple(chosen_q), "slice_choice": choice, "max_slices": chosen_m}
+    fit = setting_scores(table(), setting)
     from cxr.hybrid.consistency import youden_threshold
 
-    cutoff = round(youden_threshold(fit["label"], fit["p_yes"]), 6)
-    grid = [{"series": s, "question": q, "max_slices": int(m), "tuning_auc": round(auc(g["label"], g["p_yes"]), 3),
-             "oom": bool(g["oom"].any())}
-            for (s, q, m), g in table[table["stage"] == "tune"].groupby(["series", "question", "max_slices"],
-                                                                      sort=False, dropna=False)]
-    print(f"  [{task}] chosen: {chosen_m} slices, cut-off {cutoff} (tuning AUC {pick['auc']:.3f})", flush=True)
+    cutoff = round(youden_threshold(fit["label"].astype(int), fit["p_yes"]), 6)
+    print(f"  [{task}] chosen: {chosen_m} slices, {choice} slices, {len(chosen_q)} wording(s), cut-off {cutoff} "
+          f"(tuning AUC {chosen['auc']:.3f})", flush=True)
 
-    # 3. Timing only, at more slices than the grid
+    # Timing only, at more slices than the grid (one wording: seconds per question)
     for m in opts["timing_slices"]:
         for case in split["tune"][:opts["timing_cases"]]:
-            vol = load(case, chosen_series)
-            record("timing", case, chosen_series, chosen_q, m, vol, ask(encoder.images(vol, m, caption), chosen_q, system))
+            vol = load(case, chosen_s)
+            record("timing", case, chosen_s, chosen_q[0], choice, m, vol,
+                   ask(encoder.images(vol, m, caption, choice), chosen_q[0], request))
 
-    # 4. Held-out, once, with the chosen setting. A Kaggle session ends after 12 hours, so when the tuning speed says
+    # Held-out, once, with the chosen setting. A Kaggle session ends after 12 hours, so when the tuning speed says
     # the planned held-out set will not fit, fewer cases are used (equal per class). Decided from timing alone.
     test, vols_n = split["test"], []
     planned = len(test) // 2
     if opts.get("deadline"):
-        per_q = float(fit["seconds"].mean()) * 1.1
-        extra = opts["swap_check_cases"] + 2 * opts["n_source_check"] + 2
-        fits = int((opts["deadline"] - time.time()) / per_q) - extra
+        per_case = float(fit["seconds"].mean()) * 1.1  # every wording of the setting
+        extra = opts["swap_check_cases"] + 1 + 2 * opts["n_source_check"] / len(chosen_q) + 2
+        fits = int((opts["deadline"] - time.time()) / per_case - extra)
         if fits < len(test):
             k = min(planned, max(opts["min_test_per_class"], fits // 2))
             test = test[:k] + test[planned:planned + k]
-            print(f"  [{task}] time budget: held-out cut to {k} per class ({per_q:.0f} s per question)", flush=True)
+            print(f"  [{task}] time budget: held-out cut to {k} per class ({per_case:.0f} s per case)", flush=True)
+    held_rows = []
     for k, case in enumerate(test, 1):
-        vol = load(case, chosen_series)
+        vol = load(case, chosen_s)
         vols_n.append(vol.pixels.shape[0])
-        record("test", case, chosen_series, chosen_q, chosen_m, vol,
-               ask(encoder.images(vol, chosen_m, caption), chosen_q, system))
+        p = ask_all("test", case, setting, vol, encoder.images(vol, chosen_m, caption, choice))
+        held_rows.append({"case_id": case["case_id"], "label": case["label"], "p_yes": p,
+                          "max_diameter_mm": case.get("max_diameter_mm")})
         if k % 10 == 0 or k == len(test):
             progress("held-out", k, len(test))
-    held = pd.DataFrame([r for r in rows if r["stage"] == "test"])
+    held = pd.DataFrame(held_rows)
     y, p = held["label"].tolist(), held["p_yes"].tolist()
     held_auc = auc(y, p)
     lo, hi = bootstrap_auc(y, p, opts["bootstrap"], cfg["seed"])
 
     # Controls. Blank: black slices captioned like a volume of the median tuning length.
-    size = encoder.rgb(load(test[0], chosen_series), 0).size
+    size = encoder.rgb(load(test[0], chosen_s), 0).size
     blank_total = int(np.median(n_slices_seen))
-    blank = ask(blank_images(blank_total, chosen_m, size, caption, encoder.pick), chosen_q, system)
-    record("blank", {"case_id": "blank", "label": -1}, chosen_series, chosen_q, chosen_m, None, blank)
+    blank_p = ask_all("blank", {"case_id": "blank", "label": -1}, setting, None,
+                      encoder.blank(tcfg["modality"], blank_total, chosen_m, size, caption, choice))
     perm = derangement(len(test), cfg["seed"])
     swapped = [p[j] for j in perm]
     diffs = []
     for i in range(min(opts["swap_check_cases"], len(test))):
         other = test[perm[i]]
-        vol = load(other, chosen_series)
-        res = ask(encoder.images(vol, chosen_m, caption), chosen_q, system)
-        record("swap_check", test[i], chosen_series, chosen_q, chosen_m, vol, res, volume_of=other["case_id"])
-        diffs.append(abs(res["p_yes"] - swapped[i]))
+        vol = load(other, chosen_s)
+        res = ask_all("swap_check", test[i], setting, vol, encoder.images(vol, chosen_m, caption, choice),
+                      volume_of=other["case_id"])
+        diffs.append(abs(res - swapped[i]))
     controls = {"blank": 0.5, "swapped": auc(y, swapped)}
+
+    # The cut-off entry carries the app's own fingerprint for the chosen slice choice (None if the app cannot send
+    # it) and, for a wording average, the list of wordings and no single "question": the app's find_cutoff matches
+    # row["question"], so an averaged cut-off can never be used for a one-question request.
+    fingerprint = fingerprints.get(choice)
+    single = len(chosen_q) == 1
+    row = ({"question": chosen_q[0]} if single else {"questions": chosen_q, "aggregate": "mean_p_yes"})
+    row.update({"cutoff": cutoff, **{k: at_cutoff(fit["label"], fit["p_yes"], cutoff)[k]
+                                     for k in ("sensitivity", "specificity", "n")}})
+    app_needs = []
+    if fingerprint is None:
+        app_needs.append(f"slice choice {choice!r}: the app's request_sha256 has no fingerprint for it "
+                         f"(the app shows {app_choice!r} slices)")
+    if not single:
+        app_needs.append("a wording average: ask every wording in `questions` about the same slices, average P(yes), "
+                         "and match the list (find_cutoff matches one `question`)")
 
     results = {
         "task": task, "model": opts["model_id"], "volume_backend": encoder.backend, "counts": counts,
-        "request_sha256": request_hash, "request_source": request.source, "message_builder": opts["builder"],
-        "tuning": {"n_per_class": len(split["tune"]) // 2, "grid": grid,
-                   "chosen": {"series": chosen_series, "question": chosen_q, "max_slices": chosen_m,
-                              "auc": round(pick["auc"], 3)},
+        "request_sha256": fingerprint, "request_sha256_by_slice_choice": fingerprints, "app_slice_choice": app_choice,
+        "request_source": request.source, "message_builder": opts["builder"],
+        "tuning": {"n_per_class": len(split["tune"]) // 2, "grid": grid, "order": "A wordings, S slice choice, B slices",
+                   "slice_counts_skipped_for_time": skipped,
+                   "chosen": {"series": chosen_s, "questions": chosen_q, "aggregate": "single" if single else "mean_p_yes",
+                              "slice_choice": choice, "max_slices": chosen_m, "auc": round(chosen["auc"], 3)},
                    "cutoff": cutoff, "at_cutoff": at_cutoff(fit["label"], fit["p_yes"], cutoff)},
-        "held_out": {"n_per_class": len(test) // 2, "planned_per_class": planned, "auc": round(held_auc, 3), "auc_95": [round(lo, 3), round(hi, 3)],
+        "held_out": {"n_per_class": len(test) // 2, "planned_per_class": planned, "auc": round(held_auc, 3),
+                     "auc_95": [round(lo, 3), round(hi, 3)],
                      "at_tuned_cutoff": at_cutoff(y, p, cutoff), "at_0.5": at_cutoff(y, p, 0.5),
                      "median_slices_in_volume": float(np.median(vols_n))},
         "controls": {
-            "blank_volume": {"p_yes": blank["p_yes"], "answer_at_cutoff": "yes" if blank["p_yes"] >= cutoff else "no",
+            "blank_volume": {"p_yes": blank_p, "answer_at_cutoff": "yes" if blank_p >= cutoff else "no",
                              "auc": 0.5, "slices_total": blank_total},
             "swapped_volume": {"auc": round(controls["swapped"], 3), "rerun_cases": len(diffs),
                                "max_abs_difference_rerun_vs_reused": round(max(diffs), 6) if diffs else None},
         },
+        "usable_in_app": not app_needs, "app_needs": app_needs,
     }
 
     # Extra held-out views, never used to choose anything
     if tcfg.get("size_groups_mm"):
         results["held_out"]["by_nodule_size"] = {}
         for mm in tcfg["size_groups_mm"]:
-            keep = (held["label"] == 0) | (held["max_diameter_mm"] >= mm)
-            sub = held[keep]
+            sub = held[(held["label"] == 0) | (held["max_diameter_mm"] >= mm)]
             results["held_out"]["by_nodule_size"][f">={mm}mm"] = {
                 "auc": round(auc(sub["label"], sub["p_yes"]), 3), "positives": int(sub["label"].sum())}
     if tcfg.get("source_check"):
@@ -562,31 +767,31 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
         subset = [c for c in test if c["label"] == 1][:n_sc] + [c for c in test if c["label"] == 0][:n_sc]
         scores = []
         for case in subset:
-            vol = load(case, chosen_series)
-            res = ask(encoder.images(vol, chosen_m, caption), sc["question"], system)
-            record("source_check", case, chosen_series, sc["question"], chosen_m, vol, res)
+            vol = load(case, chosen_s)
+            res = ask(encoder.images(vol, chosen_m, caption, choice), sc["question"], request)
+            record("source_check", case, chosen_s, sc["question"], choice, chosen_m, vol, res)
             scores.append(res["p_yes"])
         results["controls"]["source_check"] = {
             "question": sc["question"], "n_per_class": n_sc,
             "auc_tumour_vs_normal": round(auc([c["label"] for c in subset], scores), 3),
             "mean_p_yes": round(float(np.mean(scores)), 4)}
 
-    table = pd.DataFrame(rows)
+    t = table()
     results["timing"] = [
         {"max_slices": int(m), "questions": len(g), "seconds_mean": round(float(g["seconds"].mean()), 2),
          "seconds_max": round(float(g["seconds"].max()), 2),
          "peak_gpu_gb": None if g["peak_gb"].isna().all() else round(float(g["peak_gb"].max()), 2),
          "oom": int(g["oom"].sum())}
-        for m, g in table[table["case_id"] != "blank"].groupby("max_slices")]
+        for m, g in t[t["case_id"] != "blank"].groupby("max_slices")]
     results["verdict"] = verdict(held_auc, lo, controls, cfg["decision"])
     results["decision_rule"] = cfg["decision"]
     (out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     # The shape cxr.vlm.volume_chat.find_cutoff reads (configs/volume_cutoffs.json), one entry per modality.
     (out / "cutoff.json").write_text(json.dumps({tcfg["modality"]: {
-        "model": opts["model_id"], "request_sha256": request_hash, "max_slices": chosen_m,
-        "findings": {tcfg["finding"]: {"question": chosen_q, "cutoff": cutoff,
-                                       **{k: results["tuning"]["at_cutoff"][k] for k in ("sensitivity", "specificity", "n")}}},
-        "series": chosen_series, "fitted_on": f"tuning set ({task})", "request_source": request.source,
+        "model": opts["model_id"], "request_sha256": fingerprint, "max_slices": chosen_m,
+        "findings": {tcfg["finding"]: row},
+        "series": chosen_s, "slice_choice": choice, "fitted_on": f"tuning set ({task})",
+        "request_source": request.source, "usable_in_app": not app_needs, "app_needs": app_needs,
         "held_out_auc": results["held_out"]["auc"], "held_out_auc_95": results["held_out"]["auc_95"]}}, indent=2) + "\n")
     return results
 
@@ -596,7 +801,11 @@ def print_summary(r: dict) -> None:
     print(f"\n== {r['task']}: {r['model']} ({r['volume_backend']} slices)")
     print(f"tuning ({t['n_per_class']}+{t['n_per_class']}): chosen {t['chosen']}, cut-off {t['cutoff']}, {t['at_cutoff']}")
     for g in t["grid"]:
-        print(f"   {g['series']!s:5s} {g['max_slices']:>3d} slices  AUC {g['tuning_auc']:.3f}  {g['question']}")
+        score = "out of memory" if g["oom"] else f"AUC {g['tuning_auc']:.3f}"
+        print(f"   {g['stage']} {g['series']!s:6s} {g['slice_choice']:6s} {g['max_slices']:>3d} slices  {score}"
+              f"  {' + '.join(g['questions'])}")
+    if t["slice_counts_skipped_for_time"]:
+        print(f"   not tried for time: {t['slice_counts_skipped_for_time']} slices")
     print(f"held-out ({h['n_per_class']}+{h['n_per_class']}): AUC {h['auc']:.3f} (95% {h['auc_95'][0]:.3f}-{h['auc_95'][1]:.3f}),"
           f" at the tuned cut-off {h['at_tuned_cutoff']}")
     print(f"controls: blank P(yes) {c['blank_volume']['p_yes']:.3f} ({c['blank_volume']['answer_at_cutoff']}),"
@@ -605,6 +814,8 @@ def print_summary(r: dict) -> None:
     for row in r["timing"]:
         print(f"   {row['max_slices']:>3d} slices: {row['seconds_mean']:.1f} s per question (max {row['seconds_max']:.1f}),"
               f" peak {row['peak_gpu_gb']} GB, out of memory {row['oom']}/{row['questions']}")
+    if r["app_needs"]:
+        print("cut-off NOT usable in the app as it is: " + "; ".join(r["app_needs"]))
     print(f"verdict: {r['verdict'].upper()} (go: AUC >= {r['decision_rule']['go_auc']} and clearly above controls;"
           f" stop: < {r['decision_rule']['stop_auc']})")
 
@@ -623,7 +834,9 @@ def main() -> None:
     ap.add_argument("--timing-slices", type=int, nargs="+", help="override the timing-only slices")
     ap.add_argument("--local-encoder", action="store_true", help="ignore cxr.volume even if it is importable")
     ap.add_argument("--hours", type=float, help="override time_budget_hours (0: no limit)")
-    ap.add_argument("--debug", action="store_true", help="20 cases, one wording, few slices; CPU unless --gpu")
+    ap.add_argument("--slice-choice", nargs="+", choices=SLICE_CHOICES,
+                    help="override slice_choice (which slice choices tuning compares)")
+    ap.add_argument("--debug", action="store_true", help="20 cases, two wordings, few slices; CPU unless --gpu")
     ap.add_argument("--gpu", action="store_true", help="with --debug: the real model on the GPU (a smoke run)")
     args = ap.parse_args()
 
@@ -641,8 +854,12 @@ def main() -> None:
             "timing_cases": dbg.get("timing_cases", cfg["timing_cases"]),
             "swap_check_cases": dbg.get("swap_check_cases", cfg["swap_check_cases"]),
             "bootstrap": dbg.get("bootstrap", cfg["bootstrap"]),
-            "n_questions": 1 if args.debug else None,
+            "n_questions": dbg.get("n_questions"),
+            "slice_choice": list(dict.fromkeys(args.slice_choice or cfg["slice_choice"])),
+            "top_k": dbg.get("wording_average_top_k", cfg["wording_average_top_k"]),
             "min_test_per_class": cfg["min_test_per_class"]}
+    if "region" in opts["slice_choice"]:
+        region_chat_slices()  # fail now, not after hours of tuning, if Part R's code is missing
     hours = args.hours if args.hours is not None else (0 if args.debug else cfg["time_budget_hours"])
     opts["deadline"] = time.time() + hours * 3600 if hours else None
     if args.max_slices:
@@ -653,7 +870,7 @@ def main() -> None:
     model, processor = load_vlm(model_id, "float32" if cpu else vlm["dtype"], vlm["load_in_4bit"] and not cpu,
                                 "cpu" if cpu else None, None if cpu else vlm["device_map"], vlm["max_memory"],
                                 vlm["image_tokens"])
-    build, fingerprint, caption, builder = request_tools()
+    build, _, caption, builder = request_tools()
     opts["builder"] = builder
     ask = Asker(model, processor, build)
     encoder = Encoder(cfg, prefer_package=not args.local_encoder)
@@ -683,10 +900,12 @@ def main() -> None:
             raise SystemExit(f"[{task}] too few cases: {counts}")
         task_opts["n_questions"] = opts["n_questions"] or len(tcfg["questions"])
         request = app_request(tcfg["modality"], cfg, ROOT / cfg["app_config"], ROOT / cfg["prompt_dir"])
-        request_hash = fingerprint(request.system, request.intro)
-        print(f"[{task}] request {request_hash[:12]} from {request.source}; messages from {builder}", flush=True)
+        fingerprints, app_choice = app_fingerprints(request.system, request.intro, task_opts["slice_choice"])
+        shown = {c: (h or "none")[:12] for c, h in fingerprints.items()}
+        print(f"[{task}] request {shown} from {request.source}; messages from {builder}; the app shows "
+              f"{app_choice} slices", flush=True)
         summaries.append(run_task(task, cfg, tcfg, split, counts, ask, encoder, load, args.out / task, task_opts,
-                                  request, request_hash, caption))
+                                  request, fingerprints, app_choice, caption))
     for r in summaries:
         print_summary(r)
     print(f"\nsaved to {args.out}. AI output on public research data, not a diagnosis.")

@@ -17,10 +17,9 @@ from volume_eval import (
     LOCAL_CAPTION,
     Encoder,
     Volume,
+    app_fingerprints,
     app_request,
     auc,
-    best_setting,
-    blank_images,
     bootstrap_auc,
     brain_cases,
     crop_to_brain,
@@ -30,9 +29,14 @@ from volume_eval import (
     local_request_sha256,
     local_volume_yes_no_messages,
     luna16_cases,
+    pick_best,
+    plan_slice_counts,
     read_mhd,
     read_nifti,
+    score_setting,
+    setting_scores,
     verdict,
+    wording_candidates,
 )
 
 CFG = yaml.safe_load((ROOT / "configs" / "volume_eval.yaml").read_text())
@@ -135,7 +139,7 @@ def test_mr_encoding_is_a_percentile_stretch_in_grey():
 
 
 def test_blank_volume_is_black_with_real_captions():
-    images = blank_images(120, 4, (32, 32), LOCAL_CAPTION)
+    images = Encoder(CFG, prefer_package=False).blank("CT", 120, 4, (32, 32), LOCAL_CAPTION)
     assert [c for c, _ in images] == ["SLICE 1 of 120", "SLICE 41 of 120", "SLICE 80 of 120", "SLICE 120 of 120"]
     assert all(np.asarray(im).max() == 0 for _, im in images)
     air = Volume(np.full((3, 8, 8), -1024, np.float32), "CT", (1, 1, 1))
@@ -251,12 +255,163 @@ def test_auc_bootstrap_and_derangement():
     assert sorted(perm) == list(range(9)) and all(i != p for i, p in enumerate(perm))
 
 
-def test_best_setting_prefers_auc_then_fewer_slices_and_skips_oom():
+def _rows(settings: dict, labels=(1, 1, 0, 0)) -> pd.DataFrame:
+    """Tuning rows: {(series, question, slice_choice, max_slices): scores per case} -> the script's rows table."""
     rows = []
-    for m, scores in ((8, [0.9, 0.8, 0.1, 0.2]), (16, [0.9, 0.8, 0.1, 0.2]), (24, [0.6, 0.5, 0.4, 0.45])):
-        rows += [{"max_slices": m, "label": y, "p_yes": s, "order": 0} for y, s in zip([1, 1, 0, 0], scores, strict=True)]
-    rows += [{"max_slices": 40, "label": y, "p_yes": float("nan") if y else 1.0, "order": 0} for y in (1, 0)]
-    assert best_setting(pd.DataFrame(rows), ["max_slices"]) == {"max_slices": 8, "auc": 1.0}
+    for (series, q, choice, m), scores in settings.items():
+        for i, (y, p) in enumerate(zip(labels, scores, strict=True)):
+            rows.append({"stage": "tune", "case_id": f"c{i}", "label": y, "series": series, "question": q,
+                         "slice_choice": choice, "max_slices": m, "p_yes": p, "seconds": 1.0,
+                         "oom": bool(np.isnan(p)), "max_diameter_mm": None})
+    return pd.DataFrame(rows)
+
+
+def test_setting_scores_average_the_wordings_and_keep_oom():
+    t = _rows({("v", "a", "even", 8): [0.9, 0.2, 0.4, 0.1], ("v", "b", "even", 8): [0.5, 0.8, 0.2, float("nan")]})
+    both = setting_scores(t, {"series": "v", "questions": ("a", "b"), "slice_choice": "even", "max_slices": 8})
+    assert both["p_yes"].tolist()[:3] == pytest.approx([0.7, 0.5, 0.3]) and np.isnan(both["p_yes"].iloc[3])
+    assert both["seconds"].tolist() == [2.0] * 4  # the cost of a case is every wording asked
+    assert score_setting(t, {"series": "v", "questions": ("a", "b"), "slice_choice": "even", "max_slices": 8})["oom"]
+    assert not score_setting(t, {"series": "v", "questions": ("a",), "slice_choice": "even", "max_slices": 8})["oom"]
+
+
+def test_wording_average_wins_only_when_better():
+    # Wording a misses case 1, b misses case 2: alone each has AUC 0.75, their mean separates all four.
+    qs = ["a", "b", "c"]
+    t = _rows({("v", "a", "even", 8): [0.9, 0.3, 0.4, 0.1], ("v", "b", "even", 8): [0.3, 0.9, 0.1, 0.4],
+               ("v", "c", "even", 8): [0.5, 0.5, 0.5, 0.5]})
+    cands = wording_candidates(t, ["v"], qs, "even", 8, [2, 3])
+    assert [c["questions"] for c in cands] == [("a",), ("b",), ("c",), ("a", "b"), ("a", "b", "c")]
+
+    def tie(c):
+        return len(c["questions"]), [qs.index(q) for q in c["questions"]]
+
+    assert pick_best(cands, tie)["questions"] == ("a", "b")
+    # Equal AUC: the single wording (one question per case) wins over an average.
+    t = _rows({("v", "a", "even", 8): [0.9, 0.8, 0.1, 0.2], ("v", "b", "even", 8): [0.8, 0.9, 0.2, 0.1]})
+    assert pick_best(wording_candidates(t, ["v"], ["a", "b"], "even", 8, [2]), tie)["questions"] == ("a",)
+
+
+def test_slice_choice_tie_keeps_the_apps_choice():
+    t = _rows({("v", "a", "region", 8): [0.9, 0.8, 0.1, 0.2], ("v", "a", "even", 8): [0.9, 0.8, 0.2, 0.1]})
+    cands = [score_setting(t, {"series": "v", "questions": ("a",), "slice_choice": c, "max_slices": 8})
+             for c in ("even", "region")]
+    assert pick_best(cands, lambda c: (c["slice_choice"] != "even",))["slice_choice"] == "even"
+    assert pick_best(cands, lambda c: (c["slice_choice"] != "region",))["slice_choice"] == "region"
+    t = _rows({("v", "a", "region", 8): [0.9, 0.8, 0.1, 0.2], ("v", "a", "even", 8): [0.9, 0.1, 0.8, 0.2]})
+    cands = [score_setting(t, {"series": "v", "questions": ("a",), "slice_choice": c, "max_slices": 8})
+             for c in ("even", "region")]
+    assert pick_best(cands, lambda c: (c["slice_choice"] != "even",))["slice_choice"] == "region"  # strictly better
+
+
+def test_fewer_slices_win_a_tie_and_oom_is_out():
+    t = _rows({("v", "a", "even", 8): [0.9, 0.8, 0.1, 0.2], ("v", "a", "even", 16): [0.9, 0.8, 0.1, 0.2],
+               ("v", "a", "even", 24): [0.6, 0.5, 0.4, 0.45], ("v", "a", "even", 40): [float("nan"), 1, 0, 0]})
+    cands = [score_setting(t, {"series": "v", "questions": ("a",), "slice_choice": "even", "max_slices": m})
+             for m in (40, 24, 16, 8)]
+    assert pick_best(cands, lambda c: (c["max_slices"],))["max_slices"] == 8
+    with pytest.raises(RuntimeError):
+        pick_best([cands[0]], lambda c: (0,))
+
+
+def test_slice_counts_are_planned_within_the_time_left():
+    assert plan_slice_counts([32, 16, 24], 4.0, 8, 40, 3, 70, None) == [16, 24, 32]  # no budget
+    # 4 s per question at 8 slices, 16 slices: 8 s x 3 wordings = 24 s per case; 40 cases 960 s, reserve 1848 s.
+    assert plan_slice_counts([16, 24, 32], 4.0, 8, 40, 3, 70, 2900) == [16]
+    assert plan_slice_counts([16, 24, 32], 4.0, 8, 40, 3, 70, 100) == []
+
+
+def _stand_in_regions(monkeypatch, chat_slices=None):
+    """cxr.volume.regions as the contract describes it, for when Part R is not on this branch: an even spread over
+    the middle half of the scan (so it differs from "even")."""
+    import types
+
+    def middle(series, max_slices, focus=(), cfg=None):
+        n = series.n_slices
+        lo, hi = n // 4, max(n // 4, 3 * n // 4 - 1)
+        return sorted({int(i) for i in np.rint(np.linspace(lo, hi, min(max_slices, hi - lo + 1)))})
+
+    mod = types.ModuleType("cxr.volume.regions")
+    mod.chat_slices = chat_slices or middle
+    monkeypatch.setitem(sys.modules, "cxr.volume.regions", mod)
+
+
+def _regions_or_stand_in(monkeypatch):
+    try:
+        import cxr.volume.regions  # noqa: F401 -- Part R's real module, when present
+    except ImportError:
+        _stand_in_regions(monkeypatch)
+
+
+def test_region_choice_uses_chat_slices(monkeypatch):
+    pytest.importorskip("cxr.volume")
+    _stand_in_regions(monkeypatch)
+    enc = Encoder(CFG)
+    vol = Volume(np.zeros((40, 8, 8), np.float32), "CT", (1, 1, 1))
+    assert enc.choose(vol, 5, "region") == [10, 15, 20, 24, 29] and enc.choose(vol, 5, "even")[0] == 0
+    caps = [c for c, _ in enc.images(vol, 2, LOCAL_CAPTION, "region")]
+    assert caps == ["SLICE 11 of 40", "SLICE 30 of 40"]
+    assert [c for c, _ in enc.blank("CT", 40, 2, (8, 8), LOCAL_CAPTION, "region")] == caps  # same rule for blanks
+    _stand_in_regions(monkeypatch, lambda s, m, focus=(), cfg=None: [3, 1])
+    with pytest.raises(RuntimeError, match="contract"):
+        enc.choose(vol, 5, "region")
+
+
+def test_region_choice_without_part_r_stops_clearly(monkeypatch):
+    monkeypatch.setitem(sys.modules, "cxr.volume.regions", None)  # an import of it raises ImportError
+    vol = Volume(np.zeros((10, 8, 8), np.float32), "CT", (1, 1, 1))
+    with pytest.raises(SystemExit, match="--slice-choice even"):
+        Encoder(CFG, prefer_package=False).choose(vol, 4, "region")
+
+
+def test_real_chat_slices_keeps_the_contract():
+    regions = pytest.importorskip("cxr.volume.regions")
+    from cxr.volume import Series
+
+    hu = np.full((60, 32, 32), 40, np.float32)
+    hu[15:45, 8:24, 8:24] = -800  # "lungs" in the middle slices only
+    series = Series(uid="t", modality="CT", description="", body_part="", pixels=hu, spacing=(2.5, 1, 1),
+                    source="nifti")
+    picked = regions.chat_slices(series, 8)
+    assert picked == sorted(set(picked)) and 0 < len(picked) <= 8 and all(0 <= i < 60 for i in picked)
+
+
+def test_fingerprint_comes_from_the_app_for_each_slice_choice():
+    import types
+
+    old = types.SimpleNamespace(request_sha256=local_request_sha256)  # today's app: even slices
+    fps, app = app_fingerprints("sys", "intro", ["region", "even"], module=old)
+    assert app == "even" and fps == {"region": None, "even": local_request_sha256("sys", "intro")}
+    changed = types.SimpleNamespace(request_sha256=lambda s, i: "r" * 64)  # Part R changed the fingerprint
+    fps, app = app_fingerprints("sys", "intro", ["region", "even"], module=changed)
+    assert app == "region" and fps == {"region": "r" * 64, "even": None}
+    both = types.SimpleNamespace(request_sha256=lambda s, i, slice_rule="region": slice_rule * 8, SLICE_RULE="region")
+    fps, app = app_fingerprints("sys", "intro", ["region", "even"], module=both)
+    assert app == "region" and fps == {"region": "region" * 8, "even": "even" * 8}
+
+
+def test_an_averaged_cutoff_never_matches_a_one_question_request():
+    from cxr.vlm.volume_chat import find_cutoff
+
+    row = {"cutoff": 0.5, "sensitivity": 0.8, "specificity": 0.7, "n": 40}
+    entry = {"model": "m", "request_sha256": "h" * 64, "max_slices": 8}
+    ask = {"modality": "CT", "model": "m", "request_hash": "h" * 64, "max_slices": 8, "finding": "lung_nodule"}
+    single = {"CT": {**entry, "findings": {"lung_nodule": {"question": "Is there a lung nodule?", **row}}}}
+    assert find_cutoff(single, question="Is there a lung nodule?", **ask) is not None
+    averaged = {"CT": {**entry, "findings": {"lung_nodule": {
+        "questions": ["Is there a lung nodule?", "Is there a pulmonary nodule in these CT slices?"],
+        "aggregate": "mean_p_yes", **row}}}}
+    for q in averaged["CT"]["findings"]["lung_nodule"]["questions"]:
+        assert find_cutoff(averaged, question=q, **ask) is None
+    not_for_app = {"CT": {**single["CT"], "request_sha256": None}}
+    assert find_cutoff(not_for_app, question="Is there a lung nodule?", **ask) is None
+
+
+def test_no_detector_is_scored_on_its_training_data():
+    text = (ROOT / "configs" / "volume_eval.yaml").read_text()
+    assert "trained on LUNA16" in text and "BraTS-trained" in text
+    script = (ROOT / "scripts" / "volume_eval.py").read_text()
+    assert "nodules" not in script and "monai" not in script.lower()  # no detector import in the eval
 
 
 def test_verdict_uses_the_fixed_thresholds():
@@ -275,18 +430,19 @@ def test_thresholds_are_the_planned_ones():
 
 # ------------------------------------------------------------ end to end
 
-def test_script_debug_run(tmp_path):
+def test_script_debug_run(tmp_path, monkeypatch, capsys):
+    # In this process, so the stand-in for cxr.volume.regions (when Part R is not here yet) reaches the script.
     pytest.importorskip("transformers")
+    import volume_eval
+
+    _regions_or_stand_in(monkeypatch)
     tumour, normal = brains(tmp_path / "mri")
     out = tmp_path / "out"
-    res = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "volume_eval.py"), "--debug", "--model", TINY,
-         "--ct-root", str(luna16(tmp_path / "luna")), "--tumour-root", str(tumour),
-         "--normal-root", *map(str, normal), "--out", str(out)],
-        capture_output=True, text=True, check=False, env={**__import__("os").environ,
-                                                          "PYTHONPATH": f"{ROOT / 'src'}:{ROOT}"},
-    )
-    assert res.returncode == 0, res.stderr[-3000:]
+    monkeypatch.setattr(sys, "argv", [
+        "volume_eval.py", "--debug", "--model", TINY, "--ct-root", str(luna16(tmp_path / "luna")),
+        "--tumour-root", str(tumour), "--normal-root", *map(str, normal), "--out", str(out)])
+    volume_eval.main()
+    stdout = capsys.readouterr().out
     for task in ("ct", "mri"):
         r = json.loads((out / task / "results.json").read_text())
         assert r["tuning"]["n_per_class"] == 5 and r["held_out"]["n_per_class"] == 5
@@ -298,18 +454,30 @@ def test_script_debug_run(tmp_path):
         rows = pd.read_csv(out / task / "rows.csv")
         assert set(rows["stage"]) >= {"tune", "test", "blank", "swap_check", "timing"}
         assert not (set(rows[rows.stage == "tune"].case_id) & set(rows[rows.stage == "test"].case_id))
+        assert set(rows["slice_choice"]) == {"even", "region"}
         (modality, entry), = json.loads((out / task / "cutoff.json").read_text()).items()
-        finding = CFG["tasks"][task]["finding"]
+        finding, chosen = CFG["tasks"][task]["finding"], r["tuning"]["chosen"]
         assert modality == CFG["tasks"][task]["modality"] and set(entry["findings"]) == {finding}
-        assert len(entry["request_sha256"]) == 64 and entry["request_sha256"] == r["request_sha256"]
-        assert entry["max_slices"] == r["tuning"]["chosen"]["max_slices"] == 4
+        assert entry["request_sha256"] == r["request_sha256"] == r["request_sha256_by_slice_choice"][chosen["slice_choice"]]
+        # The fingerprint is the app's own: a hash for the app's slice choice, None for one it cannot send.
+        assert (entry["request_sha256"] is None) == (chosen["slice_choice"] != r["app_slice_choice"])
+        assert entry["slice_choice"] == chosen["slice_choice"] and entry["max_slices"] == chosen["max_slices"] == 4
         row = entry["findings"][finding]
-        assert row["question"] == CFG["tasks"][task]["questions"][0] and {"cutoff", "sensitivity", "specificity", "n"} <= set(row)
+        assert {"cutoff", "sensitivity", "specificity", "n"} <= set(row)
+        if chosen["aggregate"] == "single":
+            assert [row["question"]] == chosen["questions"] and row["question"] in CFG["tasks"][task]["questions"]
+        else:  # an average lists its wordings and has no single question to match
+            assert "question" not in row and row["questions"] == chosen["questions"]
+        assert entry["usable_in_app"] == (not entry["app_needs"])
+        assert {g["stage"] for g in r["tuning"]["grid"]} == {"A", "S"}  # debug: one slice count, so no stage B
+        averaged = [g for g in r["tuning"]["grid"] if len(g["questions"]) == 2]
+        assert averaged and all(g["stage"] == "A" for g in averaged)
+        assert rows[rows.stage == "test"].groupby("case_id").size().eq(len(chosen["questions"])).all()
     mri = json.loads((out / "mri" / "results.json").read_text())
     assert {g["series"] for g in mri["tuning"]["grid"]} == {"t2", "t1"}
     assert "source_check" in mri["controls"]
     assert "by_nodule_size" in json.loads((out / "ct" / "results.json").read_text())["held_out"]
-    assert "verdict:" in res.stdout
+    assert "verdict:" in stdout
 
 
 def test_kaggle_notebook_is_clean_and_matches_the_script():
@@ -333,7 +501,8 @@ def test_time_budget_cuts_the_held_out_set_evenly(tmp_path):
     out = tmp_path / "out"
     res = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "volume_eval.py"), "--debug", "--model", TINY, "--config", str(cfg),
-         "--task", "ct", "--ct-root", str(luna16(tmp_path / "luna")), "--hours", "0.00001", "--out", str(out)],
+         "--task", "ct", "--ct-root", str(luna16(tmp_path / "luna")), "--hours", "0.00001", "--out", str(out),
+         "--slice-choice", "even"],
         capture_output=True, text=True, check=False, env={**__import__("os").environ,
                                                           "PYTHONPATH": f"{ROOT / 'src'}:{ROOT}"},
     )

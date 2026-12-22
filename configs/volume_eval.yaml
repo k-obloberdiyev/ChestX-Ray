@@ -2,12 +2,30 @@
 # Research only, public data only, run on Kaggle. Everything below was fixed on 2026-12-22, BEFORE any run.
 # Changing a threshold, split or grid after seeing held-out numbers would make them meaningless.
 #
+# Slice choice and the wording average were added on 2026-12-22 (docs/ACCURACY_PLAN.md), also before any run.
+#
 # Protocol, for each task:
 #   1. Split cases into a tuning set and a held-out set (seeded, by patient), before anything is scored.
-#   2. Tuning set only: try every question wording (and, for MRI, every series) at `wording_slices`, keep the
-#      best by AUC, then try that one at each of `max_slices`. Best AUC wins; a tie goes to fewer slices.
-#   3. Tuning set only: fit the yes/no cut-off on P(yes) with Youden's J.
+#   2. Tuning set only, one option at a time (every option multiplies the tuning time, so each is tried at the
+#      cheapest setting and its winner carried forward):
+#      A. every question wording (and, for MRI, every series) at `wording_slices` with the app's own slice choice.
+#         Candidates: each wording alone, and the mean P(yes) of the k best wordings for k in wording_average_top_k.
+#         Best AUC wins; a tie goes to fewer wordings (cheaper), then the earlier series and wording.
+#      S. A's winner with each other slice choice in `slice_choice`, still at `wording_slices`. Another choice wins
+#         only with a strictly higher AUC: on a tie the app's own choice stays, so the cut-off works in the app.
+#      B. that setting at each other number of slices in `max_slices`. Best AUC wins; a tie goes to fewer slices.
+#         A count is skipped if, at the speed measured in A, it would leave too little time for the minimum
+#         held-out set (results.json lists skipped counts).
+#   3. Tuning set only: fit the yes/no cut-off on the chosen setting's score with Youden's J.
 #   4. Score the chosen setting ONCE on the held-out set, with the blank and swapped controls.
+#
+# Questions per task, 40 tuning cases, 3 wordings, 2 slice choices, 4 slice counts (MRI: x2 series in A):
+#   A 120 at 8 slices (MRI 240) + S 40-120 at 8 + B 120-360 at 16/24/32 + held-out 200-600 + controls ~11-33.
+#   A single wording winning keeps it near the old plan (~500 for CT); a 3-wording average about 2.5x that.
+#
+# No detector here, on purpose: the MONAI lung nodule detector was trained on LUNA16 (this CT set) and BraTS-trained
+# MRI models have seen BraTS, so scoring them, or MedGemma given their slices, here would be invalid. Their test set
+# must lie outside their training data (e.g. LIDC-IDRI scans that LUNA16 excluded); see docs/ACCURACY_PLAN.md.
 
 model_id: google/medgemma-1.5-4b-it      # loading settings (dtype, 4-bit) come from configs/vlm.yaml
 # The request is the app's own (configs/volume.yaml `chat:`: prompt files, intro, yes/no words), built by
@@ -37,7 +55,14 @@ decision:
 
 # Slices go in as images each followed by "SLICE n of N" (1-based original index), as src/cxr/vlm/volume_chat.py does.
 max_slices: [8, 16, 24, 32]     # the tuning grid. 85 is MedGemma 1.5's maximum, too slow for a T4
-wording_slices: 8               # wordings (and MRI series) are compared here first: the cheapest setting
+wording_slices: 8               # wordings (and MRI series), then slice choices, are compared here: the cheapest
+# "region": cxr.volume.regions.chat_slices, an even spread over the slices holding the organ (lungs, brain), as the
+# app shows them once Part R is in; "even": an even spread over the whole scan. The app's own choice (from
+# cxr.vlm.volume_chat) is tried in stage A and kept on a tie; if it is not listed, the first one is.
+slice_choice: [region, even]
+# Besides each wording alone, the mean P(yes) of the k wordings with the best tuning AUC (k of 2 and 3). The app
+# can only use an averaged cut-off once it asks the same wordings and averages (cutoff.json lists them).
+wording_average_top_k: [2, 3]
 timing_slices: [40]             # timed on a few cases only (seconds and GPU memory), never scored
 timing_cases: 3
 # A Kaggle session stops after 12 hours. Each task (CT, MRI) runs in its own process on its own GPU; if its tuning
@@ -97,8 +122,10 @@ tasks:
       question: Is there a metal implant or surgical clip?
       n_per_class: 20
 
-# --debug: 20 cases in all, one wording, few slices, the tiny model on the CPU (see the script).
+# --debug: 20 cases in all, two wordings (so the average runs), few slices, the tiny model on the CPU (see the script).
 debug:
+  n_questions: 2
+  wording_average_top_k: [2]
   n_tune_per_class: 5
   n_test_per_class: 5
   max_slices: [4]
