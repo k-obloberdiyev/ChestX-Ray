@@ -149,7 +149,8 @@ def test_prediction_lands_on_the_scan_grid(shape, spacing):
     vol, truth = np.zeros(shape, np.float32), np.zeros(shape, bool)
     vol[1:11, 5:-3, 7:-2] = 100 + np.random.default_rng(0).normal(0, 5, (10, shape[1] - 8, shape[2] - 9))
     cy, cx = shape[1] // 2 + 6, shape[2] // 2 - 8
-    truth[4:7, cy - 7:cy + 7, cx - 5:cx + 5] = True
+    h, w = shape[1] // 8, shape[2] // 9  # over 0.5% of the brain, or the percentile clip flattens it into the noise
+    truth[4:7, cy - h:cy + h, cx - w:cx + w] = True
     vol[truth] = 200
     p = predict(Bright(), vol, spacing, {**CFG, "input": {**CFG["input"], "size": 96}})
     assert p.shape == shape and dice(p >= 0.5, truth) > 0.9
