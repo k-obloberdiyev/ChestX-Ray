@@ -350,3 +350,21 @@ Built by six agents, each in its own git worktree, then merged and tested togeth
   read notebook secrets ("Connection error" from the secrets service, also on the chat-test notebook that has
   HF_TOKEN ticked), so the gated model cannot download. Run it from the Kaggle editor instead.
 - Kaggle's image is now Python 3.13 (our code is tested on 3.11).
+
+## Phase 13, Part E: can MedGemma 1.5 see a nodule on CT or a tumour on brain MRI? (2026-12-22, code done; GPU run pending)
+- **Built:** `scripts/volume_eval.py`, `configs/volume_eval.yaml`, `notebooks/kaggle_volume_test.ipynb`,
+  `tests/test_volume_eval.py` (20 tests on synthetic volumes and the tiny model, about 40 s).
+- **What it measures:** forced-choice P(yes) with the app's exact request (`cxr.vlm.volume_chat`: prompts, intro,
+  "SLICE n of N", yes/no words), so the fitted cut-off is valid in the app. Chest CT "Is there a lung nodule?" on
+  LUNA16; brain MRI "Is there a mass lesion in the brain?" on BraTS 2020 tumours vs IXI healthy brains.
+- **Protocol fixed before any run:** seeded split; on the tuning set only, 3 wordings (the app's first), MRI series
+  T2 or T1, then 8/16/24/32 slices; Youden cut-off on tuning; the chosen setting scored once on held-out with a
+  bootstrap AUC interval, blank-volume and swapped-volume controls, an MRI source check, and time and GPU memory per
+  slice count (40 slices timed only). Go: held-out AUC >= 0.75 and its interval above the controls; stop: < 0.65.
+- **Data (attached Kaggle inputs, no download to this laptop):** LUNA16 parts 0-4 (445 scans, 311 with a nodule of
+  3 mm or more, 134 without): tuning on part 1 (20+20), held-out on parts 0, 2, 3, 4 (100+100 of 250/106).
+  BraTS 2020 (369 subjects) and IXI (489 subjects with both T1 and T2): 20+20 tuning, 100+100 held-out.
+  Both brain sets are skull-stripped and go through the same crop, orientation and percentile stretch.
+- **Checked on Kaggle (tiny model):** every dataset found and read, the split counts above, intensity and colour
+  ranges alike for tumour and normal brains, the whole pipeline end to end. **Not run yet:** MedGemma itself, because
+  a CLI-pushed kernel cannot read the HF_TOKEN secret. Start it from the Kaggle editor (first cell of the notebook).
