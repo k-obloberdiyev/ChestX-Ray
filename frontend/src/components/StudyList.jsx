@@ -93,43 +93,26 @@ export function PatientStudies({ patientId, onOpenStudy, lang = 'uz', showEmpty 
     : <div>{body}</div>;
 }
 
-// All studies of the clinic's patients, for the archive. There is no "all studies" endpoint in the contract,
-// so each patient's list is asked for, a few at a time.
-export function ArchiveStudies({ patients, onOpenStudy, searchTerm = '', lang = 'uz' }) {
+// Every CT/MRI study, for the archive.
+export function ArchiveStudies({ onOpenStudy, searchTerm = '', lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
   const [enabled, setEnabled] = useState(false);
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(false);
-  const ids = patients.map((p) => p.id).join('|');
 
   useEffect(() => {
     let stale = false;
-    setError(false);
-    getStudiesStatus().then(async (status) => {
+    getStudiesStatus().then((status) => {
       if (stale) return;
       setEnabled(status.enabled);
       if (!status.enabled) return;
-      const queue = [...patients];
-      const found = [];
-      let failed = false;
-      const worker = async () => {
-        while (queue.length && !stale) {
-          const patient = queue.shift();
-          try {
-            const list = await fetchStudies(patient.id);
-            list.forEach((study) => found.push({ ...study, patient_name: patient.name }));
-          } catch {
-            failed = true;
-          }
-        }
-      };
-      await Promise.all(Array.from({ length: 6 }, worker));
-      if (stale) return;
-      setRows(found.sort(newestFirst));
-      setError(failed);
+      apiFetch('/api/studies') // newest first, with the patients' names
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error(res.statusText))))
+        .then((list) => { if (!stale) setRows(list); })
+        .catch(() => { if (!stale) { setRows([]); setError(true); } });
     });
     return () => { stale = true; };
-  }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps -- the ids say when the list changed
+  }, []);
 
   if (!enabled) return null;
   const query = searchTerm.trim().toLowerCase();

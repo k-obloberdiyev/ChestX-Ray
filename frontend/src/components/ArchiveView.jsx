@@ -4,7 +4,7 @@ import { apiFetch, openReport } from '../api';
 import { ScanImage, isCorrected } from './ResultView';
 import { ArchiveStudies } from './StudyList';
 
-export default function ArchiveView({ onSelectPatient, patients = [], onOpenStudy, lang = 'uz' }) {
+export default function ArchiveView({ onSelectPatient, onOpenStudy, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
   // The server stores Uzbek values: show them in the interface language
   const sv = (value) => t.server_values[value] || value;
@@ -384,7 +384,7 @@ export default function ArchiveView({ onSelectPatient, patients = [], onOpenStud
       </div>
 
       {/* CT/MRI studies (experimental); nothing while CT/MRI is switched off */}
-      {onOpenStudy && <ArchiveStudies patients={patients} onOpenStudy={onOpenStudy} searchTerm={searchTerm} lang={lang} />}
+      {onOpenStudy && <ArchiveStudies onOpenStudy={onOpenStudy} searchTerm={searchTerm} lang={lang} />}
 
       {/* Scan Quick View Modal */}
       {selectedScanModal && (

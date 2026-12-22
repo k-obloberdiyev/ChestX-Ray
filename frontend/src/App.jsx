@@ -255,7 +255,6 @@ export default function App() {
           ) : (
             <ArchiveView
               onSelectPatient={handleSelectPatient}
-              patients={patients}
               onOpenStudy={handleOpenStudy}
               lang={lang}
             />
