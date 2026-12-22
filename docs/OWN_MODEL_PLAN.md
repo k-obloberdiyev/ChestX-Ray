@@ -30,30 +30,33 @@ Research only, never a diagnosis. The grand final is about 2026-12-25.
 
 ### MRI 1: our own single-sequence tumour segmenter (best first target)
 - **Task:** brain tumour mask from FLAIR alone (our uploads are one series), so it works on what doctors upload.
-- **Data: not BraTS** (the user's decision, 2026-12-22). BraTS brains have the skull removed and doctors' uploads do
-  not, so a model trained on them could fail in the app. Checked on 2026-12-22:
+- **Data: not BraTS** (the user's decision, 2026-12-22), and nothing that needs an access request. Checked on 2026-12-22:
 
   | Data | What it gives | Access | Use |
   |---|---|---|---|
-  | [Erasmus Glioma Database](https://pmc.ncbi.nlm.nih.gov/articles/PMC8203723) | 774 glioma patients with FLAIR and T1 contrast, 374 manual whole-tumour masks; described as defaced | Email servicedesk@health-ri.nl (not the XNAT portal), then the user signs the data usage agreement | Train the FLAIR model |
+  | [UTSW-Glioma](https://www.cancerimagingarchive.net/collection/utsw-glioma/) | 625 glioma patients before surgery, FLAIR, T1, T1 contrast, T2; automatic masks for all, corrected by hand for 362; skull removed, SRI24, 1 mm | Open, CC BY 4.0, 22.9 GB; full copy on Kaggle (`angatroshan/utsw-glioma`, unofficial: compare a few files with TCIA) | **Train the FLAIR model** |
+  | [Erasmus Glioma Database](https://pmc.ncbi.nlm.nih.gov/articles/PMC8203723) | 774 glioma patients with FLAIR and T1 contrast, 374 manual whole-tumour masks; described as defaced | Email servicedesk@health-ri.nl (not the XNAT portal), then the user signs the data usage agreement | Not used: too much paperwork; optional outside test later |
   | [Bonn set, ds004199](https://github.com/OpenNeuroDatasets/ds004199) | 85 healthy controls, all with FLAIR (counted); all 170 FLAIR scans are 1.2 GB | Open, CC0 | False alarms on normal brains |
   | [ReMIND](https://www.cancerimagingarchive.net/collection/remind/) | 114 surgery patients, defaced; 67 tumour masks drawn on T1 contrast, 18 on FLAIR (counted) | Open, CC BY 4.0 | T1-contrast model, small FLAIR test |
   | [Cheng set](https://figshare.com/articles/dataset/brain_tumor_dataset/1512427) | 233 patients, 3064 single T1-contrast slices with masks and patient ids | Open; licence reported as CC BY 4.0, to confirm | Extra T1-contrast training |
 
   Rejected: BRISC (no patient ids, so no split by patient), Meningioma-SEG-CLASS (restricted licence),
-  Brain-Mets-Lung (skull removed, labelled as BraTS 2023 data). To confirm before training: that the skull is present
-  in each set, the Erasmus terms (is a demo to investors allowed?), its size, and the Cheng licence.
-  Erasmus marks some scans as 'unacceptable' quality (registration errors): decide how to handle them before the split.
-- **Main route:** FLAIR on Erasmus, split by patient into train / validation / test, fixed and saved before training.
-  If access is slow: a T1-contrast model on Cheng plus ReMIND, weaker (few full scans, no normal T1-contrast brains).
+  Brain-Mets-Lung (skull removed, labelled as BraTS 2023 data). To confirm before training: that the
+  Kaggle copy of UTSW matches TCIA, and that the skull is present in Bonn and ReMIND.
+- **Main route:** FLAIR on UTSW-Glioma, split by patient into train / validation / test, fixed and saved before
+  training. Test only on patients with hand-corrected masks: the automatic ones come from another model.
+- **The skull:** UTSW brains have it removed, doctors' uploads do not. The app must remove it before our model runs
+  (candidate: SynthStrip, made for any MRI sequence; check licence and size, ask before anything over 100 MB). The
+  outside tests below use scans with the skull, through the same step, so they measure what the app would do.
 - **Model:** 2D or 2.5D U-Net (a few neighbouring slices as channels), MONAI or plain PyTorch; trains in a few hours
   on a T4. A pretrained encoder is fine if its weights never saw the test data.
-- **Metrics:** Dice of the whole tumour on the Erasmus test split; false alarms on the Bonn healthy controls; Dice on
-  BraTS as an outside test, fair because the model never saw it (say that the skull is missing there).
-  Never train tumour vs normal as a yes/no across two hospitals: the model can learn the scanner.
+- **Metrics:** Dice of the whole tumour on the UTSW test split; false alarms on the 85 Bonn healthy controls; Dice on
+  the ReMIND patients whose mask was drawn on FLAIR (at most 18, so a wide interval); Dice on BraTS as an outside test,
+  fair because the model never saw it. Never train tumour vs normal as a yes/no across two hospitals: the model can
+  learn the scanner.
 - **Use in the app:** a finder in the `findings` contract (`docs/ACCURACY_PLAN.md`): its slices guide MedGemma and
-  it is the independent check MRI lacks. Compare it with Raidionics on the Erasmus test split, not on BraTS
-  (Raidionics trained on it) or ReMIND (both use Brigham patients); say that Erasmus is our model's home ground.
+  it is the independent check MRI lacks. Compare it with Raidionics on the UTSW test split, not on BraTS
+  (Raidionics trained on it) or ReMIND (both use Brigham patients); say that UTSW is our model's home ground.
 
 ### CT 1: lung nodule detector trained by us
 - **Data:** LUNA16 (CC BY 4.0, from LIDC-IDRI). The Kaggle mirror used so far has only parts 0-4 (445 of 888 scans):
