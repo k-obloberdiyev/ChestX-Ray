@@ -17,6 +17,8 @@ def results(tmp_path_factory):
     pytest.importorskip("transformers")
     out, studies = tmp_path_factory.mktemp("app_check"), tmp_path_factory.mktemp("studies")
     write_ct(studies / "chest_ct_normal")
+    for f in (studies / "chest_ct_normal").iterdir():
+        f.rename(f.with_name(f.name + ".dcm"))  # as scripts/fetch_demo_studies.py names them
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT)])}
     for name in ("AVICENNA_VLM", "AVICENNA_VLM_URL", "AVICENNA_VLM_MODEL", "AVICENNA_DB_PATH", "AVICENNA_UPLOAD_DIR"):
         env.pop(name, None)  # the script must make its own throwaway database, whatever the caller set
