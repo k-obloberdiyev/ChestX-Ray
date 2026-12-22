@@ -2,8 +2,8 @@
 # The code goes up as a private dataset built with `git archive` (tracked files only: nothing git-ignored such as
 # uploads, outputs, the database, model weights or keys can be included).
 dataset_slug: avicennax-ci          # <your Kaggle username>/<slug>, private
-kernel_slug: avicennax-ci           # private script notebook, CPU, internet on (pip installs, public test models)
-kernel_title: "AvicennaX CI"      # Kaggle derives the slug from the title: keep the two matching
+kernel_slug: avicennax-tests        # private script notebook, CPU, internet on (pip installs, public test models)
+kernel_title: "AvicennaX tests"   # must match the slug; a notebook cannot share the dataset's name (409)
 python: "3.11"                      # the project's version; Kaggle's own image is newer
 exclude: ["*.pptx"]               # tracked but not needed to test (the 11 MB slide deck)
 poll_seconds: 30
