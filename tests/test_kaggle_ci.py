@@ -21,19 +21,19 @@ def test_notebook_source_compiles_and_carries_the_steps():
 
 
 def test_upload_is_the_commit_only(tmp_path):
-    if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True).returncode:
+    if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=False, capture_output=True).returncode:
         return  # not a git checkout (e.g. an exported copy): nothing to pack
     commit = kaggle_ci.pack("HEAD", tmp_path)
     names = set(zipfile.ZipFile(tmp_path / "repo.zip").namelist())
     assert ".ci_commit" in names and "pyproject.toml" in names
     tracked = set(subprocess.run(["git", "-C", str(ROOT), "ls-tree", "-r", "--name-only", commit],
-                                 capture_output=True, text=True).stdout.split())
+                                 check=True, capture_output=True, text=True).stdout.split())
     assert {n for n in names if not n.endswith("/")} - {".ci_commit"} <= tracked
 
 
 def test_metadata_is_private_cpu_with_the_dataset(tmp_path):
     (tmp_path / "d").mkdir()
     (tmp_path / "k").mkdir()
-    dataset, kernel = kaggle_ci.write_metadata(CFG, "someone", tmp_path / "d", tmp_path / "k")
+    dataset, _kernel = kaggle_ci.write_metadata(CFG, "someone", tmp_path / "d", tmp_path / "k")
     meta = json.loads((tmp_path / "k" / "kernel-metadata.json").read_text())
     assert meta["is_private"] and not meta["enable_gpu"] and meta["dataset_sources"] == [dataset]
