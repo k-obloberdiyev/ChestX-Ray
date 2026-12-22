@@ -1,4 +1,4 @@
-# Our own brain tumour model on FLAIR: plan (2026-12-22, waiting for approval)
+# Our own brain tumour model on FLAIR: plan (2026-12-22, approved)
 
 Research only, never a diagnosis. Background and other data sets: `docs/OWN_MODEL_PLAN.md`.
 
@@ -10,6 +10,11 @@ the independent check MRI lacks.
 - **Training: UTSW-Glioma**, CC BY 4.0, 625 patients, 362 with hand-corrected masks. On the one patient opened (BT0003)
   the masks line up with the FLAIR scan; 1 mm, 240 x 240 x 155, skull removed. The hand-corrected mask is smaller than
   the automatic one (123 vs 137 ml, Dice 0.93) and leaves out part of the bright rim: compare the two on all 362 first.
+- **After checking all 625 (22 Dec, before any training):** all on one grid. Hand-corrected against automatic mask:
+  median Dice 0.96. Any mask label counts as tumour; 30 hand-corrected masks use label 3 alone for the whole tumour.
+  The dataset has two skull-stripped versions of each FLAIR scan, and each cuts tumour away in some patients, so we
+  join them. Patients are left out for an empty mask, a mask mostly on empty scan, or an automatic mask under 3 ml
+  (rules in `configs/mri_seg.yaml`). Masks are scored only where the scan shows something.
 - **False alarms: Bonn ds004199**, CC0, 85 healthy people. On the one opened, the skull is there and the face removed.
 - **Outside tumours: ReMIND**, CC BY 4.0, at most 18 patients with a mask drawn on FLAIR.
 - **Skull removal: SynthStrip**, weights 31 MB, MIT or CC BY 4.0, made for any MRI sequence, runs on a CPU.
@@ -27,7 +32,7 @@ the independent check MRI lacks.
 
 ## Split, fixed and saved before training (seeded, by patient)
 - Test: 70 hand-corrected patients, scored once. Validation: 50 hand-corrected.
-- Training: the other 242 hand-corrected plus the 263 with automatic masks only.
+- Training: the other hand-corrected patients plus those with automatic masks only (about 495).
 - Bonn: 25 people to choose the smallest tumour size worth reporting, 60 to measure false alarms once.
 
 ## Scores to report

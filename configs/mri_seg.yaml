@@ -1,10 +1,13 @@
 # Our own brain tumour segmenter: glioma outline on one FLAIR series (docs/MRI_MODEL_PLAN.md). Research only.
 # Data: UTSW-Glioma (TCIA, CC BY 4.0). Each patient folder holds these files.
 data:
-  flair: brain_flair.nii
+  # The same scan, skull-stripped by two programs. Each cuts away real tumour in some patients, so they are joined.
+  flair: [brain_flair.nii, brain_fl_ants.nii]
   # Hand-corrected mask: the first one that sits on the FLAIR grid. Some unprefixed files are on another grid.
   manual_masks: [rtumorseg_manual_correction.nii, tumorseg_manual_correction.nii]
   auto_mask: tumorseg_FeTS.nii       # another model's output, every patient has one: used for training only
+  max_outside_brain: 0.25            # leave a patient out when more of the mask than this is still on empty scan
+  min_auto_ml: 3                     # and when an automatic mask is smaller than any hand-corrected one: likely a miss
 split:                               # by patient, saved by scripts/prepare_mri_data.py before any training
   file: configs/mri_seg_split.json
   seed: 0
@@ -16,7 +19,8 @@ model:
 input:
   spacing_mm: 1.0                    # in-plane; slices keep their own thickness
   size: 224                          # pixels; a brain is under 200 mm in any axial direction
-  clip_percentiles: [0.5, 99.5]      # of the brain voxels, then z-score: MRI has no absolute units
+  clip_percentiles: [0.5, 99.9]      # of the brain voxels, then z-score: MRI has no absolute units. A tumour can be
+                                     # under 0.5% of the brain, so a 99.5 clip would flatten it
 train:
   epochs: 40
   steps_per_epoch: 600

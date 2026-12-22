@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import torch
+import yaml
 
 from cxr.volume import load_config, load_study
 from cxr.volume.segment import (
@@ -21,6 +22,7 @@ from cxr.volume.segment import (
     load_case,
     normalise,
     predict,
+    read_flair,
     read_nifti,
     thicken,
 )
@@ -48,7 +50,10 @@ def patient(folder: Path, i: int, manual: bool) -> None:
     def save(name, a):
         nib.save(nib.Nifti1Image(a, AFFINE), str(folder / name))
 
-    save("brain_flair.nii", flair)
+    # Two skull-stripped versions of one scan: each cut something away, the first one half of the tumour
+    save("brain_flair.nii", np.where(x >= 12, flair, 0).astype(np.float32))
+    save("brain_fl_ants.nii", np.where(y <= 30, flair, 0).astype(np.float32))
+    np.save(folder / "whole.npy", np.where((x >= 12) | (y <= 30), flair, 0))
     save("tumorseg_FeTS.nii", (2 * (d2 <= 36)).astype(np.float32))
     if manual:
         save("rtumorseg_manual_correction.nii", (2 * (d2 <= 25)).astype(np.float32))
@@ -67,11 +72,12 @@ def data(tmp_path_factory) -> Path:
 
 
 def test_data_check_split_and_training(data, tmp_path, monkeypatch, capsys):
-    out = tmp_path / "prep"
-    monkeypatch.setattr(sys, "argv", ["x", "--debug", "--data-root", str(data), "--out", str(out), "--workers", "2"])
+    out, config = tmp_path / "prep", tmp_path / "cfg.yaml"
+    config.write_text(yaml.safe_dump({**CFG, "data": {**CFG["data"], "min_auto_ml": 0.5}}))  # the phantoms are small
+    monkeypatch.setattr(sys, "argv", ["x", "--debug", "--config", str(config), "--data-root", str(data), "--out", str(out), "--workers", "2"])
     prepare_mri_data.main()
     cases, split = pd.read_csv(out / "cases.csv").set_index("case"), json.loads((out / "split.json").read_text())
-    assert "another grid" in cases.loc["BT0019", "problem"] and not cases.loc["BT0018", "manual"]
+    assert "one grid" in cases.loc["BT0019", "problem"] and not cases.loc["BT0018", "manual"]
     assert 0.5 < cases.loc["BT0000", "dice_manual_auto"] < 1
     assert (len(split["test"]), len(split["val"]), len(split["train"])) == (3, 3, 13)
     everyone = split["test"] + split["val"] + split["train"]
@@ -100,6 +106,8 @@ def test_masks_and_scan_are_read_like_an_upload(data):
     vol, spacing = read_nifti(data / "BT0000" / "brain_flair.nii")
     uploaded = load_study([data / "BT0000" / "brain_flair.nii"], modality="MR")[0]
     assert np.array_equal(vol, uploaded.pixels) and spacing == uploaded.spacing
+    whole = np.load(data / "BT0000" / "whole.npy")  # stored with x and y running the other way
+    assert np.array_equal(read_flair(data / "BT0000", CFG), whole.transpose(2, 1, 0))
     flair, mask = load_case(data / "BT0000", CFG)
     assert flair.shape == mask.shape and flair[mask].mean() > flair[~mask].mean() + 1  # the mask is on the tumour
     assert mask.sum() < read_nifti(data / "BT0000" / "tumorseg_FeTS.nii")[0].astype(bool).sum()  # the hand-corrected one
@@ -166,3 +174,15 @@ def test_network_output_matches_the_input_size():
 def test_dice():
     a = np.array([True, True, False])
     assert dice(a, a) == 1 and dice(a, ~a) == 0 and dice(a & False, a & False) == 1
+
+
+def test_unusable_patients_are_left_out(tmp_path):
+    patient(tmp_path / "a", 0, manual=False)
+    tiny = {**CFG, "data": {**CFG["data"], "min_auto_ml": 0}}
+    assert "only" in prepare_mri_data.check_case(tmp_path / "a", CFG)["problem"]  # 0.9 ml, likely a missed tumour
+    assert prepare_mri_data.check_case(tmp_path / "a", tiny)["problem"] == ""
+    empty = np.zeros((40, 48, 24), np.float32)
+    empty[30:, 30:] = 100  # the scan is empty where the tumour should be
+    for name in CFG["data"]["flair"]:
+        nib.save(nib.Nifti1Image(empty, AFFINE), str(tmp_path / "a" / name))
+    assert "empty scan" in prepare_mri_data.check_case(tmp_path / "a", tiny)["problem"]

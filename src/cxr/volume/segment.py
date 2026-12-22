@@ -29,17 +29,23 @@ def same_grid(a: Path, b: Path) -> bool:
 
 def manual_mask(folder: Path, cfg: dict) -> Path | None:
     """The patient's hand-corrected mask that lies on the FLAIR grid, if any."""
-    flair = folder / cfg["data"]["flair"]
+    flair = folder / cfg["data"]["flair"][0]
     return next((folder / n for n in cfg["data"]["manual_masks"]
                  if (folder / n).is_file() and same_grid(folder / n, flair)), None)
 
 
+def read_flair(folder: Path, cfg: dict) -> np.ndarray:
+    """The FLAIR scan with every voxel that at least one of the two skull-stripped versions kept."""
+    return np.maximum.reduce([read_nifti(folder / name)[0] for name in cfg["data"]["flair"]])
+
+
 def load_case(folder: Path, cfg: dict) -> tuple[np.ndarray, np.ndarray]:
     """(normalised FLAIR float16, whole tumour bool), cut to the brain. Hand-corrected mask when there is one."""
-    flair, _ = read_nifti(folder / cfg["data"]["flair"])
+    flair = read_flair(folder, cfg)
     mask, _ = read_nifti(manual_mask(folder, cfg) or folder / cfg["data"]["auto_mask"])
     box = brain_box(flair)
-    return normalise(flair[box], cfg).astype(np.float16), mask[box] > 0  # any label: core, oedema or enhancing
+    # Any label is tumour (some hand-corrected masks use one label, 3, for all of it), but only where the scan shows it
+    return normalise(flair[box], cfg).astype(np.float16), (mask[box] > 0) & (flair[box] > 0)
 
 
 def brain_box(vol: np.ndarray) -> tuple[slice, slice, slice]:
