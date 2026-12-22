@@ -215,7 +215,10 @@ export default function DashboardView({ onUploadSuccess, onStudyUploaded, lang =
         onStudyUploaded(await response.json());
         return;
       }
-      setUploadError(`${t.vol_failed}: ${await errorText(response, t)}`);
+      // 413 is the study limit, not the X-ray one that errorText's generic size message names
+      const reason = response.status === 413 && studiesStatus.max_upload_mb
+        ? t.vol_too_big(studiesStatus.max_upload_mb) : await errorText(response, t);
+      setUploadError(`${t.vol_failed}: ${reason}`);
     } catch (err) {
       if (err.name !== 'AbortError') setUploadError(`${t.vol_failed}: ${t.err_network}`);
     }
