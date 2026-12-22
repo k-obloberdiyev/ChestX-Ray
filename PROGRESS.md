@@ -319,3 +319,14 @@ Built by six agents, each in its own git worktree, then merged and tested togeth
 - **Fixed:** a multi-page TIFF (a CT or MRI stack saved as one file) was read as its first page; now refused.
 - **CT:** not now. Reasons and a free first test (lung nodule on LUNA16, checked by MONAI's detector) in `docs/CT_PLAN.md`.
 - **Checked:** all tests, ruff. **Not checked:** anything in the CT plan was run; it is web research only.
+
+## Phase 13, Part D: study chat about CT and MRI (2026-12-22, branch `ct-mri-study-chat`, experimental)
+- **Built:** `src/cxr/vlm/volume_chat.py` (up to `chat.max_slices` = 24 slices, each image followed by
+  "SLICE n of N" as in Google's CT notebook; CT in MedGemma's three HU windows, MR grey), the `chat:` section of
+  `configs/volume.yaml` (CT and MRI questions in uz/ru/en), `configs/prompts/ct_chat.txt` and `mri_chat.txt`
+  (cite "slice N", say what cannot be judged, no "abnormal" without a visible reason), and
+  `GET /api/study-chat/status`, `POST /api/study-chat` (`backend/services/study_chat.py`).
+- **Tuned yes/no:** only when `configs/volume_cutoffs.json` has an entry for the same modality, model, request
+  fingerprint, `max_slices` and question; no such file exists yet (Part E fits it).
+- **Checked:** tests with a fake model and a stand-in Study table, full suite, ruff. **Not checked:** the real
+  MedGemma on CT or MRI slices, speed and memory at 24 slices.
