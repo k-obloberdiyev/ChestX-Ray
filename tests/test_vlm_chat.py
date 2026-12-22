@@ -13,6 +13,7 @@ from cxr.vlm.chat import (
     hide_thinking,
     single_token_ids,
     special_tokens,
+    stop_repeats,
     stream_chat,
     translation_messages,
     trim_history,
@@ -137,6 +138,26 @@ def test_hide_thinking_streams_without_waiting_for_the_end():
     stream = hide_thinking(iter(["No effusion.", " Heart normal.", "<unused9", "4>x"]), MEDGEMMA_1_5)
     assert next(stream) == "No effusion."  # yielded at once, not held to the end
     assert list(stream) == [" Heart normal."]
+
+
+@pytest.mark.parametrize("size", [1, 7, 400])
+def test_stop_repeats_ends_a_looping_answer_and_the_generation(size):
+    closed = []
+
+    def loop():
+        try:
+            while True:
+                yield from _pieces("There is a mass 2.5 cm wide on slice 12. It has oedema. ", size)
+        finally:
+            closed.append(True)
+
+    assert "".join(stop_repeats(loop())).strip() == "There is a mass 2.5 cm wide on slice 12. It has oedema."
+    assert closed  # the model is stopped too, so the next question does not wait for it
+
+
+@pytest.mark.parametrize("text", ["No.", "Yes. A mass on the right. A mass on the left.\n\nNo bleeding is seen", "Да. Есть отёк."])
+def test_stop_repeats_leaves_a_normal_answer_alone(text):
+    assert "".join(stop_repeats(p for p in _pieces(text, 3))) == text
 
 
 def test_thinking_markers_are_configured():

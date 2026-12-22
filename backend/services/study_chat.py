@@ -20,7 +20,7 @@ import numpy as np
 from backend.config import UPLOAD_DIR
 from backend.services.draft_service import DRAFTER, ROOT, read_yaml
 from backend.services.xray_chat import DIRECT_ANSWER
-from cxr.vlm.chat import translation_messages
+from cxr.vlm.chat import stop_repeats, translation_messages
 from cxr.vlm.infer import load_template
 from cxr.vlm.volume_chat import (
     captioned_slices,
@@ -187,7 +187,7 @@ class StudyChat:
             yield {"type": "error", "message": str(e) or type(e).__name__}
 
     def _stream(self, messages: list[dict]) -> Iterator[str]:
-        return self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.thinking)
+        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.thinking))
 
     def _cutoff(self, modality: str, finding: str, question: str) -> dict | None:
         path = ROOT / self.cfg["yes_cutoffs"]

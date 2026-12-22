@@ -4,8 +4,10 @@ The images go into the first user turn of every call, so the model looks at the 
 time instead of relying on what it said earlier. Answers are produced in English (MedGemma was
 evaluated mostly in English, and our answer check reads only English) and translated afterwards.
 """
+import contextlib
+import re
 import threading
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Generator, Iterable, Iterator, Sequence
 
 import torch
 from PIL import Image
@@ -99,6 +101,26 @@ def hide_thinking(pieces: Iterable[str], markers: Sequence[Sequence[str]]) -> It
                 buf = buf[-(len(end) - 1):] if len(end) > 1 else ""  # keep a possibly split end marker
             break
     if end is None and buf:
+        yield buf
+
+
+def stop_repeats(pieces: Generator[str]) -> Iterator[str]:
+    """Pass an answer on sentence by sentence and end it before a sentence it already contains.
+
+    Greedy decoding can fall into a loop: on a real tumour MRI MedGemma 1.5 repeated the same four invented lesions
+    until its token limit. Closing `pieces` ends the generation, so the doctor does not wait for the rest either.
+    """
+    said, buf = set(), ""
+    with contextlib.closing(pieces):
+        for piece in pieces:
+            buf += piece
+            while found := re.search(r"[.!?]\s+", buf):  # the space keeps "2.5 cm" in one piece
+                sentence, buf = buf[:found.end()], buf[found.end():]
+                if sentence.strip() in said:
+                    return
+                said.add(sentence.strip())
+                yield sentence
+    if buf and buf.strip() not in said:
         yield buf
 
 

@@ -18,7 +18,7 @@ from backend.services.draft_service import DRAFTER, ROOT, read_yaml
 from backend.utils import check_plausible_xray, validate_and_load_image
 from cxr.classifier import predict, to_gray_uint8
 from cxr.hybrid import answer_mentions, check_answer, map_scores
-from cxr.vlm.chat import build_chat_messages, translation_messages, yes_no_messages
+from cxr.vlm.chat import build_chat_messages, stop_repeats, translation_messages, yes_no_messages
 from cxr.vlm.infer import load_template
 
 logger = logging.getLogger("chest_xray_backend")
@@ -83,7 +83,7 @@ class XrayChat:
             yield {"type": "error", "message": str(e) or type(e).__name__}
 
     def _stream(self, messages: list[dict]) -> Iterator[str]:
-        return self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.cfg["thinking_markers"])
+        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.cfg["thinking_markers"]))
 
     def _cutoff(self, finding: str, question: str) -> dict | None:
         """The cut-off fitted for exactly this model, prompt and question, or None."""
