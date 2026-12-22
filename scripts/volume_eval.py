@@ -4,9 +4,9 @@
     python scripts/volume_eval.py --task mri --tumour-root <BraTS 2020> --normal-root <IXI T2> <IXI T1> --out <dir>
     python scripts/volume_eval.py --debug ...      # 20 cases, one wording, few slices, the tiny model on the CPU
 
-Forced choice, as scripts/chat_eval.py does for X-rays: the slices go in as captioned images ("SLICE n of N"),
-the question ends with "Answer with one word: yes or no.", and the score is P(yes) / (P(yes) + P(no)) read from
-the model's first answer token. The question is the same for every scan, so a model that ignores the slices
+Forced choice, as scripts/chat_eval.py does for X-rays, with the exact request the app sends (cxr.vlm.volume_chat:
+its system prompt and intro, each slice followed by "SLICE n of N", the question, "Answer with one word: yes or
+no."). The score is P(yes) / (P(yes) + P(no)) read from the model's first answer token. The question is the same for every scan, so a model that ignores the slices
 scores an AUC of exactly 0.50.
 
 The protocol in configs/volume_eval.yaml was fixed before any run: a seeded split into a tuning set and a
@@ -18,7 +18,8 @@ tuning set only; the chosen setting scored once on the held-out set, next to two
   score; it is re-used, and `swap_check_cases` cases are really re-run to confirm (max difference reported).
 Also time and peak GPU memory per question at every number of slices tried.
 
-Writes rows.csv (one line per question, saved as it goes), results.json and cutoff.json per task.
+Writes rows.csv (one line per question, saved as it goes), results.json and cutoff.json per task; cutoff.json has
+the shape of configs/volume_cutoffs.json.
 """
 import argparse
 import hashlib
@@ -122,6 +123,70 @@ def blank_images(n_total: int, max_slices: int, size: tuple[int, int], caption: 
     windows and zero in an MR stretch both encode to black, so this is the blank volume in either encoding."""
     black = Image.new("RGB", size, "black")
     return [(caption.format(n=i + 1, total=n_total), black) for i in pick(n_total, max_slices)]
+
+
+# ---------------------------------------------------------------- the request, exactly as the app sends it
+# A cut-off on P(yes) only holds for the exact request it was fitted on: system prompt, intro, caption format, slice
+# layout, question, yes/no words and number of slices. The app builds yes/no requests with cxr.vlm.volume_chat
+# (Part D); this script uses that module when present, otherwise the identical local copies below.
+LOCAL_CAPTION = "SLICE {n} of {total}"
+
+
+def local_volume_yes_no_messages(question: str, images: list[tuple[str, Image.Image]], system_prompt: str,
+                                 intro: str) -> list[dict]:
+    """Copy of cxr.vlm.volume_chat.volume_yes_no_messages: system prompt, then in the user turn the intro, each
+    slice followed by its caption (MedGemma's CT notebook order), the question and the yes/no instruction."""
+    from cxr.vlm.chat import YES_NO, _text, build_chat_messages
+
+    messages = build_chat_messages([{"role": "user", "text": question}], [], system_prompt, 1, YES_NO)
+    slices: list[dict] = [_text(intro.strip())]
+    for caption, image in images:
+        slices += [{"type": "image", "image": image.convert("RGB")}, _text(caption)]
+    messages[1] = {**messages[1], "content": slices + messages[1]["content"]}
+    return messages
+
+
+def local_request_sha256(system_prompt: str, intro: str) -> str:
+    """Copy of cxr.vlm.volume_chat.request_sha256."""
+    from cxr.vlm.chat import YES_NO
+
+    fixed = {"system_prompt": system_prompt.strip(), "intro": intro.strip(), "caption": LOCAL_CAPTION, "yes_no": YES_NO}
+    return hashlib.sha256(json.dumps(fixed, sort_keys=True).encode()).hexdigest()
+
+
+def request_tools():
+    """(build yes/no messages, request fingerprint, caption format, where they came from)."""
+    try:
+        from cxr.vlm.volume_chat import CAPTION, request_sha256, volume_yes_no_messages
+        return volume_yes_no_messages, request_sha256, CAPTION, "cxr.vlm.volume_chat"
+    except ImportError:
+        return local_volume_yes_no_messages, local_request_sha256, LOCAL_CAPTION, "local copy"
+
+
+@dataclass
+class Request:
+    """The fixed parts of a yes/no request for one modality."""
+    system: str
+    intro: str
+    yes_words: list[str]
+    no_words: list[str]
+    source: str
+
+
+def app_request(modality: str, cfg: dict, app_config: Path, prompt_dir: Path) -> Request:
+    """The app's own settings (configs/volume.yaml `chat:` and its prompt files) when present, so the fitted cut-off
+    matches the app; otherwise the fallback in configs/volume_eval.yaml, and results.json says so."""
+    import yaml
+
+    chat = (yaml.safe_load(app_config.read_text()) or {}).get("chat") if app_config.is_file() else None
+    if chat:
+        prompt = prompt_dir / f"{chat['prompt_ct' if modality == 'CT' else 'prompt_mr']}.txt"
+        if prompt.is_file():
+            return Request(prompt.read_text(), chat["intro"][modality], chat["yes_words"], chat["no_words"],
+                           f"{app_config.name} chat + {prompt.name}")
+    fb = cfg["fallback_request"][modality]
+    return Request(fb["system_prompt"], fb["intro"], cfg["yes_words"], cfg["no_words"],
+                   "volume_eval.yaml fallback (the app's chat settings were not found)")
 
 
 def _read_mhd_header(path: Path) -> dict:
@@ -332,22 +397,22 @@ def verdict(held_auc: float, ci_low: float, control_aucs: dict[str, float], d: d
 class Asker:
     """One forced-choice question about a list of captioned slices, timed, with peak GPU memory."""
 
-    def __init__(self, model, processor, yes_words, no_words):
-        self.model, self.processor, self.yes, self.no = model, processor, yes_words, no_words
+    def __init__(self, model, processor, build):
+        self.model, self.processor, self.build = model, processor, build
 
-    def __call__(self, images: list[tuple[str, Image.Image]], question: str, system: str) -> dict:
+    def __call__(self, images: list[tuple[str, Image.Image]], question: str, request: Request) -> dict:
         import torch
 
-        from cxr.vlm.chat import YES_NO, build_chat_messages, yes_probability
+        from cxr.vlm.chat import yes_probability
 
-        messages = build_chat_messages([{"role": "user", "text": question}], images, system, 1, YES_NO)
+        messages = self.build(question, images, request.system, request.intro)
         cuda = torch.cuda.is_available() and self.model.device.type == "cuda"
         if cuda:
             torch.cuda.synchronize()
             torch.cuda.reset_peak_memory_stats()
         start = time.perf_counter()
         try:
-            p = yes_probability(self.model, self.processor, messages, self.yes, self.no)
+            p = yes_probability(self.model, self.processor, messages, request.yes_words, request.no_words)
             oom = False
         except torch.cuda.OutOfMemoryError:
             p, oom = float("nan"), True
@@ -361,11 +426,11 @@ class Asker:
 # ---------------------------------------------------------------- one task
 
 def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, encoder: Encoder, load,
-             out: Path, opts: dict) -> dict:
+             out: Path, opts: dict, request: Request, request_hash: str, caption: str) -> dict:
     """Tune on split['tune'], fit the cut-off, score once on split['test']. load(case, series) -> Volume."""
     out.mkdir(parents=True, exist_ok=True)
     rows: list[dict] = []
-    caption, system = cfg["caption"], tcfg["system_prompt"].strip()
+    system = request  # every question of this task goes out with the same fixed request
     questions = tcfg["questions"][:opts["n_questions"]]
     series_list = tcfg.get("series", ["volume"])  # CT has one series per LUNA16 scan
 
@@ -458,7 +523,7 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
 
     results = {
         "task": task, "model": opts["model_id"], "volume_backend": encoder.backend, "counts": counts,
-        "system_prompt_sha256": hashlib.sha256(system.encode()).hexdigest(),
+        "request_sha256": request_hash, "request_source": request.source, "message_builder": opts["builder"],
         "tuning": {"n_per_class": len(split["tune"]) // 2, "grid": grid,
                    "chosen": {"series": chosen_series, "question": chosen_q, "max_slices": chosen_m,
                               "auc": round(pick["auc"], 3)},
@@ -506,12 +571,13 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
     results["verdict"] = verdict(held_auc, lo, controls, cfg["decision"])
     results["decision_rule"] = cfg["decision"]
     (out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
-    (out / "cutoff.json").write_text(json.dumps({
-        "model": opts["model_id"], "system_prompt_sha256": results["system_prompt_sha256"],
-        "question": chosen_q, "series": chosen_series, "max_slices": chosen_m, "caption": caption,
-        "encoding": {"ct_rgb": cfg["ct_rgb"]} if tcfg["modality"] == "CT" else {"mr_percentiles": cfg["mr_percentiles"]},
-        "cutoff": cutoff, **results["tuning"]["at_cutoff"], "fitted_on": "tuning set",
-        "held_out_auc": results["held_out"]["auc"], "held_out_auc_95": results["held_out"]["auc_95"]}, indent=2) + "\n")
+    # The shape cxr.vlm.volume_chat.find_cutoff reads (configs/volume_cutoffs.json), one entry per modality.
+    (out / "cutoff.json").write_text(json.dumps({tcfg["modality"]: {
+        "model": opts["model_id"], "request_sha256": request_hash, "max_slices": chosen_m,
+        "findings": {tcfg["finding"]: {"question": chosen_q, "cutoff": cutoff,
+                                       **{k: results["tuning"]["at_cutoff"][k] for k in ("sensitivity", "specificity", "n")}}},
+        "series": chosen_series, "fitted_on": f"tuning set ({task})", "request_source": request.source,
+        "held_out_auc": results["held_out"]["auc"], "held_out_auc_95": results["held_out"]["auc_95"]}}, indent=2) + "\n")
     return results
 
 
@@ -573,7 +639,9 @@ def main() -> None:
     model, processor = load_vlm(model_id, "float32" if cpu else vlm["dtype"], vlm["load_in_4bit"] and not cpu,
                                 "cpu" if cpu else None, None if cpu else vlm["device_map"], vlm["max_memory"],
                                 vlm["image_tokens"])
-    ask = Asker(model, processor, cfg["yes_words"], cfg["no_words"])
+    build, fingerprint, caption, builder = request_tools()
+    opts["builder"] = builder
+    ask = Asker(model, processor, build)
     encoder = Encoder(cfg, prefer_package=not args.local_encoder)
     tasks = ["ct", "mri"] if args.task == "both" else [args.task]
     summaries = []
@@ -600,7 +668,11 @@ def main() -> None:
         if min(len(split["tune"]), len(split["test"])) < 4:
             raise SystemExit(f"[{task}] too few cases: {counts}")
         task_opts["n_questions"] = opts["n_questions"] or len(tcfg["questions"])
-        summaries.append(run_task(task, cfg, tcfg, split, counts, ask, encoder, load, args.out / task, task_opts))
+        request = app_request(tcfg["modality"], cfg, ROOT / cfg["app_config"], ROOT / cfg["prompt_dir"])
+        request_hash = fingerprint(request.system, request.intro)
+        print(f"[{task}] request {request_hash[:12]} from {request.source}; messages from {builder}", flush=True)
+        summaries.append(run_task(task, cfg, tcfg, split, counts, ask, encoder, load, args.out / task, task_opts,
+                                  request, request_hash, caption))
     for r in summaries:
         print_summary(r)
     print(f"\nsaved to {args.out}. AI output on public research data, not a diagnosis.")

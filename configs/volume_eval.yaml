@@ -10,8 +10,22 @@
 #   4. Score the chosen setting ONCE on the held-out set, with the blank and swapped controls.
 
 model_id: google/medgemma-1.5-4b-it      # loading settings (dtype, 4-bit) come from configs/vlm.yaml
-yes_words: ["yes", "Yes", "YES"]          # first-token scoring, as in configs/chat.yaml
-no_words: ["no", "No", "NO"]
+# The request is the app's own (configs/volume.yaml `chat:`: prompt files, intro, yes/no words), built by
+# cxr.vlm.volume_chat, so the fitted cut-off is valid in the app. Only if those are missing (an old checkout) does
+# the script use `fallback_request` and these words, and results.json then says so: such a cut-off is not for the app.
+app_config: configs/volume.yaml
+prompt_dir: configs/prompts
+yes_words: ["Yes", "yes", " Yes", " yes"]
+no_words: ["No", "no", " No", " no"]
+fallback_request:
+  CT:
+    system_prompt: >-
+      You are an expert radiologist reviewing axial slices of a chest CT. Answer only from the slices shown.
+    intro: "Below are axial slices of one chest CT series, in order. Each image is followed by its label."
+  MR:
+    system_prompt: >-
+      You are an expert radiologist reviewing axial slices of a brain MRI. Answer only from the slices shown.
+    intro: "Below are axial slices of one brain MRI series, in order. Each image is followed by its label."
 seed: 0
 bootstrap: 2000                           # resamples for the AUC interval (stratified by label)
 
@@ -21,8 +35,7 @@ decision:
   stop_auc: 0.65            # below this, or no better than the blank or swapped control: stop
   control_margin: 0.05      # "clearly above": held-out AUC minus control AUC at least this much
 
-# Slices go in as captioned images, "SLICE n of N" (1-based original index), the contract of src/cxr/vlm/volume_chat.py.
-caption: "SLICE {n} of {total}"
+# Slices go in as images each followed by "SLICE n of N" (1-based original index), as src/cxr/vlm/volume_chat.py does.
 max_slices: [8, 16, 24, 32]     # the tuning grid. 85 is MedGemma 1.5's maximum, too slow for a T4
 wording_slices: 8               # wordings (and MRI series) are compared here first: the cheapest setting
 timing_slices: [40]             # timed on a few cases only (seconds and GPU memory), never scored
@@ -47,10 +60,10 @@ tasks:
     n_tune_per_class: 20
     n_test_per_class: 100           # fewer when the parts do not have that many negatives (reported)
     size_groups_mm: [6, 10]         # extra held-out AUCs: positives whose largest nodule is at least this big
-    system_prompt: >-
-      You are an expert radiologist reviewing axial slices of a chest CT. Each image is labelled with its slice
-      number. Answer only from the slices shown.
-    questions:                      # neutral wordings: a question that assumes the finding makes the model agree
+    finding: lung_nodule            # the app's finding id (configs/volume.yaml chat.questions)
+    # Neutral wordings: a question that assumes the finding makes the model agree. The first is the app's own `en`
+    # text; if tuning picks another, the app's question must change to it for the cut-off to be used.
+    questions:
       - Is there a lung nodule?
       - Is there a pulmonary nodule in these CT slices?
       - Do these chest CT slices show any lung nodule?
@@ -68,12 +81,10 @@ tasks:
     normal_patterns:
       t2: "IXI*_T2w_mni.nii*"
       t1: "IXI*_prep.nii*"
-    system_prompt: >-
-      You are an expert radiologist reviewing axial slices of a brain MRI. Each image is labelled with its slice
-      number. Answer only from the slices shown.
-    questions:
+    finding: mass_lesion
+    questions:                      # the first is the app's own `en` text
+      - Is there a mass lesion in the brain?
       - Is there a brain tumour?
-      - Is there a brain tumor in these MRI slices?
       - Do these brain MRI slices show a mass or tumour?
     # A question whose answer is "no" for both sets (BraTS is pre-operative, IXI healthy). If its P(yes) still
     # separates tumour from normal scans, the model tells the two sources apart, not tumours from brains.

@@ -14,8 +14,10 @@ ROOT = Path(__file__).resolve().parent.parent
 TINY = "trl-internal-testing/tiny-Gemma3ForConditionalGeneration"
 sys.path.insert(0, str(ROOT / "scripts"))
 from volume_eval import (
+    LOCAL_CAPTION,
     Encoder,
     Volume,
+    app_request,
     auc,
     best_setting,
     blank_images,
@@ -25,6 +27,8 @@ from volume_eval import (
     derangement,
     local_medgemma_rgb,
     local_pick_slices,
+    local_request_sha256,
+    local_volume_yes_no_messages,
     luna16_cases,
     read_mhd,
     read_nifti,
@@ -131,7 +135,7 @@ def test_mr_encoding_is_a_percentile_stretch_in_grey():
 
 
 def test_blank_volume_is_black_with_real_captions():
-    images = blank_images(120, 4, (32, 32), CFG["caption"])
+    images = blank_images(120, 4, (32, 32), LOCAL_CAPTION)
     assert [c for c, _ in images] == ["SLICE 1 of 120", "SLICE 41 of 120", "SLICE 80 of 120", "SLICE 120 of 120"]
     assert all(np.asarray(im).max() == 0 for _, im in images)
     air = Volume(np.full((3, 8, 8), -1024, np.float32), "CT", (1, 1, 1))
@@ -140,8 +144,53 @@ def test_blank_volume_is_black_with_real_captions():
 
 def test_encoder_captions_use_the_original_slice_numbers():
     vol = Volume(np.zeros((51, 8, 8), np.float32), "CT", (1, 1, 1))
-    caps = [c for c, _ in Encoder(CFG, prefer_package=False).images(vol, 3, CFG["caption"])]
+    caps = [c for c, _ in Encoder(CFG, prefer_package=False).images(vol, 3, LOCAL_CAPTION)]
     assert caps == ["SLICE 1 of 51", "SLICE 26 of 51", "SLICE 51 of 51"]
+
+
+def test_local_encoding_matches_the_volume_package():
+    pkg = pytest.importorskip("cxr.volume")
+    hu = np.random.default_rng(0).uniform(-1100, 1100, (3, 16, 16)).astype(np.float32)
+    series = pkg.Series(uid="t", modality="CT", description="", body_part="", pixels=hu, spacing=(1, 1, 1),
+                        source="nifti")
+    ours = np.asarray(local_medgemma_rgb(Volume(hu, "CT", (1, 1, 1)), 1, CFG), int)
+    theirs = np.asarray(pkg.medgemma_rgb(series, 1), int)
+    assert np.abs(ours - theirs).max() <= 1  # the same three windows, up to rounding
+
+
+def test_request_layout_is_the_apps():
+    from PIL import Image
+
+    images = [("SLICE 1 of 9", Image.new("RGB", (4, 4))), ("SLICE 9 of 9", Image.new("RGB", (4, 4)))]
+    msgs = local_volume_yes_no_messages("Is there a lung nodule?", images, "system", "intro")
+    content = msgs[1]["content"]
+    assert msgs[0]["content"][0]["text"] == "system" and content[0]["text"] == "intro"
+    assert [c["type"] for c in content[1:5]] == ["image", "text", "image", "text"]  # each slice, then its label
+    assert content[2]["text"] == "SLICE 1 of 9" and content[-1]["text"].startswith("Is there a lung nodule?")
+    assert content[-1]["text"].endswith("Answer with one word: yes or no.")
+    try:
+        from cxr.vlm.volume_chat import request_sha256, volume_yes_no_messages
+    except ImportError:
+        return  # Part D not on this branch: nothing to compare with
+    assert local_request_sha256("system", "intro") == request_sha256("system", "intro")
+    theirs = volume_yes_no_messages("Is there a lung nodule?", images, "system", "intro")
+    assert [[{k: v for k, v in c.items() if k != "image"} for c in m["content"]] for m in theirs] == \
+           [[{k: v for k, v in c.items() if k != "image"} for c in m["content"]] for m in msgs]
+
+
+def test_request_comes_from_the_app_config_when_present(tmp_path):
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "ct_chat.txt").write_text("app system prompt")
+    app = tmp_path / "volume.yaml"
+    app.write_text(yaml.safe_dump({"chat": {"prompt_ct": "ct_chat", "prompt_mr": "mri_chat",
+                                            "intro": {"CT": "app intro", "MR": "mr intro"},
+                                            "yes_words": ["Yes"], "no_words": ["No"]}}))
+    ct = app_request("CT", CFG, app, prompts)
+    assert (ct.system, ct.intro, ct.yes_words) == ("app system prompt", "app intro", ["Yes"]) and "chat" in ct.source
+    mr = app_request("MR", CFG, app, prompts)  # its prompt file is missing
+    assert "fallback" in mr.source and mr.intro == CFG["fallback_request"]["MR"]["intro"]
+    assert "fallback" in app_request("CT", CFG, tmp_path / "missing.yaml", prompts).source
 
 
 def test_mhd_reader_and_flipped_z(tmp_path):
@@ -249,8 +298,13 @@ def test_script_debug_run(tmp_path):
         rows = pd.read_csv(out / task / "rows.csv")
         assert set(rows["stage"]) >= {"tune", "test", "blank", "swap_check", "timing"}
         assert not (set(rows[rows.stage == "tune"].case_id) & set(rows[rows.stage == "test"].case_id))
-        cut = json.loads((out / task / "cutoff.json").read_text())
-        assert cut["fitted_on"] == "tuning set" and len(cut["system_prompt_sha256"]) == 64
+        (modality, entry), = json.loads((out / task / "cutoff.json").read_text()).items()
+        finding = CFG["tasks"][task]["finding"]
+        assert modality == CFG["tasks"][task]["modality"] and set(entry["findings"]) == {finding}
+        assert len(entry["request_sha256"]) == 64 and entry["request_sha256"] == r["request_sha256"]
+        assert entry["max_slices"] == r["tuning"]["chosen"]["max_slices"] == 4
+        row = entry["findings"][finding]
+        assert row["question"] == CFG["tasks"][task]["questions"][0] and {"cutoff", "sensitivity", "specificity", "n"} <= set(row)
     mri = json.loads((out / "mri" / "results.json").read_text())
     assert {g["series"] for g in mri["tuning"]["grid"]} == {"t2", "t1"}
     assert "source_check" in mri["controls"]
