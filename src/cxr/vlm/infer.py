@@ -112,6 +112,11 @@ def load_vlm(model_id: str, dtype: str = "bfloat16", load_in_4bit: bool = False,
     model = AutoModelForImageTextToText.from_pretrained(model_id, **kwargs)
     if "device_map" not in kwargs:
         model = model.to(device)
+    if model.config.model_type == "gemma3":
+        # Gemma 3 encodes all images of a request in one batch. On a T4 the encoder's attention then needs about 1 GB
+        # per image, so 24 CT slices never fit. One at a time gives the same features and needs 1 GB in total.
+        encode = model.model.get_image_features
+        model.model.get_image_features = lambda pixel_values: torch.cat([encode(p[None]) for p in pixel_values])
     processor = AutoProcessor.from_pretrained(model_id)
     if image_tokens:
         # Gemma 4 / MedGemma 2 cut each image into a chosen number of tokens (70 to 1120). More tokens

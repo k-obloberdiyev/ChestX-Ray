@@ -561,12 +561,14 @@ class Asker:
         if cuda:
             torch.cuda.synchronize()
             torch.cuda.reset_peak_memory_stats()
-        start = time.perf_counter()
-        try:
-            p = yes_probability(self.model, self.processor, messages, request.yes_words, request.no_words)
-            oom = False
-        except torch.cuda.OutOfMemoryError:
-            p, oom = float("nan"), True
+        for _ in range(2):  # out of memory can come from fragmentation: clear the cache and try once more
+            start = time.perf_counter()
+            try:
+                p = yes_probability(self.model, self.processor, messages, request.yes_words, request.no_words)
+                oom = False
+                break
+            except torch.cuda.OutOfMemoryError:
+                p, oom = float("nan"), True
             torch.cuda.empty_cache()
         if cuda:
             torch.cuda.synchronize()
@@ -634,6 +636,8 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
             ask_all("tune", case, {"series": series, "questions": questions, "slice_choice": default,
                                    "max_slices": ws}, vol, encoder.images(vol, ws, caption, default))
         progress("tuning A (wordings)", k, len(split["tune"]))
+        if all(r["oom"] for r in rows):
+            raise SystemExit(f"[{task}] {ws} slices, the smallest setting, do not fit in GPU memory: nothing to tune")
     cands = wording_candidates(table(), series_list, questions, default, ws, opts["top_k"])
     log_grid("A", cands)
     best = pick_best(cands, lambda c: (len(c["questions"]), series_list.index(c["series"]),
@@ -647,7 +651,9 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
         for k, case in enumerate(split["tune"], 1):
             vol = load(case, best["series"])
             for choice in others:
-                ask_all("tune", case, {**best, "slice_choice": choice}, vol, encoder.images(vol, ws, caption, choice))
+                if not score_setting(table(), {**best, "slice_choice": choice})["oom"] or k == 1:  # out after one OOM
+                    ask_all("tune", case, {**best, "slice_choice": choice}, vol,
+                            encoder.images(vol, ws, caption, choice))
             progress("tuning S (slice choice)", k, len(split["tune"]))
         cands_s = [best] + [score_setting(table(), {**best, "slice_choice": c}) for c in others]
         log_grid("S", cands_s[1:])
@@ -670,7 +676,9 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
         for k, case in enumerate(split["tune"], 1):
             vol = load(case, best["series"])
             for m in slice_counts:
-                ask_all("tune", case, {**best, "max_slices": m}, vol, encoder.images(vol, m, caption, best["slice_choice"]))
+                if not score_setting(table(), {**best, "max_slices": m})["oom"] or k == 1:  # out after one OOM
+                    ask_all("tune", case, {**best, "max_slices": m}, vol,
+                            encoder.images(vol, m, caption, best["slice_choice"]))
             progress("tuning B (slices)", k, len(split["tune"]))
     cands_b = [best] + [score_setting(table(), {**best, "max_slices": m}) for m in slice_counts]
     log_grid("B", cands_b[1:])
@@ -681,7 +689,8 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
     fit = setting_scores(table(), setting)
     from cxr.hybrid.consistency import youden_threshold
 
-    cutoff = round(youden_threshold(fit["label"].astype(int), fit["p_yes"]), 6)
+    # Rounded down: rounding up could put the case that set the cut-off below it
+    cutoff = float(np.floor(youden_threshold(fit["label"].astype(int), fit["p_yes"]) * 1e6) / 1e6)
     print(f"  [{task}] chosen: {chosen_m} slices, {choice} slices, {len(chosen_q)} wording(s), cut-off {cutoff} "
           f"(tuning AUC {chosen['auc']:.3f})", flush=True)
 
@@ -704,16 +713,34 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
             k = min(planned, max(opts["min_test_per_class"], fits // 2))
             test = test[:k] + test[planned:planned + k]
             print(f"  [{task}] time budget: held-out cut to {k} per class ({per_case:.0f} s per case)", flush=True)
+    # If the session dies from here on, this file and rows.csv still give the held-out score. Positives and
+    # negatives alternate, so any part of the run has both.
+    (out / "chosen.json").write_text(json.dumps({**setting, "cutoff": cutoff}, indent=2) + "\n")
+    half = len(test) // 2
+    test = [c for pair in zip(test[:half], test[half:], strict=True) for c in pair]
     held_rows = []
     for k, case in enumerate(test, 1):
-        vol = load(case, chosen_s)
+        if opts.get("deadline") and k % 2 and k > 2 * opts["min_test_per_class"] and time.time() > opts["deadline"]:
+            print(f"  [{task}] out of time after {k - 1} held-out cases", flush=True)
+            break
+        try:
+            vol = load(case, chosen_s)
+        except Exception as e:  # noqa: BLE001 -- one unreadable scan must not lose hours of answers; it is counted
+            print(f"  [{task}] could not read {case['case_id']}: {type(e).__name__}", flush=True)
+            held_rows.append({"case_id": case["case_id"], "label": case["label"], "p_yes": float("nan"),
+                              "max_diameter_mm": case.get("max_diameter_mm")})
+            continue
         vols_n.append(vol.pixels.shape[0])
         p = ask_all("test", case, setting, vol, encoder.images(vol, chosen_m, caption, choice))
         held_rows.append({"case_id": case["case_id"], "label": case["label"], "p_yes": p,
                           "max_diameter_mm": case.get("max_diameter_mm")})
         if k % 10 == 0 or k == len(test):
             progress("held-out", k, len(test))
+    # A case without a score (unreadable, out of memory) would count as a wrong answer: leave it out and report it
     held = pd.DataFrame(held_rows)
+    scored = held["p_yes"].notna()
+    test = [c for c, ok in zip(test, scored, strict=False) if ok]
+    failed, held = int((~scored).sum()), held[scored]
     y, p = held["label"].tolist(), held["p_yes"].tolist()
     held_auc = auc(y, p)
     lo, hi = bootstrap_auc(y, p, opts["bootstrap"], cfg["seed"])
@@ -749,6 +776,9 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
     if not single:
         app_needs.append("a wording average: ask every wording in `questions` about the same slices, average P(yes), "
                          "and match the list (find_cutoff matches one `question`)")
+    if tcfg["modality"] == "MR":
+        app_needs.append(f"scans like the ones it was fitted on: skull-stripped, cropped {chosen_s}. The app sends whole "
+                         "heads of any sequence")
     app_needs += app_request_gaps(encoder.volume_cfg, tcfg["finding"], chosen_q, chosen_m)
 
     results = {
@@ -760,7 +790,8 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
                    "chosen": {"series": chosen_s, "questions": chosen_q, "aggregate": "single" if single else "mean_p_yes",
                               "slice_choice": choice, "max_slices": chosen_m, "auc": round(chosen["auc"], 3)},
                    "cutoff": cutoff, "at_cutoff": at_cutoff(fit["label"], fit["p_yes"], cutoff)},
-        "held_out": {"n_per_class": len(test) // 2, "planned_per_class": planned, "auc": round(held_auc, 3),
+        "held_out": {"n_per_class": min(y.count(0), y.count(1)), "planned_per_class": planned, "failed_cases": failed,
+                     "auc": round(held_auc, 3),
                      "auc_95": [round(lo, 3), round(hi, 3)],
                      "at_tuned_cutoff": at_cutoff(y, p, cutoff), "at_0.5": at_cutoff(y, p, 0.5),
                      "median_slices_in_volume": float(np.median(vols_n))},
@@ -826,6 +857,8 @@ def print_summary(r: dict) -> None:
         print(f"   not tried for time: {t['slice_counts_skipped_for_time']} slices")
     print(f"held-out ({h['n_per_class']}+{h['n_per_class']}): AUC {h['auc']:.3f} (95% {h['auc_95'][0]:.3f}-{h['auc_95'][1]:.3f}),"
           f" at the tuned cut-off {h['at_tuned_cutoff']}")
+    if h["failed_cases"]:
+        print(f"   {h['failed_cases']} held-out cases have no score (unreadable or out of memory) and are left out")
     print(f"controls: blank P(yes) {c['blank_volume']['p_yes']:.3f} ({c['blank_volume']['answer_at_cutoff']}),"
           f" swapped AUC {c['swapped_volume']['auc']:.3f}"
           + (f", source check AUC {c['source_check']['auc_tumour_vs_normal']:.3f}" if "source_check" in c else ""))

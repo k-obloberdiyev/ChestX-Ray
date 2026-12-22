@@ -5,7 +5,8 @@
 # Slice choice and the wording average were added on 2026-12-22 (docs/ACCURACY_PLAN.md), also before any run.
 #
 # Protocol, for each task:
-#   1. Split cases into a tuning set and a held-out set (seeded, by patient), before anything is scored.
+#   1. Split cases into a tuning set and a held-out set (seeded; MRI by subject, CT by LUNA16 part), before anything
+#      is scored.
 #   2. Tuning set only, one option at a time (every option multiplies the tuning time, so each is tried at the
 #      cheapest setting and its winner carried forward):
 #      A. every question wording (and, for MRI, every series) at `wording_slices` with the app's own slice choice.

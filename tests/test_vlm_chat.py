@@ -3,6 +3,7 @@ import threading
 from pathlib import Path
 
 import pytest
+import torch
 from PIL import Image
 
 from cxr.vlm.chat import (
@@ -177,6 +178,23 @@ def test_yes_probability_is_a_probability_and_deterministic(tiny):
     msgs = build_chat_messages([q("Is there an effusion?")], [("Current:", IMAGE)], "rules", 1, "Yes or no.")
     p = yes_probability(model, processor, msgs, ["Yes", "yes"], ["No", "no"])
     assert 0 <= p <= 1 and p == yes_probability(model, processor, msgs, ["Yes", "yes"], ["No", "no"])
+
+
+def test_images_are_encoded_one_at_a_time_with_the_same_features(tiny):
+    """24 CT slices in one batch do not fit on a T4: the encoder must get them one by one."""
+    model, processor = tiny
+    core, batches = model.model, []
+    hook = core.vision_tower.register_forward_pre_hook(
+        lambda module, args, kwargs: batches.append(len(kwargs["pixel_values"])), with_kwargs=True)
+    msgs = build_chat_messages([q("Is there an effusion?")], [("Prior:", IMAGE), ("Current:", IMAGE)], "rules", 1)
+    yes_probability(model, processor, msgs, ["Yes"], ["No"])
+    hook.remove()
+    assert batches == [1, 1]
+    size = model.config.vision_config.image_size
+    pixels = torch.rand(3, 3, size, size)
+    with torch.inference_mode():
+        one_batch = type(core).get_image_features(core, pixels)  # the library's own way
+        assert torch.allclose(core.get_image_features(pixels), one_batch, atol=1e-5)
 
 
 def test_yes_no_words_need_single_tokens(tiny):

@@ -179,7 +179,8 @@ def yes_probability(model, processor, messages: list[dict], yes_words: Sequence[
         if torch.is_floating_point(value):
             inputs[key] = value.to(model.dtype)
     with torch.inference_mode():
-        probs = torch.softmax(model(**inputs).logits[0, -1].float(), dim=-1)
+        # logits_to_keep=1: only the last token's scores. All of them would take 3 GB at 24 slices.
+        probs = torch.softmax(model(**inputs, logits_to_keep=1).logits[0, -1].float(), dim=-1)
     p_yes, p_no = probs[yes].sum().item(), probs[no].sum().item()
     return p_yes / (p_yes + p_no) if p_yes + p_no > 0 else 0.5
 

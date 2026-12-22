@@ -55,6 +55,9 @@ def main() -> None:
     load_in_4bit = tr["load_in_4bit"] and not args.debug
     model, processor = load_vlm(args.model or vlm["model_id"], dtype="float32" if args.debug else vlm["dtype"],
                                 load_in_4bit=load_in_4bit, device="cpu" if args.debug else None)
+    # load_vlm encodes images one by one to save memory, through a function tied to this copy of the model. With two GPUs
+    # the trainer copies the model, so training uses the library's own function.
+    model.model.__dict__.pop("get_image_features", None)
     lora = cfg["lora"]
     model = add_lora(model, lora["r"], lora["alpha"], lora["dropout"], lora["target_modules"], load_in_4bit,
                      tr["gradient_checkpointing"])

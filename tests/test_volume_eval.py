@@ -34,6 +34,7 @@ from volume_eval import (
     plan_slice_counts,
     read_mhd,
     read_nifti,
+    run_task,
     score_setting,
     setting_scores,
     verdict,
@@ -465,6 +466,7 @@ def test_script_debug_run(tmp_path, monkeypatch, capsys):
         # Only the app's own slice choice (and a single wording) gives a cut-off the app can use.
         assert not entry["usable_in_app"]  # --debug tunes at 4 slices, the app shows 24
         assert any("max_slices 4" in need for need in entry["app_needs"])
+        assert any("skull-stripped" in need for need in entry["app_needs"]) == (task == "mri")
         assert entry["slice_choice"] == chosen["slice_choice"] and entry["max_slices"] == chosen["max_slices"] == 4
         row = entry["findings"][finding]
         assert {"cutoff", "sensitivity", "specificity", "n"} <= set(row)
@@ -513,4 +515,47 @@ def test_time_budget_cuts_the_held_out_set_evenly(tmp_path):
     held = json.loads((out / "ct" / "results.json").read_text())["held_out"]
     assert (held["planned_per_class"], held["n_per_class"]) == (5, 2)
     rows = pd.read_csv(out / "ct" / "rows.csv")
-    assert rows[rows.stage == "test"]["label"].tolist() == [1, 1, 0, 0]
+    assert rows[rows.stage == "test"]["label"].tolist() == [1, 0, 1, 0]  # alternating: any part has both classes
+
+
+def test_failed_held_out_cases_are_left_out_not_counted_wrong(tmp_path):
+    """A perfect model, one unreadable scan and one out of memory in the held-out set: the AUC stays 1."""
+    tcfg = CFG["tasks"]["ct"]
+    split, counts = luna16_cases(luna16(tmp_path / "luna"), tcfg, 5, 5, 0)
+    unreadable, too_big = split["test"][0], split["test"][-1]
+    asked = []
+
+    def load(case, series):
+        if case is unreadable:
+            raise OSError("damaged file")
+        asked.append(case)
+        return read_mhd(Path(case["path"]))
+
+    def ask(images, question, request):
+        assert (tmp_path / "out" / "chosen.json").exists() == (asked[-1] in split["test"])  # saved before held-out
+        oom = asked[-1] is too_big
+        return {"p_yes": float("nan") if oom else 0.9 if asked[-1]["label"] else 0.1, "seconds": 0.0, "peak_gb": None,
+                "oom": oom}
+
+    opts = {**CFG["debug"], "model_id": "fake", "builder": "fake", "slice_choice": ["even"], "top_k": [],
+            "min_test_per_class": 2, "timing_slices": [], "swap_check_cases": 0, "n_source_check": 0}
+    request = app_request("CT", CFG, ROOT / "configs" / "volume.yaml", ROOT / "configs" / "prompts")
+    r = run_task("ct", CFG, tcfg, split, counts, ask, Encoder(CFG), load, tmp_path / "out", opts, request,
+                 {"even": "0" * 64}, "region", LOCAL_CAPTION)
+    assert r["held_out"]["auc"] == 1.0 and r["held_out"]["failed_cases"] == 2
+    assert r["held_out"]["n_per_class"] == 4 and r["held_out"]["at_tuned_cutoff"]["balanced_accuracy"] == 1.0
+
+
+def test_stops_at_once_when_the_smallest_setting_does_not_fit(tmp_path):
+    split, counts = luna16_cases(luna16(tmp_path / "luna"), CFG["tasks"]["ct"], 5, 5, 0)
+    asked = []
+
+    def ask(images, question, request):
+        asked.append(question)
+        return {"p_yes": float("nan"), "seconds": 0.0, "peak_gb": None, "oom": True}
+
+    opts = {**CFG["debug"], "slice_choice": ["even"], "top_k": []}
+    with pytest.raises(SystemExit, match="do not fit"):
+        run_task("ct", CFG, CFG["tasks"]["ct"], split, counts, ask, Encoder(CFG), lambda c, s: read_mhd(Path(c["path"])),
+                 tmp_path / "out", opts, None, {}, "even", LOCAL_CAPTION)
+    assert len(asked) == CFG["debug"]["n_questions"]  # one case, not the whole tuning set

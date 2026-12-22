@@ -160,13 +160,13 @@ def _dicom_series(datasets: list[pydicom.Dataset], cfg: dict, budget: list[int])
             continue
         groups[str(ds.get("SeriesInstanceUID", ""))].append(ds)
 
-    series = []
+    series, refused = [], []
     for slices in groups.values():
         try:
             series.append(_build_series(slices, cfg, budget))
         except VolumeError as e:
-            problems.append(str(e))
-    return series, problems
+            refused.append(str(e))
+    return series, refused + problems  # the app shows the first one: why the CT/MR failed, not a stray other image
 
 
 def _normal(ds: pydicom.Dataset) -> np.ndarray | None:
