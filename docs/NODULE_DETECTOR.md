@@ -56,6 +56,9 @@ On a Kaggle CPU, inside the app: 6-8 minutes and 7-8 GB at the peak per demo CT 
 polls every 4 s, and one detector runs at a time (`max_concurrent_runs`), so an MRI uploaded after a CT waits for it.
 Results are saved with the study: **upload the demo scans beforehand.**
 
+If memory runs out, `patch_size: [256, 256, 128]` needs under 4 GB but took 13-20 minutes. On the two demo CTs it gave the
+same marks above the cut-off; it has not been scored, so the app keeps the bundle's size.
+
 ## Accuracy
 
 Scored on the LIDC-IDRI scans that LUNA16, the training data, left out: 125 scans of 118 patients, 202 nodules (3 mm or

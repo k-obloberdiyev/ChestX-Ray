@@ -317,7 +317,7 @@ findings:
     size_divisible: [16, 16, 8]
     anchor_shapes: [[6, 8, 4], [8, 6, 5], [10, 10, 6]]
     feature_map_scales: [1, 2, 4]
-    # The bundle's own patch. A smaller one needs less memory; whether it gives the same boxes is not measured.
+    # The bundle's own patch, the one that was scored: 7-8 GB. [256, 256, 128] needs under 4 GB but 2-3x the time.
     patch_size: [512, 512, 192]
     overlap: 0.25
     lung_margin_mm: 15          # only the box around the lungs plus this much is searched: under half of a scan. null: all
