@@ -90,5 +90,6 @@ def patient_to_dict(patient: Patient) -> dict:
             "technical": "Profile created."
         },
         "urgency": latest_scan.urgency if latest_scan else None,
-        "scans": scans_list
+        "scans": scans_list,
+        "study_count": len(patient.studies),  # CT/MRI studies: listed by /api/patients/<id>/studies
     }

@@ -23,6 +23,9 @@ class Patient(Base):
 
     # Relationships
     scans = relationship("Scan", back_populates="patient", cascade="all, delete-orphan", order_by="desc(Scan.id)")
+    # CT/MRI studies (experimental). Deleting a patient deletes their studies; the volume folders on disk are
+    # removed after the commit (backend/services/study_service.py).
+    studies = relationship("Study", back_populates="patient", cascade="all, delete-orphan", order_by="desc(Study.id)")
 
 
 class Scan(Base):
@@ -48,6 +51,27 @@ class Scan(Base):
 
     # Relationship
     patient = relationship("Patient", back_populates="scans")
+
+
+class Study(Base):
+    """A CT or MRI volume (experimental, not validated). The voxels live in UPLOAD_DIR/studies/<folder>/, never in
+    the database. No DICOM patient field (name, ID, dates, institution) is stored here or there."""
+    __tablename__ = "studies"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    study_id = Column(String, unique=True, index=True, nullable=False)  # uuid4 hex, also the folder name
+    patient_id = Column(String, ForeignKey("patients.id"), nullable=False, index=True)
+    modality = Column(String, nullable=False)  # "CT" | "MR"
+    body_part = Column(String, nullable=False, default="")
+    description = Column(String, nullable=False, default="")
+    n_slices = Column(Integer, nullable=False)
+    spacing = Column(JSON, nullable=False)  # [z, y, x] mm
+    presets = Column(JSON, nullable=False)  # display presets, the default first
+    folder = Column(String, nullable=False)  # relative to UPLOAD_DIR/studies/
+    status = Column(String, nullable=False, default="ready")
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
+
+    patient = relationship("Patient", back_populates="studies")
 
 
 class User(Base):

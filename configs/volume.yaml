@@ -59,6 +59,23 @@ medgemma:
     - {center: 40, width: 350}
     - {center: 40, width: 80}
 
+# --- studies section: owned by Part B (backend), backend/services/study_service.py --------------------------------
+studies:
+  # What the file picker offers. Files without an extension (IM0001, as many scanners write them) are read as DICOM
+  # too, and anything that is not DICOM, NIfTI or zip (a DICOMDIR, a readme) is skipped.
+  accepted: [".dcm", ".zip", ".nii", ".nii.gz"]
+  # Studies kept open for slice requests. Volumes are memory-mapped, so an open study costs almost no RAM: the
+  # operating system pages in only the slices that are shown.
+  cache_size: 8
+  max_slice_size: 2048        # largest ?size= for a slice PNG
+  png_compress_level: 3       # 0-9: 3 is about 3x faster than PNG's default 6 and only a little larger
+  # Uploads unpacked at once. Loading holds every slice plus a float32 copy: about 2 GB for a 600 MB study.
+  max_concurrent_loads: 2
+  max_form_fields: 20         # patient fields of the upload form; a few are expected
+  max_field_bytes: 1000
+  # Unfinished uploads (raw DICOM with patient names in its tags) left by a crash are deleted when this old.
+  stale_upload_hours: 6
+
 # --- chat section: owned by Part D (study chat agent), src/cxr/vlm/volume_chat.py --------------------------------
 # The study chat: backend/services/study_chat.py. Model, thinking markers and the translation languages are
 # shared with the X-ray chat (configs/chat.yaml), so Uzbek is handled the same way: the English answer is shown.

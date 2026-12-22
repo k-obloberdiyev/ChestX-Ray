@@ -330,3 +330,10 @@ Built by six agents, each in its own git worktree, then merged and tested togeth
   fingerprint, `max_slices` and question; no such file exists yet (Part E fits it).
 - **Checked:** tests with a fake model and a stand-in Study table, full suite, ruff. **Not checked:** the real
   MedGemma on CT or MRI slices, speed and memory at 24 slices.
+### CT/MRI Part B: backend studies (2026-12-22, ct-mri work branch, experimental, off by default)
+- `Study` table, files in `UPLOAD_DIR/studies/<study_id>/` (`volume.npy` int16 HU for CT / float16 MR, `meta.json`).
+- `/api/studies` upload (streamed, capped, raw files deleted on every path), list, get, slice PNG, delete;
+  `/api/patients/<id>/studies`; `/api/studies/status`. 404 unless `configs/volume.yaml: enabled: true`.
+- Deleting a study or a patient removes the study folders after the commit.
+- **Checked:** 26 tests on synthetic DICOM/NIfTI (`tests/test_studies_api.py`), full suite, ruff.
+  **Not checked:** a real CT/MRI study, a browser upload of a large folder through uvicorn.
