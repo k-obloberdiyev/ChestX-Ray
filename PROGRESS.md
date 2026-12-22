@@ -423,13 +423,13 @@ The user chose to add the CT nodule finder and Raidionics for MRI. Both stay exp
 - **MRI (Raidionics, FLAIR only), exactly as the app runs it:** false alarm in 4 of 60 healthy people; 17 of 18 ReMIND
   tumours marked (`docs/MRI_CHECKER.md`). Other sequences get no answer, never "no tumour".
 - **CT nodules** (`docs/NODULE_DETECTOR.md`): monai 1.6 shifted every mark beside its nodule; pinned below 1.6 and scored again.
-  Only the area around the lungs is searched: **88% found (82-93%), 0.43 wrong marks per scan (0.31-0.57)**; 12 of 28
-  nodule-free scans get a wrong mark. Same hospitals as the training data, so another hospital may score lower.
-  A cut-off of 0.9 instead of 0.5 would give 87% and 0.23, but the plan said the cut-off stays: the user's decision.
+  Only the area around the lungs is searched: 88% found, 0.43 wrong marks per scan. With a cut-off of 0.9 instead of the
+  plan's 0.5, which the user approved: **87% found (82-92%), 0.23 wrong marks per scan (0.14-0.33)**; 7 of 28 nodule-free
+  scans get a wrong mark. Same hospitals as the training data, so another hospital may score lower.
 - **The detector checks MedGemma:** on "Is there a lung nodule?" and "Is there a mass lesion in the brain?" the chat shows the
   detector's result below the answer, in red when they disagree. MedGemma alone answers "no" to most of them.
 - **Speed on a Kaggle CPU:** CT 6-8 minutes and 7-8 GB, FLAIR MRI about 1 minute and 4 GB. Results are saved, so upload the
   demo scans beforehand.
-- **Demo:** use `brain_mri_tumour_flair` and `chest_ct_nodule`. "chest_ct_normal" still gets 2 marks.
+- **Demo:** use `brain_mri_tumour_flair` and `chest_ct_nodule`. "chest_ct_normal" still gets a mark.
 - **Not checked:** the real MedGemma inside the CT/MRI pages. `notebooks/kaggle_app_test.ipynb` now does this, but only the
   user can start it (it needs their HF_TOKEN). Speed on a laptop; a radiologist's or a native speaker's review.
