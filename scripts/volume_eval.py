@@ -113,8 +113,9 @@ class Encoder:
     """volume + slice index -> RGB image, through cxr.volume if it works here, else the local copy. Also which
     slices are shown: "even" (an even spread over the whole scan) or "region" (the organ's slices, Part R)."""
 
-    def __init__(self, cfg: dict, prefer_package: bool = True):
-        self.cfg, self.backend, self._pkg = cfg, "local", None
+    def __init__(self, cfg: dict, prefer_package: bool = True, volume_cfg: dict | None = None):
+        # volume_cfg: the app's configs/volume.yaml, so region slices use the app's own `regions:` settings
+        self.cfg, self.volume_cfg, self.backend, self._pkg = cfg, volume_cfg, "local", None
         if prefer_package:
             try:
                 import cxr.volume as pkg
@@ -138,7 +139,8 @@ class Encoder:
         if choice == "even":
             return self.pick(vol.pixels.shape[0], max_slices)
         if choice == "region":
-            picked = [int(i) for i in region_chat_slices()(self.series(vol), max_slices)]
+            # No focus: the app's tuned yes/no gets region slices without detector findings (study_chat.py)
+            picked = [int(i) for i in region_chat_slices()(self.series(vol), max_slices, cfg=self.volume_cfg)]
             if not picked or len(picked) > max_slices or picked != sorted(set(picked)):
                 raise RuntimeError(f"chat_slices broke its contract: {picked[:5]}... for max_slices {max_slices}")
             return picked
@@ -147,7 +149,7 @@ class Encoder:
     def rgb(self, vol: Volume, i: int) -> Image.Image:
         if self._pkg:
             try:
-                return self._pkg.medgemma_rgb(self.series(vol), i)
+                return self._pkg.medgemma_rgb(self.series(vol), i, self.volume_cfg)
             except Exception as e:  # noqa: BLE001 -- e.g. its config is missing; fall back and say so
                 print(f"cxr.volume.medgemma_rgb failed ({type(e).__name__}: {e}); using the local copy", flush=True)
                 self._pkg, self.backend = None, "local"
@@ -214,26 +216,41 @@ def _volume_chat():
         return None
 
 
-def app_fingerprints(system: str, intro: str, choices, module=None) -> tuple[dict[str, str | None], str]:
-    """({slice choice: the app's own request fingerprint for it, or None}, the app's slice choice).
+def app_fingerprints(system: str, intro: str, choices, volume_cfg: dict | None = None,
+                     module=None) -> tuple[dict[str, str | None], str]:
+    """({slice choice: the app's own request fingerprint for it}, the slice choice of the app's yes/no).
 
-    The fingerprint always comes from the app's request_sha256, so a cut-off can never carry a hash the app would
-    not compute. The slice rule is part of it (docs/ACCURACY_PLAN.md): if request_sha256 takes `slice_rule=`, each
-    choice gets its own; if not, only the app's own choice can be used there, and the other gets None (a cut-off
-    fitted on it is written, marked not for the app, and never matches). The app's choice is its SLICE_RULE
-    constant when it declares one; otherwise "even" while its fingerprint is still the pre-region formula
-    (local_request_sha256), and "region" once it changed, as the contract requires of Part R.
+    The fingerprint always comes from the app's request_sha256, so a cut-off never carries a hash the app would not
+    compute for that request. The slice rule is part of it: "region" is request_sha256(..., slice_rule(volume_cfg))
+    (cxr.volume.regions, with the app's region settings), "even" is request_sha256(..., None), the hash from before
+    region slices. The app's yes/no shows region slices whenever its request_sha256 takes a slice rule; then an
+    "even" cut-off is written but never matches. Older code without a slice rule only shows even slices, and
+    "region" has no fingerprint there (None).
     """
     vc = module if module is not None else _volume_chat()
     fp = getattr(vc, "request_sha256", None) or local_request_sha256
-    declared = getattr(vc, "SLICE_RULE", None)
-    if declared in SLICE_CHOICES:
-        app = declared
-    else:
-        app = "even" if fp(system, intro) == local_request_sha256(system, intro) else "region"
-    takes_rule = "slice_rule" in inspect.signature(fp).parameters
-    return {c: fp(system, intro, slice_rule=c) if takes_rule else (fp(system, intro) if c == app else None)
-            for c in choices}, app
+    if "slice_rule" not in inspect.signature(fp).parameters:
+        return {c: fp(system, intro) if c == "even" else None for c in choices}, "even"
+    rules = {"even": None}
+    if "region" in choices:
+        from cxr.volume.regions import slice_rule
+
+        rules["region"] = slice_rule(volume_cfg)
+    return {c: fp(system, intro, slice_rule=rules[c]) for c in choices}, "region"
+
+
+def app_request_gaps(volume_cfg: dict | None, finding: str, questions: list[str], max_slices: int) -> list[str]:
+    """What the app would have to change to send this request: find_cutoff also needs the app's own number of slices
+    and its own English question, so a cut-off tuned at 16 slices is never used by an app that shows 24."""
+    if volume_cfg is None:
+        return ["the app's configs/volume.yaml was not found, so its request could not be compared"]
+    chat, gaps = volume_cfg["chat"], []
+    if max_slices != chat["max_slices"]:
+        gaps.append(f"chat.max_slices {max_slices} (the app shows {chat['max_slices']})")
+    asked = [q["text"]["en"] for q in chat["questions"] if q.get("finding") == finding]
+    if len(questions) == 1 and questions[0] not in asked:
+        gaps.append(f"the question {questions[0]!r} (the app asks {asked})")
+    return gaps
 
 
 @dataclass
@@ -726,12 +743,13 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
     row.update({"cutoff": cutoff, **{k: at_cutoff(fit["label"], fit["p_yes"], cutoff)[k]
                                      for k in ("sensitivity", "specificity", "n")}})
     app_needs = []
-    if fingerprint is None:
-        app_needs.append(f"slice choice {choice!r}: the app's request_sha256 has no fingerprint for it "
-                         f"(the app shows {app_choice!r} slices)")
+    if choice != app_choice or fingerprint is None:
+        app_needs.append(f"slice choice {choice!r}: the app's yes/no shows {app_choice!r} slices, so this fingerprint "
+                         "never matches its requests")
     if not single:
         app_needs.append("a wording average: ask every wording in `questions` about the same slices, average P(yes), "
                          "and match the list (find_cutoff matches one `question`)")
+    app_needs += app_request_gaps(encoder.volume_cfg, tcfg["finding"], chosen_q, chosen_m)
 
     results = {
         "task": task, "model": opts["model_id"], "volume_backend": encoder.backend, "counts": counts,
@@ -873,7 +891,9 @@ def main() -> None:
     build, _, caption, builder = request_tools()
     opts["builder"] = builder
     ask = Asker(model, processor, build)
-    encoder = Encoder(cfg, prefer_package=not args.local_encoder)
+    app_config = ROOT / cfg["app_config"]
+    volume_cfg = load_config(app_config) if app_config.is_file() else None  # the app's regions: and chat: settings
+    encoder = Encoder(cfg, prefer_package=not args.local_encoder, volume_cfg=volume_cfg)
     tasks = ["ct", "mri"] if args.task == "both" else [args.task]
     summaries = []
     for task in tasks:
@@ -900,7 +920,8 @@ def main() -> None:
             raise SystemExit(f"[{task}] too few cases: {counts}")
         task_opts["n_questions"] = opts["n_questions"] or len(tcfg["questions"])
         request = app_request(tcfg["modality"], cfg, ROOT / cfg["app_config"], ROOT / cfg["prompt_dir"])
-        fingerprints, app_choice = app_fingerprints(request.system, request.intro, task_opts["slice_choice"])
+        fingerprints, app_choice = app_fingerprints(request.system, request.intro, task_opts["slice_choice"],
+                                                    volume_cfg)
         shown = {c: (h or "none")[:12] for c, h in fingerprints.items()}
         print(f"[{task}] request {shown} from {request.source}; messages from {builder}; the app shows "
               f"{app_choice} slices", flush=True)

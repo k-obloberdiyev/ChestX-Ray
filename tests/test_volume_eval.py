@@ -19,6 +19,7 @@ from volume_eval import (
     Volume,
     app_fingerprints,
     app_request,
+    app_request_gaps,
     auc,
     bootstrap_auc,
     brain_cases,
@@ -321,73 +322,66 @@ def test_slice_counts_are_planned_within_the_time_left():
     assert plan_slice_counts([16, 24, 32], 4.0, 8, 40, 3, 70, 100) == []
 
 
-def _stand_in_regions(monkeypatch, chat_slices=None):
-    """cxr.volume.regions as the contract describes it, for when Part R is not on this branch: an even spread over
-    the middle half of the scan (so it differs from "even")."""
-    import types
-
-    def middle(series, max_slices, focus=(), cfg=None):
-        n = series.n_slices
-        lo, hi = n // 4, max(n // 4, 3 * n // 4 - 1)
-        return sorted({int(i) for i in np.rint(np.linspace(lo, hi, min(max_slices, hi - lo + 1)))})
-
-    mod = types.ModuleType("cxr.volume.regions")
-    mod.chat_slices = chat_slices or middle
-    monkeypatch.setitem(sys.modules, "cxr.volume.regions", mod)
+def _chest_with_lungs_in_the_middle(n: int = 60) -> np.ndarray:
+    """(z, y, x) HU: outside air, a body (+40 HU), and lungs (-800 HU) only in slices n/4 .. 3n/4."""
+    hu = np.full((n, 32, 32), -1000, np.float32)
+    hu[:, 3:29, 3:29] = 40
+    hu[n // 4:3 * n // 4, 7:25, 6:26] = -800
+    return hu
 
 
-def _regions_or_stand_in(monkeypatch):
-    try:
-        import cxr.volume.regions  # noqa: F401 -- Part R's real module, when present
-    except ImportError:
-        _stand_in_regions(monkeypatch)
+def test_region_choice_is_the_apps_chat_slices():
+    from cxr.vlm.volume_chat import volume_images
+    from cxr.volume import Series
 
-
-def test_region_choice_uses_chat_slices(monkeypatch):
-    pytest.importorskip("cxr.volume")
-    _stand_in_regions(monkeypatch)
+    vol = Volume(_chest_with_lungs_in_the_middle(), "CT", (2.5, 1.0, 1.0))
     enc = Encoder(CFG)
+    region = enc.choose(vol, 8, "region")
+    assert region == sorted(set(region)) and len(region) == 8 and min(region) >= 15 and max(region) < 45
+    assert enc.choose(vol, 8, "even")[0] == 0  # the even spread starts at the feet end, outside the lungs
+    # The same slices and captions the app's tuned yes/no shows (volume_images without focus).
+    series = Series(uid="t", modality="CT", description="", body_part="", pixels=vol.pixels, spacing=vol.spacing,
+                    source="nifti")
+    assert [c for c, _ in enc.images(vol, 8, LOCAL_CAPTION, "region")] == [c for c, _ in volume_images(series, 8)]
+    blank = enc.blank("CT", 60, 4, (8, 8), LOCAL_CAPTION, "region")  # no organ found: the whole scan, as in the app
+    assert [c for c, _ in blank] == ["SLICE 1 of 60", "SLICE 21 of 60", "SLICE 40 of 60", "SLICE 60 of 60"]
+
+
+def test_a_broken_chat_slices_is_caught(monkeypatch):
+    from cxr.volume import regions
+
+    monkeypatch.setattr(regions, "chat_slices", lambda s, m, focus=(), cfg=None: [3, 1])
     vol = Volume(np.zeros((40, 8, 8), np.float32), "CT", (1, 1, 1))
-    assert enc.choose(vol, 5, "region") == [10, 15, 20, 24, 29] and enc.choose(vol, 5, "even")[0] == 0
-    caps = [c for c, _ in enc.images(vol, 2, LOCAL_CAPTION, "region")]
-    assert caps == ["SLICE 11 of 40", "SLICE 30 of 40"]
-    assert [c for c, _ in enc.blank("CT", 40, 2, (8, 8), LOCAL_CAPTION, "region")] == caps  # same rule for blanks
-    _stand_in_regions(monkeypatch, lambda s, m, focus=(), cfg=None: [3, 1])
     with pytest.raises(RuntimeError, match="contract"):
-        enc.choose(vol, 5, "region")
+        Encoder(CFG).choose(vol, 5, "region")
 
 
-def test_region_choice_without_part_r_stops_clearly(monkeypatch):
+def test_region_choice_without_region_code_stops_clearly(monkeypatch):
     monkeypatch.setitem(sys.modules, "cxr.volume.regions", None)  # an import of it raises ImportError
     vol = Volume(np.zeros((10, 8, 8), np.float32), "CT", (1, 1, 1))
     with pytest.raises(SystemExit, match="--slice-choice even"):
         Encoder(CFG, prefer_package=False).choose(vol, 4, "region")
 
 
-def test_real_chat_slices_keeps_the_contract():
-    regions = pytest.importorskip("cxr.volume.regions")
-    from cxr.volume import Series
-
-    hu = np.full((60, 32, 32), 40, np.float32)
-    hu[15:45, 8:24, 8:24] = -800  # "lungs" in the middle slices only
-    series = Series(uid="t", modality="CT", description="", body_part="", pixels=hu, spacing=(2.5, 1, 1),
-                    source="nifti")
-    picked = regions.chat_slices(series, 8)
-    assert picked == sorted(set(picked)) and 0 < len(picked) <= 8 and all(0 <= i < 60 for i in picked)
-
-
 def test_fingerprint_comes_from_the_app_for_each_slice_choice():
     import types
 
-    old = types.SimpleNamespace(request_sha256=local_request_sha256)  # today's app: even slices
-    fps, app = app_fingerprints("sys", "intro", ["region", "even"], module=old)
-    assert app == "even" and fps == {"region": None, "even": local_request_sha256("sys", "intro")}
-    changed = types.SimpleNamespace(request_sha256=lambda s, i: "r" * 64)  # Part R changed the fingerprint
-    fps, app = app_fingerprints("sys", "intro", ["region", "even"], module=changed)
-    assert app == "region" and fps == {"region": "r" * 64, "even": None}
-    both = types.SimpleNamespace(request_sha256=lambda s, i, slice_rule="region": slice_rule * 8, SLICE_RULE="region")
-    fps, app = app_fingerprints("sys", "intro", ["region", "even"], module=both)
-    assert app == "region" and fps == {"region": "region" * 8, "even": "even" * 8}
+    from cxr.vlm.volume_chat import request_sha256
+    from cxr.volume import load_config
+    from cxr.volume.regions import slice_rule
+
+    volume_cfg = load_config()
+    fps, app = app_fingerprints("sys", "intro", ["region", "even"], volume_cfg)
+    assert app == "region"  # the app's yes/no shows region slices
+    # even: the hash from before region slices, which the app no longer sends
+    assert fps == {"region": request_sha256("sys", "intro", slice_rule(volume_cfg)),
+                   "even": local_request_sha256("sys", "intro")}
+    assert fps["region"] != fps["even"]
+    other = {**volume_cfg, "regions": {**volume_cfg["regions"], "mask_size": 64}}  # other region settings
+    assert app_fingerprints("sys", "intro", ["region"], other)[0]["region"] != fps["region"]
+    old = types.SimpleNamespace(request_sha256=local_request_sha256)  # code from before region slices
+    assert app_fingerprints("sys", "intro", ["region", "even"], module=old) == (
+        {"region": None, "even": local_request_sha256("sys", "intro")}, "even")
 
 
 def test_an_averaged_cutoff_never_matches_a_one_question_request():
@@ -405,6 +399,15 @@ def test_an_averaged_cutoff_never_matches_a_one_question_request():
         assert find_cutoff(averaged, question=q, **ask) is None
     not_for_app = {"CT": {**single["CT"], "request_sha256": None}}
     assert find_cutoff(not_for_app, question="Is there a lung nodule?", **ask) is None
+
+
+def test_a_cutoff_the_app_cannot_match_says_so():
+    app = yaml.safe_load((ROOT / "configs" / "volume.yaml").read_text())
+    n, asked = app["chat"]["max_slices"], CFG["tasks"]["ct"]["questions"][0]
+    assert app_request_gaps(app, "lung_nodule", [asked], n) == []
+    assert "max_slices 8" in app_request_gaps(app, "lung_nodule", [asked], 8)[0]
+    assert "the app asks" in app_request_gaps(app, "lung_nodule", ["Any nodule?"], n)[0]
+    assert app_request_gaps(None, "lung_nodule", [asked], n)
 
 
 def test_no_detector_is_scored_on_its_training_data():
@@ -431,11 +434,10 @@ def test_thresholds_are_the_planned_ones():
 # ------------------------------------------------------------ end to end
 
 def test_script_debug_run(tmp_path, monkeypatch, capsys):
-    # In this process, so the stand-in for cxr.volume.regions (when Part R is not here yet) reaches the script.
+    # In this process (not a subprocess), so a failure shows the script's own traceback.
     pytest.importorskip("transformers")
     import volume_eval
 
-    _regions_or_stand_in(monkeypatch)
     tumour, normal = brains(tmp_path / "mri")
     out = tmp_path / "out"
     monkeypatch.setattr(sys, "argv", [
@@ -459,8 +461,10 @@ def test_script_debug_run(tmp_path, monkeypatch, capsys):
         finding, chosen = CFG["tasks"][task]["finding"], r["tuning"]["chosen"]
         assert modality == CFG["tasks"][task]["modality"] and set(entry["findings"]) == {finding}
         assert entry["request_sha256"] == r["request_sha256"] == r["request_sha256_by_slice_choice"][chosen["slice_choice"]]
-        # The fingerprint is the app's own: a hash for the app's slice choice, None for one it cannot send.
-        assert (entry["request_sha256"] is None) == (chosen["slice_choice"] != r["app_slice_choice"])
+        assert len(entry["request_sha256"]) == 64 and r["app_slice_choice"] == "region"
+        # Only the app's own slice choice (and a single wording) gives a cut-off the app can use.
+        assert not entry["usable_in_app"]  # --debug tunes at 4 slices, the app shows 24
+        assert any("max_slices 4" in need for need in entry["app_needs"])
         assert entry["slice_choice"] == chosen["slice_choice"] and entry["max_slices"] == chosen["max_slices"] == 4
         row = entry["findings"][finding]
         assert {"cutoff", "sensitivity", "specificity", "n"} <= set(row)
@@ -468,7 +472,6 @@ def test_script_debug_run(tmp_path, monkeypatch, capsys):
             assert [row["question"]] == chosen["questions"] and row["question"] in CFG["tasks"][task]["questions"]
         else:  # an average lists its wordings and has no single question to match
             assert "question" not in row and row["questions"] == chosen["questions"]
-        assert entry["usable_in_app"] == (not entry["app_needs"])
         assert {g["stage"] for g in r["tuning"]["grid"]} == {"A", "S"}  # debug: one slice count, so no stage B
         averaged = [g for g in r["tuning"]["grid"] if len(g["questions"]) == 2]
         assert averaged and all(g["stage"] == "A" for g in averaged)

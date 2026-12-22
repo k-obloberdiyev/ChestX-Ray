@@ -56,9 +56,10 @@ decision:
 # Slices go in as images each followed by "SLICE n of N" (1-based original index), as src/cxr/vlm/volume_chat.py does.
 max_slices: [8, 16, 24, 32]     # the tuning grid. 85 is MedGemma 1.5's maximum, too slow for a T4
 wording_slices: 8               # wordings (and MRI series), then slice choices, are compared here: the cheapest
-# "region": cxr.volume.regions.chat_slices, an even spread over the slices holding the organ (lungs, brain), as the
-# app shows them once Part R is in; "even": an even spread over the whole scan. The app's own choice (from
-# cxr.vlm.volume_chat) is tried in stage A and kept on a tie; if it is not listed, the first one is.
+# "region": cxr.volume.regions.chat_slices with the app's regions: settings and no detector focus, an even spread
+# over the slices holding the organ (lungs, brain), exactly as the app's tuned yes/no shows them; "even": an even
+# spread over the whole scan (the app before region slices: its cut-off is written but cannot match the app). The
+# app's own choice (region) is tried in stage A and kept on a tie; if it is not listed, the first one is.
 slice_choice: [region, even]
 # Besides each wording alone, the mean P(yes) of the k wordings with the best tuning AUC (k of 2 and 3). The app
 # can only use an averaged cut-off once it asks the same wordings and averages (cutoff.json lists them).
