@@ -14,7 +14,7 @@ the independent check MRI lacks.
   median Dice 0.96. Any mask label counts as tumour; 30 hand-corrected masks use label 3 alone for the whole tumour.
   The dataset has two skull-stripped versions of each FLAIR scan, and each cuts tumour away in some patients, so we
   join them. Patients are left out for an empty mask, a mask mostly on empty scan, or an automatic mask under 3 ml
-  (rules in `configs/mri_seg.yaml`). Masks are scored only where the scan shows something.
+  (rules in `configs/mri_seg.yaml`): 9 patients, all with automatic masks only. Masks are scored only where the scan shows something.
 - **False alarms: Bonn ds004199**, CC0, 85 healthy people. On the one opened, the skull is there and the face removed.
 - **Outside tumours: ReMIND**, CC BY 4.0, at most 18 patients with a mask drawn on FLAIR.
 - **Skull removal: SynthStrip**, weights 31 MB, MIT or CC BY 4.0, made for any MRI sequence, runs on a CPU.
@@ -32,7 +32,7 @@ the independent check MRI lacks.
 
 ## Split, fixed and saved before training (seeded, by patient)
 - Test: 70 hand-corrected patients, scored once. Validation: 50 hand-corrected.
-- Training: the other hand-corrected patients plus those with automatic masks only (about 495).
+- Training: the other hand-corrected patients plus those with automatic masks only (496: 242 + 254).
 - Bonn: 25 people to choose the smallest tumour size worth reporting, 60 to measure false alarms once.
 
 ## Scores to report
