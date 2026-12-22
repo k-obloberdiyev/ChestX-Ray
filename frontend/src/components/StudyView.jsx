@@ -471,10 +471,10 @@ export default function StudyView({ study, onBack, lang = 'uz' }) {
                 <ul className="flex flex-wrap gap-2">
                   {findItems.map((it) => {
                     const mm = Math.round(it.size_mm);
-                    // a tumour's score is not a chance of being right, so its volume is shown instead
+                    // a detector's score is not a chance of being right (wrong marks score up to 1.0), so it is not shown
                     const label = it.kind === 'tumour'
                       ? t.vol_find_item_mr(it.slice + 1, mm, Math.round(it.volume_ml))
-                      : t.vol_find_item(it.slice + 1, mm, Math.round(it.score * 100));
+                      : t.vol_find_item(it.slice + 1, mm);
                     const on = it.slices[0] <= index && index <= it.slices[1];
                     return (
                       <li key={`${it.slice}-${it.center.join(',')}`}>
