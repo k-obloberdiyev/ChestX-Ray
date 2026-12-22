@@ -491,8 +491,18 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
             vol = load(case, chosen_series)
             record("timing", case, chosen_series, chosen_q, m, vol, ask(encoder.images(vol, m, caption), chosen_q, system))
 
-    # 4. Held-out, once, with the chosen setting
+    # 4. Held-out, once, with the chosen setting. A Kaggle session ends after 12 hours, so when the tuning speed says
+    # the planned held-out set will not fit, fewer cases are used (equal per class). Decided from timing alone.
     test, vols_n = split["test"], []
+    planned = len(test) // 2
+    if opts.get("deadline"):
+        per_q = float(fit["seconds"].mean()) * 1.1
+        extra = opts["swap_check_cases"] + 2 * opts["n_source_check"] + 2
+        fits = int((opts["deadline"] - time.time()) / per_q) - extra
+        if fits < len(test):
+            k = min(planned, max(opts["min_test_per_class"], fits // 2))
+            test = test[:k] + test[planned:planned + k]
+            print(f"  [{task}] time budget: held-out cut to {k} per class ({per_q:.0f} s per question)", flush=True)
     for k, case in enumerate(test, 1):
         vol = load(case, chosen_series)
         vols_n.append(vol.pixels.shape[0])
@@ -528,7 +538,7 @@ def run_task(task: str, cfg: dict, tcfg: dict, split: dict, counts: dict, ask, e
                    "chosen": {"series": chosen_series, "question": chosen_q, "max_slices": chosen_m,
                               "auc": round(pick["auc"], 3)},
                    "cutoff": cutoff, "at_cutoff": at_cutoff(fit["label"], fit["p_yes"], cutoff)},
-        "held_out": {"n_per_class": len(test) // 2, "auc": round(held_auc, 3), "auc_95": [round(lo, 3), round(hi, 3)],
+        "held_out": {"n_per_class": len(test) // 2, "planned_per_class": planned, "auc": round(held_auc, 3), "auc_95": [round(lo, 3), round(hi, 3)],
                      "at_tuned_cutoff": at_cutoff(y, p, cutoff), "at_0.5": at_cutoff(y, p, 0.5),
                      "median_slices_in_volume": float(np.median(vols_n))},
         "controls": {
@@ -612,6 +622,7 @@ def main() -> None:
     ap.add_argument("--max-slices", type=int, nargs="+", help="override the tuning grid of slices")
     ap.add_argument("--timing-slices", type=int, nargs="+", help="override the timing-only slices")
     ap.add_argument("--local-encoder", action="store_true", help="ignore cxr.volume even if it is importable")
+    ap.add_argument("--hours", type=float, help="override time_budget_hours (0: no limit)")
     ap.add_argument("--debug", action="store_true", help="20 cases, one wording, few slices; CPU unless --gpu")
     ap.add_argument("--gpu", action="store_true", help="with --debug: the real model on the GPU (a smoke run)")
     args = ap.parse_args()
@@ -630,7 +641,10 @@ def main() -> None:
             "timing_cases": dbg.get("timing_cases", cfg["timing_cases"]),
             "swap_check_cases": dbg.get("swap_check_cases", cfg["swap_check_cases"]),
             "bootstrap": dbg.get("bootstrap", cfg["bootstrap"]),
-            "n_questions": 1 if args.debug else None}
+            "n_questions": 1 if args.debug else None,
+            "min_test_per_class": cfg["min_test_per_class"]}
+    hours = args.hours if args.hours is not None else (0 if args.debug else cfg["time_budget_hours"])
+    opts["deadline"] = time.time() + hours * 3600 if hours else None
     if args.max_slices:
         opts["wording_slices"] = min(args.max_slices)
     if opts["wording_slices"] not in opts["max_slices"]:

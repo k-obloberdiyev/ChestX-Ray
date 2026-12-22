@@ -40,6 +40,11 @@ max_slices: [8, 16, 24, 32]     # the tuning grid. 85 is MedGemma 1.5's maximum,
 wording_slices: 8               # wordings (and MRI series) are compared here first: the cheapest setting
 timing_slices: [40]             # timed on a few cases only (seconds and GPU memory), never scored
 timing_cases: 3
+# A Kaggle session stops after 12 hours. Each task (CT, MRI) runs in its own process on its own GPU; if its tuning
+# speed shows the planned held-out set will not fit in this budget, it uses fewer held-out cases (never fewer than
+# min_test_per_class per class). Decided from timing alone, before any held-out case is scored.
+time_budget_hours: 10.5
+min_test_per_class: 30
 swap_check_cases: 10            # held-out cases re-run with another patient's volume, to confirm the re-use (below)
 
 # MedGemma 1.5's CT input (technical report, section 2.3.1): three HU windows packed into the colour channels.

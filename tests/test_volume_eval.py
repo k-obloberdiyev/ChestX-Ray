@@ -324,3 +324,21 @@ def test_kaggle_notebook_is_clean_and_matches_the_script():
     script = (ROOT / "scripts" / "volume_eval.py").read_text()
     assert len(flags) >= 6 and all(f'"{flag}"' in script for flag in flags)
     assert "hf_" not in text and "mimic" not in text.lower()
+
+
+def test_time_budget_cuts_the_held_out_set_evenly(tmp_path):
+    pytest.importorskip("transformers")
+    cfg = tmp_path / "volume_eval.yaml"
+    cfg.write_text(yaml.safe_dump({**CFG, "min_test_per_class": 2}))
+    out = tmp_path / "out"
+    res = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "volume_eval.py"), "--debug", "--model", TINY, "--config", str(cfg),
+         "--task", "ct", "--ct-root", str(luna16(tmp_path / "luna")), "--hours", "0.00001", "--out", str(out)],
+        capture_output=True, text=True, check=False, env={**__import__("os").environ,
+                                                          "PYTHONPATH": f"{ROOT / 'src'}:{ROOT}"},
+    )
+    assert res.returncode == 0, res.stderr[-3000:]
+    held = json.loads((out / "ct" / "results.json").read_text())["held_out"]
+    assert (held["planned_per_class"], held["n_per_class"]) == (5, 2)
+    rows = pd.read_csv(out / "ct" / "rows.csv")
+    assert rows[rows.stage == "test"]["label"].tolist() == [1, 1, 0, 0]
