@@ -80,6 +80,8 @@ The first start downloads the classifier weights (about 30 MB). Then open:
 - [http://localhost:8000](http://localhost:8000): the app. Log in with the demo account above.
 - [http://localhost:8000/docs](http://localhost:8000/docs): the API documentation.
 
+**On Colab's GPU instead, with every model:** `notebooks/colab_app.ipynb` (steps inside).
+
 For another port, add `--port 8080`. `python main.py` (port from `PORT`) is for development: it restarts on code changes and
 accepts connections from **every computer on your network**.
 

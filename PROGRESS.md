@@ -431,5 +431,9 @@ The user chose to add the CT nodule finder and Raidionics for MRI. Both stay exp
 - **Speed on a Kaggle CPU:** CT 6-8 minutes and 7-8 GB, FLAIR MRI about 1 minute and 4 GB. Results are saved, so upload the
   demo scans beforehand.
 - **Demo:** use `brain_mri_tumour_flair` and `chest_ct_nodule`. "chest_ct_normal" still gets a mark.
+- **Runs in Colab, not on the Mac** (the user's choice): `notebooks/colab_app.ipynb` installs everything, runs the finders on the
+  demo scans, starts MedGemma and shows the app in the notebook. Tested on a Kaggle T4 without the token and with the tiny
+  model: about 3 minutes; CT 6-13 s, FLAIR MRI 40-50 s, finders' peak 6.2 GB of GPU memory. Not tested: the window inside
+  Colab, and whether the finders and MedGemma fit together on 15 GB. Colab's free plan forbids using mainly a web page.
 - **Not checked:** the real MedGemma inside the CT/MRI pages. `notebooks/kaggle_app_test.ipynb` now does this, but only the
   user can start it (it needs their HF_TOKEN). Speed on a laptop; a radiologist's or a native speaker's review.
