@@ -61,6 +61,8 @@ def parse_output(text: str) -> dict:
     """
     clean = re.sub(r"[*#]+", "", text)
     clean = re.sub(r"(?im)^\s*(findings|impression|boxes)\s*:", lambda m: m.group(1).upper() + ":", clean)
+    # MedGemma often starts the impression on the same line, right after the last finding
+    clean = re.sub(r"(?<=[.!?])[ \t]+(FINDINGS|IMPRESSION):", r"\n\1:", clean)
     boxes = None
     if "BOXES:" in clean:
         clean, _, box_text = clean.partition("BOXES:")

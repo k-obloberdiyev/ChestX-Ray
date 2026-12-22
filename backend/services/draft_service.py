@@ -21,6 +21,7 @@ from backend.utils import check_plausible_xray, validate_and_load_image
 from cxr.classifier import predict, to_gray_uint8
 from cxr.hybrid import check, classifier_hint, load_thresholds, map_scores
 from cxr.hybrid import load_config as load_hybrid_config
+from cxr.vlm.chat import stop_repeats
 from cxr.vlm.infer import build_messages, load_template, load_vlm, parse_output
 from cxr.vlm.serving import LocalVLM, RemoteVLM, VLMUnavailable
 
@@ -131,8 +132,8 @@ class ReportDrafter:
     def _generate(self, record: dict, template: str, image_root: str, base_model: bool = False) -> dict:
         # The boxes pass runs the base model: the adapter was never trained to draw boxes.
         messages = build_messages(record, template, image_root, self.vlm_cfg["system_prompt"])
-        return parse_output("".join(self.vlm.stream(messages, self.vlm_cfg["max_new_tokens"], self.thinking,
-                                                    use_adapter=not base_model)))
+        pieces = self.vlm.stream(messages, self.vlm_cfg["max_new_tokens"], self.thinking, use_adapter=not base_model)
+        return parse_output("".join(stop_repeats(pieces)))
 
     def draft(self, current: bytes, prior: bytes | None = None, indication: str | None = None,
               prior_report: str | None = None) -> dict:

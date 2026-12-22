@@ -54,6 +54,10 @@ def test_parse_output_formats():
     md = parse_output("**Findings:** Small effusion.\n\n### Impression:\nEffusion.")
     assert (md["findings"], md["impression"]) == ("Small effusion.", "Effusion.")
     assert parse_output("The lungs are clear.")["findings"] == "The lungs are clear."
+    # MedGemma 1.5 often goes on to the impression on the same line (all four drafts of the 2026-12-23 test).
+    one_line = parse_output("FINDINGS: The lungs are clear. IMPRESSION: No acute process.")
+    assert (one_line["findings"], one_line["impression"]) == ("The lungs are clear.", "No acute process.")
+    assert parse_output("FINDINGS AND IMPRESSION: Clear lungs.")["findings"] == "Clear lungs."
 
 
 def test_parse_output_boxes():

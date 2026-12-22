@@ -171,6 +171,11 @@ def test_stop_repeats_ends_an_answer_that_goes_back_to_the_question(size):
     assert "".join(stop_repeats((p for p in _pieces(opens, size)), asked)) == opens
 
 
+def test_stop_repeats_lets_the_impression_repeat_a_finding():
+    report = "FINDINGS: Clear lungs. No effusion. IMPRESSION: Normal. No effusion. No fracture."
+    assert "".join(stop_repeats(p for p in _pieces(report, 5))) == report
+
+
 def test_thinking_markers_are_configured():
     assert ["<unused94>", "<unused95>"] in CFG["thinking_markers"]
 

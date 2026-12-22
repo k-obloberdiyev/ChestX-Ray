@@ -124,6 +124,8 @@ def stop_repeats(pieces: Generator[str], asked: str = "") -> Iterator[str]:
                 sentence, buf = buf[:found.end()], buf[found.end():]
                 if ends(sentence.strip()):
                     return
+                if "IMPRESSION:" in sentence:  # a report's impression may repeat its findings word for word
+                    said.clear()
                 said.add(sentence.strip())
                 yield sentence
     if buf and not ends(buf.strip()):

@@ -111,3 +111,15 @@ def test_draft_with_tiny_vlm(client, tiny_drafter):
     scores, thresholds = body["classifier"]["scores"], body["classifier"]["thresholds"]
     expected = {lab for lab, s in scores.items() if (s >= thresholds[lab]) != (lab == "Cardiomegaly")}
     assert {f["label"] for f in body["flags"]} == expected
+
+
+def test_draft_ends_a_looping_report(client, tiny_drafter, monkeypatch):
+    """The real MedGemma 1.5 filled a pneumonia draft with repeats until its token limit (2026-12-23)."""
+    def loop(*args, **kwargs):
+        yield "FINDINGS: Normal heart. "
+        while True:
+            yield "Small opacity on the left. Small opacity on the right. "
+
+    monkeypatch.setattr(DRAFTER.vlm, "stream", loop)
+    report = client.post("/api/draft", files={"file": ("x.png", CURRENT, "image/png")}).json()["report"]
+    assert report["findings"] == "Normal heart. Small opacity on the left. Small opacity on the right."
