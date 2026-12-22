@@ -286,8 +286,7 @@ findings:
     size_divisible: [16, 16, 8]
     anchor_shapes: [[6, 8, 4], [8, 6, 5], [10, 10, 6]]
     feature_map_scales: [1, 2, 4]
-    # The bundle's own patch is 512 x 512 x 192. A smaller patch gives the same boxes (the sliding window merges the
-    # network's head maps, not boxes) and needs far less memory on a laptop CPU; see docs/NODULE_DETECTOR.md.
+    # The bundle's own patch. A smaller one needs less memory; whether it gives the same boxes is not measured.
     patch_size: [512, 512, 192]
     overlap: 0.25
     score_thresh: 0.02          # box selector, as the bundle: candidates before NMS
