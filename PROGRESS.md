@@ -415,7 +415,21 @@ UTSW-Glioma (CC BY 4.0). The model and its settings were fixed on the tuning peo
   Smallest tumour raised from 0.05 to 1 ml: 0.05 gave a false alarm in 15 of 25 healthy people, 1 ml in 2. That was with
   SynthStrip in front; Part M's own rim filter has not been scored.
 - **N, CT nodule detector:** monai 1.6 cannot be imported with torch 2.16, which also broke the findings page; both fixed.
-  **Fair score, run once** (`docs/CT_SCORE_PLAN.md`): 125 scans the detector never saw, 202 nodules. As the app would show
-  it: 88% found (95% interval 83-92%), 0.60 wrong marks per scan (0.45-0.77); CPM 0.925 (0.887-0.955). 12 of the 28 scans
-  without a nodule still got a wrong mark; the app refused 5 more scans. Same hospitals as its training data, so another
-  hospital may score lower. Whether it goes into the app is the user's decision.
+  **First score** (`docs/CT_SCORE_PLAN.md`): 125 scans the detector never saw, 202 nodules: 88% found (95% interval 83-92%),
+  0.60 wrong marks per scan (0.45-0.77); CPM 0.925 (0.887-0.955). It was made with a bug, see Phase 15.
+
+## Phase 15: both finders in the app (2026-12-23)
+The user chose to add the CT nodule finder and Raidionics for MRI. Both stay experimental: a mark is a place to look.
+- **MRI (Raidionics, FLAIR only), exactly as the app runs it:** false alarm in 4 of 60 healthy people; 17 of 18 ReMIND
+  tumours marked (`docs/MRI_CHECKER.md`). Other sequences get no answer, never "no tumour".
+- **CT nodules** (`docs/NODULE_DETECTOR.md`): monai 1.6 shifted every mark beside its nodule; pinned below 1.6 and scored again.
+  Only the area around the lungs is searched: **88% found (82-93%), 0.43 wrong marks per scan (0.31-0.57)**; 12 of 28
+  nodule-free scans get a wrong mark. Same hospitals as the training data, so another hospital may score lower.
+  A cut-off of 0.9 instead of 0.5 would give 87% and 0.23, but the plan said the cut-off stays: the user's decision.
+- **The detector checks MedGemma:** on "Is there a lung nodule?" and "Is there a mass lesion in the brain?" the chat shows the
+  detector's result below the answer, in red when they disagree. MedGemma alone answers "no" to most of them.
+- **Speed on a Kaggle CPU:** CT 6-8 minutes and 7-8 GB, FLAIR MRI about 1 minute and 4 GB. Results are saved, so upload the
+  demo scans beforehand.
+- **Demo:** use `brain_mri_tumour_flair` and `chest_ct_nodule`. "chest_ct_normal" still gets 2 marks.
+- **Not checked:** the real MedGemma inside the CT/MRI pages. `notebooks/kaggle_app_test.ipynb` now does this, but only the
+  user can start it (it needs their HF_TOKEN). Speed on a laptop; a radiologist's or a native speaker's review.

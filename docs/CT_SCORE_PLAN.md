@@ -24,4 +24,9 @@ accuracy in our app is not known yet.
 2. `scripts/score_nodules.py` + `configs/nodule_score.yaml`, with `--debug` and CPU tests.
 3. One GPU run, then the numbers go into PROGRESS.md and `docs/NODULE_DETECTOR.md`.
 
+## What went differently (2026-12-23)
+- Scored again after a bug was found (monai 1.6 shifted every mark), then with only the lung area searched. All scores are in
+  `docs/NODULE_DETECTOR.md`.
+- A stricter cut-off was tried on these scans, against the rule above. It is not in the app unless the user decides so.
+
 These 130 scans also stay untouched as the outside test for our own CT model later.

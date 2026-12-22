@@ -325,10 +325,9 @@ findings:
     topk_candidates_per_level: 1000
     nms_thresh: 0.22
     detections_per_img: 300
-    # What the app shows: candidates at or above min_score, at most max_items, highest first. 0.9 is the highest cut-off
-    # that keeps 99% of the nodules found at 0.5; chosen on one half of the patients and measured on the other, it cut
-    # wrong marks from 0.43 to 0.23 per scan (docs/NODULE_DETECTOR.md, scripts/fit_nodule_cutoff.py).
-    min_score: 0.9
+    # What the app shows: candidates at or above min_score, at most max_items, highest first. 0.5 was fixed before the
+    # detector was scored (docs/CT_SCORE_PLAN.md). 0.9 looks better (docs/NODULE_DETECTOR.md); using it is the user's decision.
+    min_score: 0.5
     max_items: 5
 
   MR:                         # settings: the tumour section below; weights: scripts/fetch_mri_model.py
