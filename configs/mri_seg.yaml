@@ -52,3 +52,9 @@ score:                               # fixed on 2026-12-22, before any test pati
   max_false_alarms: 0.1              # also the limit on the 60 test people (6 of 60)
   found_overlap: 0.1                 # a tumour counts as found when at least this share of it is outlined
   bootstrap: 2000
+# The check exactly as the app runs it (scripts/score_tumour_app.py): whole heads, its own rim filter instead of a brain
+# mask, what it lists instead of an outline. Fixed on 2026-12-22, before it was scored. It goes into the app only if at
+# most max_false_alarms of the 25 tuning people and then of the 60 test people get a mark. If the app's own
+# tumour.min_volume_ml misses that on the tuning people, the next size in min_ml that meets it is used.
+app_check:
+  hit_mm: 10                         # a patient's tumour is found when a mark's centre is in it, or this close to it
