@@ -4,6 +4,9 @@ Uploads arrive as loose files, folders or a zip, in no particular order and ofte
 things (a DICOMDIR, a localizer, a screenshot, a readme). Every readable CT/MR slice is grouped by
 series, sorted into a (z, y, x) stack and turned into a Series; everything else is skipped. A series
 that cannot be used is refused with a reason, and only if no series is left does loading fail.
+
+Each VolumeError message starts with a fixed phrase ("Too few slices", "Deflated DICOM", ...): the web app
+translates a refusal by that start (frontend/src/api.js SERVER_ERRORS), so keep those starts when rewording.
 """
 import gzip
 import io
@@ -142,7 +145,7 @@ def _dicom_series(datasets: list[pydicom.Dataset], cfg: dict, budget: list[int])
     for ds in datasets:
         modality = str(ds.get("Modality", "")).strip().upper()
         if modality not in d["modalities"]:
-            problems.append(f"{modality or 'Unknown'} images are not supported: only "
+            problems.append(f"Not a CT or MR image: {modality or 'unknown'} images are not supported; only "
                             f"{' and '.join(d['modalities'])} series can be loaded.")
             continue
         if str(ds.get("SOPClassUID", "")).startswith(tuple(d["ignore_sop_class_prefixes"])):
@@ -230,9 +233,11 @@ def _build_series(slices: list[pydicom.Dataset], cfg: dict, budget: list[int]) -
     lim, d = cfg["limits"], cfg["dicom"]
     n = len(slices)
     if n < lim["min_slices"]:
-        raise VolumeError(f"A series has {n} slices; at least {lim['min_slices']} are needed for a CT or MR volume.")
+        raise VolumeError(f"Too few slices: a series has {n} slices; at least {lim['min_slices']} are needed "
+                          "for a CT or MR volume.")
     if n > lim["max_slices_in_memory"]:
-        raise VolumeError(f"A series has {n} slices; at most {lim['max_slices_in_memory']} can be loaded.")
+        raise VolumeError(f"Too many slices: a series has {n} slices; at most {lim['max_slices_in_memory']} "
+                          "can be loaded.")
     if len({(int(ds.Rows), int(ds.Columns)) for ds in slices}) > 1:
         raise VolumeError("A series has slices of different sizes.")
 
@@ -289,9 +294,11 @@ def _load_nifti(name: str, data: bytes, modality: str, cfg: dict, budget: list[i
         raise VolumeError("Only 3D NIfTI volumes are supported (not 4D time series).")
     n = vol.shape[2]
     if n < lim["min_slices"]:
-        raise VolumeError(f"A volume has {n} slices; at least {lim['min_slices']} are needed for a CT or MR volume.")
+        raise VolumeError(f"Too few slices: a volume has {n} slices; at least {lim['min_slices']} are needed "
+                          "for a CT or MR volume.")
     if n > lim["max_slices_in_memory"]:
-        raise VolumeError(f"A volume has {n} slices; at most {lim['max_slices_in_memory']} can be loaded.")
+        raise VolumeError(f"Too many slices: a volume has {n} slices; at most {lim['max_slices_in_memory']} "
+                          "can be loaded.")
 
     zx, zy, zz = (float(z) for z in img.header.get_zooms()[:3])
     return Series(

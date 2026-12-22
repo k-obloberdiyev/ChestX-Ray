@@ -46,11 +46,35 @@ const SERVER_ERRORS = [
   ['Rasm juda kichik', 'err_image_small'],
   ['Rasm deyarli', 'err_blank_image'],
   ["Qo'llab-quvvatlanmaydigan fayl", 'err_file_type'],
+  ["Fayl hajmi juda katta: bitta tekshiruv", 'vol_err_too_large'],
   ['Fayl hajmi', 'err_file_size'],
   ['File size', 'err_file_size'],
   ["Yuklangan fayl bo'sh", 'err_file_empty'],
   ['Uploaded file is corrupted', 'err_file_bad'],
   ["PDF faylini o'qishda", 'err_file_bad'],
+  // CT/MRI loader refusals (src/cxr/volume/load.py: each message starts with a fixed phrase) and the study
+  // upload's own Uzbek ones, so uz/ru/en users read them in their language. A translation that is a function
+  // gets the numbers of the message (e.g. how many slices, and the limit).
+  ['Too few slices', 'vol_err_few_slices'],
+  ['Too many slices', 'vol_err_many_slices'],
+  ['Not a CT or MR image', 'vol_err_modality'],
+  ['Multi-frame', 'vol_err_multiframe'],
+  ['Colour DICOM', 'vol_err_colour'],
+  ['Deflated DICOM', 'vol_err_deflated'],
+  ['Only axial series', 'vol_err_axial'],
+  ['The study is too large', 'vol_err_too_large'],
+  ['Too many files', 'vol_err_files'],
+  ["Fayllar soni juda ko'p", 'vol_err_files'],
+  ['The zip file is damaged', 'vol_err_zip'],
+  ['A NIfTI file is damaged', 'vol_err_nifti'],
+  ['Only 3D NIfTI', 'vol_err_nifti_4d'],
+  ['No CT or MR series', 'vol_err_no_series'],
+  ['A series has slices of different sizes', 'vol_err_sizes'],
+  ['A series has several slices at the same position', 'vol_err_positions'],
+  ['The pixel data cannot be decoded', 'vol_err_decode'],
+  ['Yuklash uzildi', 'vol_err_cut'],
+  ["Yuklash to'liq emas", 'vol_err_cut'],
+  ["CT/MRT bo'limi yoqilmagan", 'vol_err_off'],
 ];
 
 // What to show for a failed response. The server's own failures (5xx) have no useful text.
@@ -58,7 +82,9 @@ export async function errorText(res, t) {
   const { detail } = await res.json().catch(() => ({}));
   if (typeof detail !== 'string' || res.status >= 500) return t.err_server;
   const known = SERVER_ERRORS.find(([start]) => detail.startsWith(start));
-  return known ? t[known[1]] : detail;
+  const text = known && t[known[1]];
+  if (typeof text === 'function') return text(...(detail.match(/\d+/g) || []).map(Number));
+  return text || detail;
 }
 
 // The printable report needs the auth header, so fetch it and open it from a blob URL.
