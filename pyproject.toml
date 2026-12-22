@@ -28,6 +28,7 @@ dependencies = [
     "pyyaml>=6.0",
     "pandas>=2.0",
     "scikit-learn",          # the consistency check imports it when the app starts
+    "monai>=1.4",            # CT nodule detector (experimental); 1.7 MB wheel, weights via scripts/fetch_models.py
 ]
 
 [project.optional-dependencies]
