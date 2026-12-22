@@ -208,7 +208,7 @@ export const translations = {
     draft_error: "Qoralama tuzib bo'lmadi",
 
     // Header & System
-    system_status: "Rentgen, KT va MRT tasvirlarini tahlil qilish (tadqiqot)",
+    system_status: "Rentgen, KT va MRT tahlili (tadqiqot)",
 
     // Dashboard & Upload
     dash_title: "Asosiy ish paneli",
@@ -692,7 +692,7 @@ export const translations = {
     draft_error: "Не удалось создать черновик",
 
     // Header & System
-    system_status: "Анализ снимков рентгена, КТ и МРТ (исследование)",
+    system_status: "Рентген, КТ и МРТ (исследование)",
 
     // Dashboard & Upload
     dash_title: "Главная рабочая панель",

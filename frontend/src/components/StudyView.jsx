@@ -495,7 +495,7 @@ export default function StudyView({ study, onBack, lang = 'uz' }) {
                   })}
                 </ul>
               )}
-              {findings.model && <p className="text-[10px] text-on-surface-variant">{findings.model}. {findings.notice}</p>}
+              {findings.model && <p className="text-[10px] text-on-surface-variant">{findings.model}</p>}
             </section>
           )}
 

@@ -737,7 +737,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                       >
                         <div className="flex justify-between items-center w-full">
                           <div className="flex flex-col truncate pr-2">
-                            <span className="text-xs font-bold truncate">{nameOf(item.disease)}</span>
+                            <span className="text-xs font-bold leading-tight whitespace-normal">{nameOf(item.disease)}</span>
                             <span className="text-[10px] text-on-surface-variant/70 font-medium truncate">{item.disease}</span>
                           </div>
                           <span className="text-xs font-mono font-semibold">{item.score.toFixed(3)}</span>

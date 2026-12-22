@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { translations } from '../i18n';
 import { apiFetch, errorText } from '../api';
 
@@ -14,6 +14,13 @@ export default function PasswordDialog({ onClose, onChanged, lang }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
+
+  // On the window: after "Save" the button is switched off for a moment and the dialog loses the focus
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -45,7 +52,6 @@ export default function PasswordDialog({ onClose, onChanged, lang }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="password-title"
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div className="bg-surface-container-lowest rounded-3xl max-w-md w-full max-h-full overflow-y-auto p-6 border border-outline-variant/30 shadow-2xl">
