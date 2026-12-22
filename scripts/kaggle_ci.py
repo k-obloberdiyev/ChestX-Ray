@@ -172,6 +172,15 @@ def main() -> int:
     else:
         run(cli, "datasets", "create", "-p", str(data_dir))  # private unless --public is given
     wait(cli, ["datasets", "status", dataset], ("ready",), ("error",), cfg)
+    # "ready" can still mean the previous upload: a notebook started now would test the old code
+    deadline = time.time() + cfg["timeout_minutes"] * 60
+    while True:
+        run(cli, "datasets", "download", dataset, "-f", ".ci_commit", "-p", str(work), "--force", check=False)
+        if (work / ".ci_commit").exists() and (work / ".ci_commit").read_text().strip() == commit:
+            break
+        if time.time() > deadline:
+            sys.exit(f"Kaggle never showed commit {commit[:10]} in the dataset; nothing was run.")
+        time.sleep(10)
     run(cli, "kernels", "push", "-p", str(kernel_dir))
     print("pushed; waiting for Kaggle...")
     time.sleep(cfg["poll_seconds"])
