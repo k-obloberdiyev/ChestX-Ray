@@ -11,6 +11,9 @@ limits:
   max_files: 2000             # files in one study, zip members included
   min_slices: 10              # fewer is a single image or a localizer, not a volume
   max_slices_in_memory: 1000  # 1000 x 512 x 512 float32 is 1 GB; thinner series are refused
+  # All series of one study together, from the headers before any pixel is decoded (decompression-bomb
+  # guard): 2 x 1000 x 512 x 512, about 2 GB as float32.
+  max_voxels: 524288000
 
 dicom:
   modalities: [CT, MR]

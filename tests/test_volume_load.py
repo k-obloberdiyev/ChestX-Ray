@@ -244,3 +244,61 @@ def test_pick_series_order():
     assert pick_series([_series(40, 5.0), _series(40, 1.25)]).spacing[0] == 1.25
     with pytest.raises(VolumeError):
         pick_series([])
+
+
+# --- review fixes: decompression bombs and non-axial series -----------------------------------------------------
+
+def test_axial_is_chosen_over_a_longer_sagittal_series():
+    # A brain MRI export: a 3D sagittal T1 with many slices and a short axial FLAIR. The viewer and the model's
+    # prompt assume axial slices counted feet to head, so the axial one must win even with fewer slices.
+    assert pick_series([_series(176, orientation="sagittal"), _series(30)]).orientation == "axial"
+    assert pick_series([_series(176, orientation="coronal"), _series(30, orientation="")]).orientation == ""
+
+
+def test_only_non_axial_series_is_refused():
+    with pytest.raises(VolumeError, match="axial"):
+        pick_series([_series(176, orientation="sagittal"), _series(60, orientation="oblique")])
+
+
+def test_voxel_budget_is_checked_before_pixels_are_decoded(ct_dir, monkeypatch):
+    # The budget comes from Rows x Columns x slices in the headers, so a small file that would decode into
+    # gigabytes is refused without decoding it.
+    decoded = []
+    monkeypatch.setattr(pydicom.Dataset, "pixel_array", property(lambda ds: decoded.append(1) or 1 / 0))
+    cfg = CFG | {"limits": CFG["limits"] | {"max_voxels": CT_N * CT_SIZE * CT_SIZE - 1}}
+    with pytest.raises(VolumeError, match="too large"):
+        load_study([ct_dir[0]], cfg=cfg)
+    assert decoded == []
+
+
+def test_voxel_budget_covers_the_whole_study(tmp_path):
+    for i in range(3):
+        nib.save(nib.Nifti1Image(np.zeros((20, 20, 20), np.uint8), np.eye(4)), tmp_path / f"v{i}.nii.gz")
+    # Once the budget is spent, further series are skipped before decoding: memory stays capped, and a study
+    # with a few reconstructions still loads the ones that fit. Nothing fits -> refused with the reason.
+    files = sorted(tmp_path.iterdir())
+    cfg = CFG | {"limits": CFG["limits"] | {"max_voxels": 2 * 20**3}}
+    assert len(load_study(files, modality="MR", cfg=cfg)) == 2
+    cfg = CFG | {"limits": CFG["limits"] | {"max_voxels": 20**3 - 1}}
+    with pytest.raises(VolumeError, match="too large"):
+        load_study(files, modality="MR", cfg=cfg)
+
+
+def test_deflated_dicom_is_refused_without_inflating(tmp_path):
+    # Deflated transfer syntax makes pydicom inflate the whole file in one call: 100 KB can become 100 MB.
+    from pydicom.uid import DeflatedExplicitVRLittleEndian
+    write_ct(tmp_path / "ct", n=CT_N)
+    for f in (tmp_path / "ct").iterdir():
+        ds = pydicom.dcmread(f)
+        ds.file_meta.TransferSyntaxUID = DeflatedExplicitVRLittleEndian
+        ds.save_as(f, enforce_file_format=True)
+    inflated = []
+    monkeypatch_target = pydicom.filereader
+    real = monkeypatch_target.read_partial
+    try:
+        monkeypatch_target.read_partial = lambda *a, **k: inflated.append(1) or real(*a, **k)
+        with pytest.raises(VolumeError, match="[Dd]eflated"):
+            load_study([tmp_path / "ct"])
+    finally:
+        monkeypatch_target.read_partial = real
+    assert inflated == []
