@@ -1,0 +1,14 @@
+# scripts/kaggle_ci.py: run the tests, lint and frontend build on a Kaggle CPU machine instead of this laptop.
+# The code goes up as a private dataset built with `git archive` (tracked files only: nothing git-ignored such as
+# uploads, outputs, the database, model weights or keys can be included).
+dataset_slug: avicennax-ci          # <your Kaggle username>/<slug>, private
+kernel_slug: avicennax-ci           # private script notebook, CPU, internet on (pip installs, public test models)
+python: "3.11"                      # the project's version; Kaggle's own image is newer
+exclude: ["*.pptx"]               # tracked but not needed to test (the 11 MB slide deck)
+poll_seconds: 30
+timeout_minutes: 60
+# Run in order on Kaggle; each one's output goes to the log. {tests} is replaced by --tests (default: all).
+steps:
+  - ruff check src tests scripts
+  - pytest -q -rs -p no:cacheprovider {tests}
+frontend_build: true                # npm ci + npm run build in frontend/, if Kaggle's image has node
