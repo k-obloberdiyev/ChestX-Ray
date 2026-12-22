@@ -231,3 +231,14 @@ def test_score_tunes_the_size_then_scores_the_test_patients_once(data, tmp_path,
     assert not set(test["healthy"]) & set(tuned["healthy"])
     with pytest.raises(SystemExit, match="once"):
         score_mri.main()
+    # Patients of another hospital, with the same fixed size: once, too
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    for kind, vol in (("flair", brain * 100.0), ("brain", brain), ("tumour", brain * (np.indices(brain.shape)[0] < 15))):
+        nib.save(nib.Nifti1Image(vol.astype(np.float32), AFFINE), str(outside / f"R1_{kind}.nii.gz"))
+    monkeypatch.setattr(sys, "argv", [*argv, "outside", "--outside", str(outside)])
+    score_mri.main()
+    far = json.loads((tmp_path / "outside_ours.json").read_text())
+    assert set(far["patients"]) == {"R1"} and far["summary"]["min_ml"] == tuned["summary"]["min_ml"]
+    with pytest.raises(SystemExit, match="once"):
+        score_mri.main()

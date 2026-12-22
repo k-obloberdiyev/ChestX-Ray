@@ -2,10 +2,12 @@
 
     python scripts/score_mri.py --stage tune --model ours --weights best.pt --data-root <UTSW> --healthy <dir> --out <dir>
     python scripts/score_mri.py --stage test ...the same...    # once: needs tune_<model>.json, refuses to run again
+    python scripts/score_mri.py --stage outside --model ours --weights best.pt --outside <dir> --out <dir>   # once, too
 
 `tune` uses the validation patients and the tuning people to fix the smallest tumour size worth reporting; `test`
-scores the test patients and the other healthy people with it. --healthy holds <id>_flair.nii.gz (whole head) and
-<id>_brain.nii.gz (SynthStrip mask). Raidionics gets the whole head, as it was built for, and only what lies in the
+scores the test patients and the other healthy people with it; `outside` scores patients of another hospital with it.
+--healthy and --outside hold <id>_flair.nii.gz (whole head) and <id>_brain.nii.gz (SynthStrip mask), --outside also
+<id>_tumour.nii.gz. Raidionics gets the whole head, as it was built for, and only what lies in the
 brain mask counts (its own rule); our model gets the brain only. --debug: 3 patients and 3 people.
 """
 import argparse
@@ -73,24 +75,39 @@ def summary(cases: dict, people: dict, size: str, s: dict) -> dict:
             "healthy": len(people), "false_alarms": sum(p[size]["alarm"] for p in people.values())}
 
 
+def score_outside(args, cfg: dict, sizes: list[float], out: Path) -> None:
+    run, cases, ids = predictor(args, cfg), {}, sorted(p.name.removesuffix("_flair.nii.gz") for p in args.outside.glob("*_flair.nii.gz"))
+    for c in ids[:3] if args.debug else ids:
+        (vol, spacing), brain, truth = (read_nifti(args.outside / f"{c}_{k}.nii.gz") for k in ("flair", "brain", "tumour"))
+        # The whole tumour counts, also what the skull removal cut off: a doctor's upload goes through the same steps
+        cases[c] = measure(run(vol, brain[0] > 0, spacing), truth[0] > 0, spacing, sizes)
+        print(c, cases[c][str(sizes[0])], flush=True)
+    result = {"summary": summary(cases, {}, str(sizes[0]), cfg["score"]), "patients": cases}
+    out.write_text(json.dumps(result, indent=1) + "\n")
+    print("outside", args.model, json.dumps(result["summary"]), "Research only, not for clinical use.")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=ROOT / "configs" / "mri_seg.yaml")
-    ap.add_argument("--stage", choices=["tune", "test"], required=True)
+    ap.add_argument("--stage", choices=["tune", "test", "outside"], required=True)
     ap.add_argument("--model", choices=["ours", "raidionics"], required=True)
     ap.add_argument("--weights", type=Path, help="best.pt of scripts/train_mri.py (--model ours)")
-    ap.add_argument("--data-root", type=Path, required=True)
+    ap.add_argument("--data-root", type=Path, help="UTSW-Glioma (tune, test)")
     ap.add_argument("--split", type=Path, help="override split.file")
-    ap.add_argument("--healthy", type=Path, required=True)
+    ap.add_argument("--healthy", type=Path, help="healthy people (tune, test)")
+    ap.add_argument("--outside", type=Path, help="patients of another hospital (outside)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--debug", action="store_true")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
     s, tuned, out = cfg["score"], args.out / f"tune_{args.model}.json", args.out / f"{args.stage}_{args.model}.json"
-    if args.stage == "test" and out.exists():
-        raise SystemExit(f"{out} exists: the test patients are scored once")
-    sizes = [json.loads(tuned.read_text())["summary"]["min_ml"]] if args.stage == "test" else s["min_ml"]
+    if args.stage != "tune" and out.exists():
+        raise SystemExit(f"{out} exists: these patients are scored once")
+    sizes = s["min_ml"] if args.stage == "tune" else [json.loads(tuned.read_text())["summary"]["min_ml"]]
+    if args.stage == "outside":
+        return score_outside(args, cfg, sizes, out)
     patients = json.loads((args.split or ROOT / cfg["split"]["file"]).read_text())["val" if args.stage == "tune" else "test"]
     ids = [p.name.removesuffix("_flair.nii.gz") for p in args.healthy.glob("*_flair.nii.gz")]
     if not args.debug and len(ids) != s["healthy"]["tune"] + s["healthy"]["test"]:
