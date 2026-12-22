@@ -164,7 +164,7 @@ class StudyChat:
                 checked: dict | None, flagged: list, lang: str) -> Iterator[dict]:
         try:
             pieces = []
-            for piece in self._stream(messages):
+            for piece in self._stream(messages, messages[-1]["content"][-1]["text"]):
                 pieces.append(piece)
                 yield {"type": "text", "text": piece}
             answer = "".join(pieces).strip()
@@ -186,8 +186,8 @@ class StudyChat:
             logger.warning("Study chat failed: %s", type(e).__name__)  # no question or answer text in the log
             yield {"type": "error", "message": str(e) or type(e).__name__}
 
-    def _stream(self, messages: list[dict]) -> Iterator[str]:
-        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.thinking))
+    def _stream(self, messages: list[dict], asked: str = "") -> Iterator[str]:
+        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.thinking), asked)
 
     def _cutoff(self, modality: str, finding: str, question: str) -> dict | None:
         path = ROOT / self.cfg["yes_cutoffs"]

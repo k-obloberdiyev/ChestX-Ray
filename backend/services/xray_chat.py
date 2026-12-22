@@ -64,7 +64,7 @@ class XrayChat:
     def _events(self, messages: list[dict], img, gray, finding: str | None, lang: str) -> Iterator[dict]:
         try:
             pieces = []
-            for piece in self._stream(messages):
+            for piece in self._stream(messages, messages[-1]["content"][-1]["text"]):
                 pieces.append(piece)
                 yield {"type": "text", "text": piece}
             answer = "".join(pieces).strip()
@@ -82,8 +82,8 @@ class XrayChat:
             logger.warning("X-ray chat failed: %s", type(e).__name__)  # no question or answer text in the log
             yield {"type": "error", "message": str(e) or type(e).__name__}
 
-    def _stream(self, messages: list[dict]) -> Iterator[str]:
-        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.cfg["thinking_markers"]))
+    def _stream(self, messages: list[dict], asked: str = "") -> Iterator[str]:
+        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.cfg["thinking_markers"]), asked)
 
     def _cutoff(self, finding: str, question: str) -> dict | None:
         """The cut-off fitted for exactly this model, prompt and question, or None."""

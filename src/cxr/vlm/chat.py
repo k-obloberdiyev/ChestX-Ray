@@ -104,23 +104,29 @@ def hide_thinking(pieces: Iterable[str], markers: Sequence[Sequence[str]]) -> It
         yield buf
 
 
-def stop_repeats(pieces: Generator[str]) -> Iterator[str]:
-    """Pass an answer on sentence by sentence and end it before a sentence it already contains.
+def stop_repeats(pieces: Generator[str], asked: str = "") -> Iterator[str]:
+    """Pass an answer on sentence by sentence and end it before a sentence it already contains, or before it goes
+    back to the question (`asked`: the text the model was sent last).
 
     Greedy decoding can fall into a loop: on a real tumour MRI MedGemma 1.5 repeated the same four invented lesions
     until its token limit. Closing `pieces` ends the generation, so the doctor does not wait for the rest either.
     """
     said, buf = set(), ""
+    asked = {s.strip() for s in re.split(r"(?<=[.!?])\s+", asked)} - {""}
+
+    def ends(sentence: str) -> bool:  # an answer may open with the question, so `asked` counts only after a sentence
+        return sentence in said or (bool(said) and sentence in asked)
+
     with contextlib.closing(pieces):
         for piece in pieces:
             buf += piece
             while found := re.search(r"[.!?]\s+", buf):  # the space keeps "2.5 cm" in one piece
                 sentence, buf = buf[:found.end()], buf[found.end():]
-                if sentence.strip() in said:
+                if ends(sentence.strip()):
                     return
                 said.add(sentence.strip())
                 yield sentence
-    if buf and buf.strip() not in said:
+    if buf and not ends(buf.strip()):
         yield buf
 
 

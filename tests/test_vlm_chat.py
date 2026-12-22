@@ -160,6 +160,17 @@ def test_stop_repeats_leaves_a_normal_answer_alone(text):
     assert "".join(stop_repeats(p for p in _pieces(text, 3))) == text
 
 
+@pytest.mark.parametrize("size", [1, 7, 400])
+def test_stop_repeats_ends_an_answer_that_goes_back_to_the_question(size):
+    """Seen with the real MedGemma 1.5 on a chest CT (2026-12-23)."""
+    asked = "Is there a lung nodule?\nAnswer in English."
+    said = "There is a nodule in the right lower lobe.\n\nIs there a lung nodule?\nAnswer in English."
+    assert "".join(stop_repeats((p for p in _pieces(said, size)), asked)).strip() == "There is a nodule in the right lower lobe."
+    # An answer that opens with the question still has to get through.
+    opens = "Is there a lung nodule? Yes, on slice 5."
+    assert "".join(stop_repeats((p for p in _pieces(opens, size)), asked)) == opens
+
+
 def test_thinking_markers_are_configured():
     assert ["<unused94>", "<unused95>"] in CFG["thinking_markers"]
 
