@@ -17,7 +17,7 @@ from backend.core.security import get_current_user
 from backend.services.inference_orchestrator import InferenceOrchestrator
 from backend.services.report_generator import ReportGenerator
 from backend.database.connection import get_db
-from backend.database.models import Patient, Scan, User
+from backend.database.models import Patient, Scan, Study, User
 from backend.repositories.patient_repository import PatientRepository
 from backend.repositories.scan_repository import ScanRepository
 from backend.repositories.user_repository import UserRepository
@@ -80,6 +80,7 @@ async def search_patients(q: str = "", db: Session = Depends(get_db)):
             "age": p.age,
             "gender": p.gender,
             "scan_count": len(scans),
+            "study_count": len(p.studies),  # CT/MRI studies, counted apart from X-ray scans
             "last_diagnosis": last_scan.diagnosis if last_scan else (p.diagnosis or "Noma'lum"),
             "last_scan_time": last_scan.timestamp if last_scan else (p.created_at or "Noma'lum")
         })
@@ -297,7 +298,8 @@ async def get_dashboard_statistics(db: Session = Depends(get_db)):
             approval_stats["Ko'rik kutilmoqda"] += 1
 
     return {
-        "total_scans": total_scans,
+        "total_scans": total_scans,  # X-ray scans only: the distributions below are X-ray AI results
+        "total_studies": db.query(Study).count(),  # CT/MRI studies have no AI result to count yet
         "total_patients": patients_count,
         "pathology_distribution": pathologies,
         "urgency_distribution": urgency_distribution,
