@@ -68,12 +68,15 @@ more, marked by at least 3 of the 4 radiologists). Code: `scripts/score_nodules.
 | Version | Nodules found | Wrong marks per scan | CPM (LUNA16's average over the whole curve) |
 |---|---|---|---|
 | First score, 2026-12-22, marks shifted by monai 1.6 | 87.6% (83.0-92.4) | 0.60 (0.45-0.77) | 0.925 (0.887-0.955) |
+| Shift fixed, whole scan searched | 87.6% (82.8-92.6) | 0.54 (0.40-0.70) | 0.937 (0.902-0.963) |
 | Shift fixed, only the box around the lungs searched | 87.6% (82.4-92.7) | 0.43 (0.31-0.57) | 0.943 (0.915-0.966) |
 | **The same with a stricter cut-off, 0.9 instead of 0.5** | **87.1% (81.9-92.3)** | **0.23 (0.14-0.33)** | the same |
 
 - **Why these scans were scored more than once.** The plan was once. Then the screenshots showed marks beside the nodules:
   monai 1.6 puts the anchors half a step further than the version the weights were trained with. That is a bug, so it was
-  fixed (`monai<1.6`) and scored again. The lung box was added for speed and memory, before its score was known.
+  fixed (`monai<1.6`) and scored again. The lung box was added for speed and memory, before its score was
+  known: it finds as many nodules as the whole scan with fewer wrong marks, though 12 instead of 10 of the 28 nodule-free scans
+  get one (both at 0.5).
 - **The stricter cut-off breaks a rule of the plan** ("the threshold stays 0.5 whatever the result"); the user
   approved it on 2026-12-23, after seeing both rows. How it was chosen (`scripts/fit_nodule_cutoff.py`): the highest one that keeps 99% of the nodules found at
   0.5. Each half of the patients is measured with the cut-off chosen on the other half (0.9 and 0.75), and the row above is
