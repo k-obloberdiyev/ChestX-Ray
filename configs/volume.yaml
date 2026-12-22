@@ -1,8 +1,9 @@
 # CT and MRI volumes (experimental, not validated). Contract: docs/VOLUME_DESIGN.md.
 # Core section (Part A, src/cxr/volume/): loading, limits, display windows, MedGemma input.
 
-# The whole CT/MRI feature is off unless this is true. The X-ray flow never reads this file.
-enabled: false
+# The whole CT/MRI feature (upload, viewer, chat). On for the demo; false hides it and every route returns 404.
+# The X-ray flow never reads this file.
+enabled: true
 notice: "Experimental - not validated. Research only: a draft for a radiologist, never a diagnosis."
 
 limits:
