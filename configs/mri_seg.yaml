@@ -1,0 +1,41 @@
+# Our own brain tumour segmenter: glioma outline on one FLAIR series (docs/MRI_MODEL_PLAN.md). Research only.
+# Data: UTSW-Glioma (TCIA, CC BY 4.0). Each patient folder holds these files.
+data:
+  flair: brain_flair.nii
+  # Hand-corrected mask: the first one that sits on the FLAIR grid. Some unprefixed files are on another grid.
+  manual_masks: [rtumorseg_manual_correction.nii, tumorseg_manual_correction.nii]
+  auto_mask: tumorseg_FeTS.nii       # another model's output, every patient has one: used for training only
+split:                               # by patient, saved by scripts/prepare_mri_data.py before any training
+  file: configs/mri_seg_split.json
+  seed: 0
+  test: 70                           # hand-corrected only, scored once at the end
+  val: 50                            # hand-corrected only: picks the checkpoint and the threshold
+model:
+  encoder: resnet34                  # torchvision, pretrained on ImageNet photos (no medical scans)
+  decoder_channels: [256, 128, 64, 32, 16]
+input:
+  spacing_mm: 1.0                    # in-plane; slices keep their own thickness
+  size: 224                          # pixels; a brain is under 200 mm in any axial direction
+  clip_percentiles: [0.5, 99.5]      # of the brain voxels, then z-score: MRI has no absolute units
+train:
+  epochs: 40
+  steps_per_epoch: 600
+  batch_size: 32
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  tumour_fraction: 0.6               # share of training slices that show tumour; the rest teach "nothing here"
+  max_thickness_mm: 6                # slices are averaged to 1..6 mm: uploads are often thick, UTSW is 1 mm
+  rotate_deg: 15
+  scale: [0.8, 1.2]
+  contrast: 0.25                     # random gain and shift of the brain's grey values
+  noise: 0.1
+  workers: 4
+  hours: 9                           # stop cleanly before Kaggle's 12 h limit; last.pt resumes
+  seed: 0
+validate:
+  thickness_mm: [1, 5]               # the checkpoint must work on thin and on thick slices
+  thresholds: [0.3, 0.4, 0.5, 0.6, 0.7]
+debug:                               # --debug: 20 patients, CPU
+  split: {test: 3, val: 3}
+  input: {size: 64}
+  train: {epochs: 1, steps_per_epoch: 2, batch_size: 4, workers: 0}
