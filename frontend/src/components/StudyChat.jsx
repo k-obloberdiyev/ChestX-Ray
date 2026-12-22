@@ -6,8 +6,9 @@ import RemoteConsent from './RemoteConsent';
 import { Check, ModelOff, ReadyQuestions } from './XrayChat';
 
 // Questions about a CT or MRI study (experimental). Works like XrayChat: the answer streams in, a translation
-// may follow, and the doctor can stop it. Two differences: nothing checks the answer yet (unless the server
-// sends a `check` event), and the server says which slices the model was shown, so the doctor can go to them.
+// may follow, a tuned yes/no may come with a ready-made question, and the doctor can stop it. Two differences:
+// nothing checks the answer yet (unless the server sends a `check` event), and the server says which slices the
+// model was shown, so the doctor can go to them.
 // The parent gives it a key per study, so another study starts a new conversation.
 
 const sameModality = (a, b) => (a === 'MRI' ? 'MR' : a) === (b === 'MRI' ? 'MR' : b);
@@ -61,7 +62,29 @@ function SeenSlices({ indices, current, onJump, t }) {
   );
 }
 
-function Answer({ turn, nSlices, current, onJump, lang, t }) {
+// P(yes) against a cut-off measured on public studies: a second reading by the same model, not a second opinion.
+// Looks like XrayChat's; named by the question, as CT/MRI findings have no translated names.
+function StudyYesNo({ result, question, t }) {
+  const percent = (share) => Math.round(share * 100);
+  const differs = result.answer_says && result.answer_says !== result.says;
+  return (
+    <div className={`mt-2 rounded-xl border p-2 text-[11px] space-y-0.5 ${differs ? 'bg-red-50 border-red-300 text-red-900' : 'bg-surface-container-low border-outline-variant/40'}`}>
+      <p className="font-bold">
+        {t.xchat_tuned} {question} {result.says === 'yes' ? t.xchat_yes : t.xchat_no}
+      </p>
+      {differs && <p className="font-semibold">{t.schat_tuned_differs}</p>}
+      <details>
+        <summary className="cursor-pointer">{t.schat_tuned_note.replace('{n}', result.n)}</summary>
+        {t.xchat_tuned_measured
+          .replace('{sensitivity}', percent(result.sensitivity))
+          .replace('{specificity}', percent(result.specificity))}{' '}
+        {t.xchat_tuned_score.replace('{p}', result.p_yes.toFixed(4)).replace('{cutoff}', result.cutoff.toFixed(4))}
+      </details>
+    </div>
+  );
+}
+
+function Answer({ turn, question, nSlices, current, onJump, lang, t }) {
   const [original, setOriginal] = useState(false);
   const text = turn.translation && !original ? turn.translation : turn.answer;
   return (
@@ -76,6 +99,7 @@ function Answer({ turn, nSlices, current, onJump, lang, t }) {
       {turn.state === 'stopped' && <p className="mt-1 font-semibold text-amber-800">{t.xchat_stopped}</p>}
       {turn.state === 'error' && <p className="mt-1 font-semibold text-red-700">{t.xchat_error} {turn.error}</p>}
       {turn.slices?.length > 0 && <SeenSlices indices={turn.slices} current={current} onJump={onJump} t={t} />}
+      {turn.yesNo && <StudyYesNo result={turn.yesNo} question={question} t={t} />}
       {turn.check?.flags
         ? <Check check={turn.check} lang={lang} t={t} />
         : turn.state !== 'busy' && turn.answer && (
@@ -115,7 +139,7 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
     const history = turns.filter((turn) => turn.state === 'done').flatMap((turn) => [
       { role: 'user', text: turn.question, question_id: turn.questionId }, { role: 'assistant', text: turn.answer },
     ]);
-    setTurns((all) => [...all, { question, questionId: ready?.id, answer: '', translation: '', slices: null, check: null, state: 'busy' }]);
+    setTurns((all) => [...all, { question, questionId: ready?.id, answer: '', translation: '', slices: null, yesNo: null, check: null, state: 'busy' }]);
     if (!ready) setInput('');
     const controller = new AbortController();
     request.current = controller;
@@ -131,7 +155,8 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
           const indices = [...new Set(event.indices || [])].filter((i) => i >= 0 && i < study.n_slices).sort((a, b) => a - b);
           update(() => ({ slices: indices }));
           onSlices?.(indices);
-        } else if (event.type === 'check') update(() => ({ check: event }));
+        } else if (event.type === 'yes_no') update(() => ({ yesNo: event }));
+        else if (event.type === 'check') update(() => ({ check: event }));
         else if (event.type === 'error') throw new Error(event.message);
         else if (event.type === 'done') finished = true;
       }, controller.signal);
@@ -176,7 +201,7 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
         {turns.map((turn, i) => (
           <div key={i} className="space-y-2">
             <p className="ml-auto w-fit max-w-[85%] bg-primary text-white rounded-2xl rounded-tr-sm p-3 text-xs whitespace-pre-wrap">{shown(turn)}</p>
-            <Answer turn={turn} nSlices={study.n_slices} current={current} onJump={onJump} lang={lang} t={t} />
+            <Answer turn={turn} question={shown(turn)} nSlices={study.n_slices} current={current} onJump={onJump} lang={lang} t={t} />
           </div>
         ))}
       </div>
