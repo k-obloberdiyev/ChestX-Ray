@@ -161,7 +161,7 @@ async def create_patient(req: CreatePatientRequest, db: Session = Depends(get_db
     PatientRepository.add(db, patient)
     db.commit()
     db.refresh(patient)
-    logger.info(f"Registered new patient profile in SQLite DB: {new_id} ({req.name})")
+    logger.info(f"Registered new patient profile in SQLite DB: {new_id}")  # no name in the log
     return patient_to_dict(patient)
 
 

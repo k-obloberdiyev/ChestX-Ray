@@ -1,11 +1,13 @@
 """Regression tests for the safety, data and security fixes."""
 import io
+import os
 import re
 
 import numpy as np
 import pytest
 from PIL import Image
 
+from backend.config import UPLOAD_DIR
 from backend.database.connection import SessionLocal
 from backend.database.models import User
 from backend.services.inference_orchestrator import InferenceOrchestrator
@@ -66,6 +68,16 @@ def test_scores_above_operating_point_are_reported(client, monkeypatch):
 ])
 def test_urgency_levels(disease, score, code):
     assert InferenceOrchestrator.get_urgency_info(disease, score)["urgency_code"] == code
+
+
+def test_failed_analysis_keeps_no_image(client, monkeypatch):
+    """An X-ray whose analysis failed belongs to no patient, so it must not stay on the disk."""
+    def broken(_bytes):
+        raise RuntimeError("no model")
+    monkeypatch.setattr("backend.services.inference_orchestrator.run_inference", broken)
+    before = set(os.listdir(UPLOAD_DIR))
+    assert _upload(client).status_code == 500
+    assert set(os.listdir(UPLOAD_DIR)) == before
 
 
 # ---------- Input plausibility ----------

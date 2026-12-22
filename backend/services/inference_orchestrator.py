@@ -109,9 +109,6 @@ class InferenceOrchestrator:
         image_filename = f"{file_id}.png"
         image_dest_path = os.path.join(UPLOAD_DIR, image_filename)
 
-        with open(image_dest_path, "wb") as buffer:
-            buffer.write(web_png_bytes)
-
         # 3. Core ML Model Inference
         try:
             inference_result = run_inference(image_bytes)
@@ -119,6 +116,10 @@ class InferenceOrchestrator:
         except Exception as e:
             logger.error(f"Inference error in orchestrator: {e}", exc_info=True)
             raise RuntimeError("Model tahlilida xatolik yuz berdi.") from e
+
+        # Saved only now: a failed analysis must not leave an X-ray that belongs to no patient
+        with open(image_dest_path, "wb") as buffer:
+            buffer.write(web_png_bytes)
 
         # 4. Resolve Primary Diagnosis
         pathology_preds = [p for p in raw_predictions if p["disease"] != "Norma"]
