@@ -157,10 +157,11 @@ class StudyChat:
         def fitted_images():  # the tuned yes/no's slices: region spread, no detector focus (as it was fitted)
             return volume_images(series, n, self.volume_cfg) if flagged else images
 
-        return self._events(messages, series, indices, fitted_images, yes_no, lang)
+        checked = findings if yes_no and yes_no[0] == self.cfg["detector_checks"].get(modality) else None
+        return self._events(messages, series, indices, fitted_images, yes_no, checked, flagged, lang)
 
     def _events(self, messages: list[dict], series: Series, indices: list[int], fitted_images, yes_no,
-                lang: str) -> Iterator[dict]:
+                checked: dict | None, flagged: list, lang: str) -> Iterator[dict]:
         try:
             pieces = []
             for piece in self._stream(messages):
@@ -171,6 +172,10 @@ class StudyChat:
                 raise RuntimeError("the model returned an empty answer")
             # 0-based, as in GET /api/studies/{id}/slices/{i}; the model's captions are these + 1.
             yield {"type": "slices", "indices": indices, "total": series.n_slices}
+            if checked and checked.get("status") == "done":  # a detector that did not run says nothing, not "nothing found"
+                direct = DIRECT_ANSWER.match(answer)
+                yield {"type": "detector", "slices": [centre for centre, _ in flagged],
+                       "answer_says": direct[1].lower() if direct else None}
             if yes_no and (tuned := self._yes_no(series.modality, *yes_no, fitted_images, answer)):
                 yield {"type": "yes_no", **tuned}
             if lang != "en" and lang in self.answer_languages:

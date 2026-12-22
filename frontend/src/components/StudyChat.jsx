@@ -7,8 +7,8 @@ import { Check, ModelOff, ReadyQuestions } from './XrayChat';
 
 // Questions about a CT or MRI study (experimental). Works like XrayChat: the answer streams in, a translation
 // may follow, a tuned yes/no may come with a ready-made question, and the doctor can stop it. Two differences:
-// nothing checks the answer yet (unless the server sends a `check` event), and the server says which slices the
-// model was shown, so the doctor can go to them.
+// only the nodule and tumour questions are checked, by the detector (a `detector` event), and the server says which
+// slices the model was shown, so the doctor can go to them.
 // The parent gives it a key per study, so another study starts a new conversation.
 
 const sameModality = (a, b) => (a === 'MRI' ? 'MR' : a) === (b === 'MRI' ? 'MR' : b);
@@ -84,6 +84,28 @@ function StudyYesNo({ result, question, t }) {
   );
 }
 
+// The detector's own result beside the answer to the question it can check. Red when the two disagree.
+function DetectorCheck({ result, onJump, t }) {
+  const marks = result.slices;
+  const differs = result.answer_says && (result.answer_says === 'yes') !== (marks.length > 0);
+  return (
+    <div className={`mt-2 rounded-xl border p-2 text-[11px] space-y-1 ${differs ? 'bg-red-50 border-red-300 text-red-900' : 'bg-surface-container-low border-outline-variant/40'}`}>
+      {differs && <p className="font-bold">{t.schat_det_differs}</p>}
+      <p className="font-semibold">{marks.length ? t.schat_det_marks : t.schat_det_none}</p>
+      {marks.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {marks.map((i) => (
+            <button key={i} type="button" onClick={() => onJump(i)} className="px-2 py-0.5 rounded-md text-[10px] font-bold border bg-amber-100 text-amber-950 border-amber-400 cursor-pointer">
+              {t.vol_find_jump(i + 1)}
+            </button>
+          ))}
+        </div>
+      )}
+      <p>{t.schat_det_limit}</p>
+    </div>
+  );
+}
+
 function Answer({ turn, question, nSlices, current, onJump, lang, t }) {
   const [original, setOriginal] = useState(false);
   const text = turn.translation && !original ? turn.translation : turn.answer;
@@ -100,9 +122,10 @@ function Answer({ turn, question, nSlices, current, onJump, lang, t }) {
       {turn.state === 'error' && <p className="mt-1 font-semibold text-red-700">{t.xchat_error} {turn.error}</p>}
       {turn.slices?.length > 0 && <SeenSlices indices={turn.slices} current={current} onJump={onJump} t={t} />}
       {turn.yesNo && <StudyYesNo result={turn.yesNo} question={question} t={t} />}
+      {turn.detector && <DetectorCheck result={turn.detector} onJump={onJump} t={t} />}
       {turn.check?.flags
         ? <Check check={turn.check} lang={lang} t={t} />
-        : turn.state !== 'busy' && turn.answer && (
+        : turn.state !== 'busy' && !turn.detector && turn.answer && (
           <p className="mt-2 text-[11px] font-semibold text-amber-800 flex items-center gap-1">
             <span aria-hidden="true" className="material-symbols-outlined text-[14px]">info</span>
             {t.schat_no_check}
@@ -139,7 +162,7 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
     const history = turns.filter((turn) => turn.state === 'done').flatMap((turn) => [
       { role: 'user', text: turn.question, question_id: turn.questionId }, { role: 'assistant', text: turn.answer },
     ]);
-    setTurns((all) => [...all, { question, questionId: ready?.id, answer: '', translation: '', slices: null, yesNo: null, check: null, state: 'busy' }]);
+    setTurns((all) => [...all, { question, questionId: ready?.id, answer: '', translation: '', slices: null, yesNo: null, detector: null, check: null, state: 'busy' }]);
     if (!ready) setInput('');
     const controller = new AbortController();
     request.current = controller;
@@ -156,6 +179,7 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
           update(() => ({ slices: indices }));
           onSlices?.(indices);
         } else if (event.type === 'yes_no') update(() => ({ yesNo: event }));
+        else if (event.type === 'detector') update(() => ({ detector: { ...event, slices: [...new Set(event.slices)] } }));
         else if (event.type === 'check') update(() => ({ check: event }));
         else if (event.type === 'error') throw new Error(event.message);
         else if (event.type === 'done') finished = true;
@@ -194,7 +218,7 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
         <p className="text-[11px] text-on-surface-variant">
           {t.schat_intro.replace('{k}', shownSlices).replace('{n}', study.n_slices)}
         </p>
-        <p className="text-[11px] font-semibold text-amber-800">{t.schat_no_check}</p>
+        <p className="text-[11px] font-semibold text-amber-800">{t.schat_checked_only}</p>
         {status.available && !(status.languages || []).includes(lang) && (
           <p className="text-[11px] font-semibold text-amber-800">{t.schat_english_only}</p>
         )}

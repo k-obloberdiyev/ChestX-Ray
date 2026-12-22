@@ -497,3 +497,23 @@ def test_model_off_or_no_consent_never_reads_the_volume(client, studies, monkeyp
     assert ask(client, studies["ct"]).status_code == 403
     assert ask(client, "no-such-study").status_code == 404
     assert not reads
+
+
+@pytest.mark.parametrize("answer,findings,expected", [
+    ("No, the lungs are clear.", FLAGGED, {"slices": [40], "answer_says": "no"}),          # they disagree
+    ("Yes. See slice 41.", FLAGGED | {"items": []}, {"slices": [], "answer_says": "yes"}),
+    ("The lungs are clear.", FLAGGED, {"slices": [40], "answer_says": None}),
+    ("No.", FLAGGED | {"status": "pending"}, None), ("No.", {"status": "unavailable", "items": []}, None), ("No.", None, None),
+])
+def test_the_detector_checks_the_question_it_can_answer(client, vlm, studies, cutoffs, monkeypatch, answer, findings, expected):
+    vlm.answer = answer
+    fake_findings(monkeypatch, findings)
+    found = [e for e in events(ready_made(client, studies["ct"], "ct_nodule")) if e["type"] == "detector"]
+    assert found == ([{"type": "detector", **expected}] if expected else [])
+    evs = events(ready_made(client, studies["ct"], "ct_effusion")) + events(ask(client, studies["ct"]))
+    assert not [e for e in evs if e["type"] == "detector"]  # it says nothing about anything else
+
+
+def test_every_detector_check_belongs_to_a_ready_made_question():
+    ready = {(q["modality"], q.get("finding")) for q in STUDY_CHAT.cfg["questions"]}
+    assert set(STUDY_CHAT.cfg["detector_checks"].items()) <= ready

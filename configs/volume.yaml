@@ -130,6 +130,9 @@ chat:
   # scripts/volume_eval.py (Part E). A missing file, or an entry for another modality, model, request fingerprint,
   # max_slices or question wording, means no tuned result is shown. Format: cxr.vlm.volume_chat.find_cutoff.
   yes_cutoffs: configs/volume_cutoffs.json
+  # The ready-made question (its `finding`) that the detector of the findings section can check. MedGemma alone answers
+  # "no" to most nodules and tumours (PROGRESS.md, Phase 14), so its answer is shown beside the detector's marks.
+  detector_checks: {CT: lung_nodule, MR: mass_lesion}
   # Forced choice: words whose first-token probability counts as a yes or a no (same as configs/chat.yaml eval).
   yes_words: ["Yes", "yes", " Yes", " yes"]
   no_words: ["No", "no", " No", " no"]
