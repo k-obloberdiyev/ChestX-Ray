@@ -354,3 +354,13 @@ one model we already run; its published CT/MRI accuracy is low (about 61-65% on 
   the viewer scrolls and windows, slices match the source files, the chat says plainly when the model is off.
 - **Not checked:** MedGemma's answers on real CT/MRI slices, speed and memory at 24 slices, any review by a
   radiologist.
+
+### Part M, brain MRI tumour check (2026-12-22, branch from `ct-mri-accuracy`)
+- Verdict and licences: `docs/MRI_CHECKER.md`. Raidionics single-sequence models (BSD-2-Clause weights; commercial
+  use allowed by the licence, training data partly BraTS): FLAIR and T1c, one fold each (94 MB). MONAI BraTS,
+  HD-GLIO and nnU-Net BraTS need 4 sequences.
+- `src/cxr/volume/tumour.py` (`find(series)`), `scripts/fetch_mri_model.py`, `tumour:` in `configs/volume.yaml`,
+  `[mri]` extra (onnxruntime). The FINDERS line for `"MR"` goes into Part N's `backend/services/study_findings.py`.
+- Demo: finds the UPENN-GBM tumour on FLAIR and T1c in 40-80 s on a laptop CPU, 3 GB peak; nothing on the normal
+  brain with the T1c model. A sanity check only: that patient is very likely in BraTS, which the models trained on.
+- **Not checked:** specificity on normal FLAIR/T1c brains outside BraTS.

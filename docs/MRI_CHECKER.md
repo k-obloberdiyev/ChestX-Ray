@@ -8,7 +8,7 @@ investors. Research only: its output is a hint for MedGemma and the doctor, neve
 
 | Model | Input sequences | Weights licence | Size (weights) | CPU time (estimate, then measured) | Training data | Verdict |
 |---|---|---|---|---|---|---|
-| **Raidionics MRI_FLAIRChanges v1.3, one fold** ([paper](https://arxiv.org/abs/2512.17566)) | **FLAIR only** | **BSD-2-Clause** (Raidionics-models repo, which hosts the weights) | 94 MB per fold (ONNX); the release zip holds 5 folds, 436 MB, we fetch one member | about 1-3 min (measured below) | about 5000 FLAIR: private glioma sets (Brigham, St. Olavs, LGG STAR) + **BraTS 2023/2024** (glioma, meningioma, metastasis, post-op) | **Use** (fold 0) |
+| **Raidionics MRI_FLAIRChanges v1.3, one fold** ([paper](https://arxiv.org/abs/2512.17566)) | **FLAIR only** | **BSD-2-Clause** (Raidionics-models repo, which hosts the weights) | 94 MB per fold (ONNX); the release zip holds 5 folds, 436 MB, we fetch one member | 40-100 s wall, 2-4.5 min CPU (measured below) | about 5000 FLAIR: private glioma sets (Brigham, St. Olavs, LGG STAR) + **BraTS 2023/2024** (glioma, meningioma, metastasis, post-op) | **Use** (fold 0) |
 | **Raidionics MRI_TumorCore v1.3, one fold** ([paper](https://arxiv.org/abs/2508.08916)) | **T1 with contrast only** | BSD-2-Clause (same repo) | 94 MB (one fold in the zip) | as above | 7171 T1c from 17 sources, incl. **BraTS 2023/2024**; patient-wise specificity only 39% in the paper | **Use** for T1c uploads |
 | Raidionics MRI_LGGlioma / MRI_GBM v1.2 | FLAIR / T1c | BSD-2-Clause | 69 MB each, + 69 MB brain model (they crop to a brain mask) | similar | older, per-tumour-type models (2022) | Fallback only: older, need the brain model |
 | Raidionics MRI_Brain v1.3 (brain mask for the official pipeline) | any one | BSD-2-Clause | 87 MB | ~20 s | - | Not fetched: our total would pass 100 MB per sequence; a cheap head mask stands in |
@@ -38,6 +38,45 @@ investors. Research only: its output is a hint for MedGemma and the doctor, neve
 - We run one fold, not the five-fold ensemble, and replace Raidionics' brain-mask model with a cheap head mask:
   our numbers are below the paper's.
 
+## What is built
+
+- `src/cxr/volume/tumour.py`: `find(series) -> list[dict]` in the contract shape (`kind: "tumour"`, `slice` = 0-based
+  z of the largest-area slice, `slices` = [first, last], `center` [z, y, x] on that slice, `size_mm` = largest 3D
+  diameter, `score` = mean probability inside the component, plus `volume_ml`). Largest first, at most 3.
+  - Model chosen from the series description (FLAIR keywords first, then T1 post-contrast). Anything else (T2, DWI,
+    plain T1, a NIfTI with no description) raises `TumourUnavailable`: **unknown, never "no tumour".** The same for
+    a switched-off config, missing weights or missing onnxruntime.
+  - Preprocessing follows the models' `pre_processing.ini`: crop the dark background, RAS layout, 1 mm, clip
+    0-99.5th percentile, z-score of non-zero voxels; 160^3 patches, overlap 0.25 (8 patches for a head), maximum
+    over overlaps, sigmoid, back to the series grid. Components under 1 ml (0.05 until it was scored on healthy people), on one slice, or wholly within 8 mm
+    of the head surface are dropped.
+  - A fresh ONNX session per call: onnxruntime keeps about 2-3 GB for a 160^3 patch while a session lives.
+- `scripts/fetch_mri_model.py` (`--debug`, `--config`, `--only`, `--out`): downloads one 94 MB member of each
+  release zip with HTTP range requests, checks the size, the zip CRC and the pinned sha256.
+- `configs/volume.yaml` `tumour:` section; `onnxruntime` in a new `[mri]` extra (MIT, 22 MB wheel).
+- Tests: `tests/test_volume_tumour.py`, a fake model and an in-memory zip, under 2 s, no weights or network.
+
 ## Demo run (sanity only, see the rules above)
 
-Filled in after Phase 2 (below).
+Apple M5 laptop CPU, 16 GB, while other jobs loaded the machine (load average about 10), so times are pessimistic.
+Slices are 0-based here (the viewer counts from 1).
+
+| Study | Model | Items | Wall / CPU time | Peak RAM |
+|---|---|---|---|---|
+| brain_mri_tumour_flair (60 slices) | FLAIR | 1: slices 21-48, largest 34, centre on the patient's right, 106 mm, 195 ml, score 0.97 | 42 s / 130 s | 3.2 GB |
+| brain_mri_tumour (T1c, 192 slices) | T1c | 1: slices 81-123, largest 102, patient's right, 61 mm, 40 ml, score 0.98 | 81 s / 255 s | 3.1 GB |
+| brain_mri_normal (T1w, no description) | none | `TumourUnavailable` (not FLAIR or T1c), as intended | 0 s | 0.2 GB |
+| brain_mri_normal, T1c model forced | T1c | none | 80 s / 256 s | 3.2 GB |
+| brain_mri_normal, FLAIR model forced | FLAIR | 1 huge false positive: all white matter (bright on T1w), 509 ml | 100 s / 268 s | 3.3 GB |
+
+The contact sheets show both tumour outlines on the known lesion (right temporal lobe and deep white matter;
+SOURCES.md gives slices 24-48 of 60 for FLAIR and 85-123 of 192 for T1c, 1-based), with no other outline on the
+sampled slices. **This is not accuracy:** the patient is very likely in the training data (BraTS). The forced FLAIR
+run shows why the sequence gate matters: on the wrong sequence the model marks normal tissue.
+
+## Not checked
+- Specificity on normal FLAIR / T1c brains outside BraTS, sensitivity on tumours outside BraTS: not measured.
+- Small lesions (metastases under 1 cm), post-operative scans, non-axial or very thick-slice series.
+- Whether series descriptions in real uploads name the sequence (Raidionics has a 42 MB sequence classifier we
+  did not add).
+- The five-fold ensemble and Raidionics' brain mask (both left out to stay under 100 MB per sequence).

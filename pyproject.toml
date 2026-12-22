@@ -49,6 +49,9 @@ eval = [
     "sacrebleu",
     "rouge-score",
 ]
+# Brain MRI tumour check (src/cxr/volume/tumour.py): onnxruntime is MIT, a 22-27 MB wheel. The weights (94 MB per
+# sequence, BSD-2-Clause) come from scripts/fetch_mri_model.py. Without either, the check reports "unavailable".
+mri = ["onnxruntime>=1.17"]
 dev = ["pytest>=7.4.0", "ruff", "avicennax[eval]"]
 
 [tool.setuptools.packages.find]
