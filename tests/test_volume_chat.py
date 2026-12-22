@@ -9,13 +9,15 @@ from cxr.vlm.chat import ANSWER_IN_ENGLISH, YES_NO
 from cxr.vlm.infer import load_template
 from cxr.vlm.volume_chat import (
     find_cutoff,
+    focus_line,
     request_sha256,
     shown_slices,
     volume_chat_messages,
     volume_images,
     volume_yes_no_messages,
 )
-from cxr.volume import Series, load_config
+from cxr.volume import Series, load_config, pick_slices
+from cxr.volume.regions import slice_rule
 
 ROOT = Path(__file__).resolve().parent.parent
 CFG = load_config()
@@ -58,8 +60,10 @@ def test_max_slices_is_respected(n, max_slices, expected):
 
 
 def test_mr_slices_are_grey_and_in_order():
+    # Slices 1 and 2 (values 0 and 1) are darker than the head threshold, so the spread starts at slice 3: empty
+    # slices are no longer shown (cxr.volume.regions).
     images = volume_images(series("MR", n=20), 4, CFG)
-    assert [c for c, _ in images] == ["SLICE 1 of 20", "SLICE 7 of 20", "SLICE 14 of 20", "SLICE 20 of 20"]
+    assert [c for c, _ in images] == ["SLICE 3 of 20", "SLICE 9 of 20", "SLICE 14 of 20", "SLICE 20 of 20"]
     arrays = [np.asarray(img) for _, img in images]
     for arr in arrays:
         assert (arr[..., 0] == arr[..., 1]).all() and (arr[..., 1] == arr[..., 2]).all()
@@ -128,6 +132,32 @@ def test_request_fingerprint_covers_prompt_and_intro():
     base = request_sha256("rules", "intro")
     assert base == request_sha256(" rules\n", "intro") and len(base) == 64
     assert base != request_sha256("rules!", "intro") and base != request_sha256("rules", "intro!")
+
+
+def test_request_fingerprint_covers_the_slice_rule():
+    """Region slices get their own fingerprint, so cut-offs fitted on the old even spread retire; without a rule the
+    fingerprint is the old one (what scripts/volume_eval.py computed before the rule existed)."""
+    old = request_sha256("rules", "intro")
+    region = request_sha256("rules", "intro", slice_rule(CFG))
+    assert region != old and request_sha256("rules", "intro", None) == old
+    assert region != request_sha256("rules", "intro", "region:other")
+
+
+def test_focus_slices_are_shown_first_then_the_spread():
+    s = series(n=60)  # no body in it: the region is the whole scan
+    assert shown_slices(s, 5, cfg=CFG) == pick_slices(60, 5)
+    picked = shown_slices(s, 5, focus=[40], cfg=CFG)  # 2 mm slices: neighbours 5 mm away are 2 slices away
+    assert {38, 40, 42} <= set(picked) and len(picked) == 5
+    images = volume_images(s, 5, CFG, focus=[40])
+    assert [c for c, _ in images] == [f"SLICE {i + 1} of 60" for i in picked]
+
+
+def test_focus_line_names_the_flagged_slices_one_based():
+    template = CHAT["focus_line"]
+    assert focus_line(template, []) == ""
+    assert focus_line(template, [(87, 93)]) == "A detector flagged slices 88-94; it can be wrong. Check those and the rest."
+    assert focus_line(template, [(11, 11)]).startswith("A detector flagged slice 12;")
+    assert focus_line("{slices}", [(87, 93), (11, 11), (40, 41), (11, 11)]) == "slices 12, 41-42 and 88-94"
 
 
 ROW = {"question": "Is there a lung nodule?", "cutoff": 0.9, "sensitivity": 0.8, "specificity": 0.7, "n": 100}

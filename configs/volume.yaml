@@ -111,8 +111,11 @@ chat:
   # 24 fit a 24 GB GPU with room to spare; the MedGemma 1.5 report allows 85. Changing it changes the answers,
   # and a fitted yes/no cut-off only holds for the number it was fitted with.
   max_slices: 24
-  # Slices from a detector go first, each with its neighbours this far away (cxr.volume.regions.chat_slices).
+  # Slices from a detector (backend/services/study_findings.py) go first, each with its neighbours this far away
+  # (cxr.volume.regions.chat_slices), and the intro gets this line naming them, 1-based like the captions. Only
+  # the written answer sees them: the tuned yes/no gets the request its cut-off was fitted on, without them.
   focus_neighbour_mm: 5
+  focus_line: "A detector flagged {slices}; it can be wrong. Check those and the rest."
   max_turns: 4                # doctor questions kept per call, as in the X-ray chat
   max_new_tokens: 400         # a little more than the X-ray chat: answers name slice numbers
   prompt_ct: ct_chat          # configs/prompts/ct_chat.txt, the system prompt for CT
