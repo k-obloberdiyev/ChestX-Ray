@@ -400,4 +400,7 @@ UTSW-Glioma (CC BY 4.0). The model and its settings were fixed on the tuning peo
   Smallest tumour raised from 0.05 to 1 ml: 0.05 gave a false alarm in 15 of 25 healthy people, 1 ml in 2. That was with
   SynthStrip in front; Part M's own rim filter has not been scored.
 - **N, CT nodule detector:** monai 1.6 cannot be imported with torch 2.16, which also broke the findings page; both fixed.
-  Accuracy unknown: plan for a fair score in `docs/CT_SCORE_PLAN.md`.
+  **Fair score, run once** (`docs/CT_SCORE_PLAN.md`): 125 scans the detector never saw, 202 nodules. As the app would show
+  it: 88% found (95% interval 83-92%), 0.60 wrong marks per scan (0.45-0.77); CPM 0.925 (0.887-0.955). 12 of the 28 scans
+  without a nodule still got a wrong mark; the app refused 5 more scans. Same hospitals as its training data, so another
+  hospital may score lower. Whether it goes into the app is the user's decision.
