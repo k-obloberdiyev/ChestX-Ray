@@ -97,7 +97,7 @@ class FakeVLM:
     def stream(self, messages, max_new_tokens, thinking=(), use_adapter=False):
         self.calls.append({"messages": messages, "use_adapter": use_adapter})
         translating = len(messages) == 1
-        for word in ("Перевод." if translating else self.answer).split(" "):
+        for word in ("На срезе 31 узел не виден." if translating else self.answer).split(" "):
             yield word + " "
         if self.error:
             raise self.error
@@ -231,7 +231,7 @@ def test_model_gets_pixels_and_questions_but_no_patient_or_study_details(client,
 
 def test_russian_is_translated_after_the_slices(client, vlm, studies):
     evs = events(ask(client, studies["ct"], lang="ru"))
-    assert joined(evs, "text") == "No nodule is seen on slice 31." and joined(evs, "translation") == "Перевод."
+    assert joined(evs, "text") == "No nodule is seen on slice 31." and joined(evs, "translation") == "На срезе 31 узел не виден."
     kinds = [e["type"] for e in evs]
     assert kinds.index("slices") < kinds.index("translation") and kinds[-1] == "done"
     translation = vlm.calls[1]["messages"]
@@ -247,7 +247,7 @@ def test_uzbek_gets_the_english_answer(client, vlm, studies):
 
 
 def test_failed_translation_keeps_the_answer_and_says_so(client, vlm, studies, monkeypatch):
-    monkeypatch.setattr("backend.services.study_chat.translation_messages", lambda *a: 1 / 0)
+    monkeypatch.setattr("backend.services.study_chat.translate", lambda *a: 1 / 0)
     evs = events(ask(client, studies["ct"], lang="ru"))
     assert joined(evs, "text") and evs[-1]["type"] == "error"
 

@@ -12,6 +12,86 @@ languages: {uz: "Uzbek (Latin script)", ru: Russian}   # English needs no transl
 # Languages the app shows answers in. Uzbek is left out: in the Kaggle test MedGemma 1.5's Uzbek looped
 # and once reversed a finding. The Uzbek interface shows the English answer and says so.
 answer_languages: [en, ru]
+# Translation is done sentence by sentence. In a Kaggle test (2026-12-23) MedGemma 1.5 wrote "lung" for liver, "frontal"
+# for parietal and "pneumonitis" for atelectasis; given the right terms it did not. It gets those found in the sentence.
+# must_keep: a pattern in the English and its pattern in the translation must be found equally often, `negation` in
+# both or in neither. A sentence that fails, or that keeps foreign words, is shown in English (cxr.vlm.chat.translate).
+translation:
+  ru:
+    must_keep:
+      - ['\bleft\b', '\bлев\w*|\bслева\b|\bвлево\b']
+      - ['\bright\b', '\bправ(?!ил)\w*|\bсправа\b|\bвправо\b']
+    negation: ['\b(no|not|without|absent|absence|never)\b', '\b(нет|не|без|ни)\b|\bотсутств\w*']
+    not_negation: '\bбез (особенностей|изменений|патологи\w*)'   # unremarkable, clear
+    foreign: '[a-z]{4,}|[^\W\d_A-Za-z\u0400-\u04FF]'
+    glossary:
+      X-ray: рентгенограмма
+      opacity: затемнение
+      opacities: затемнения
+      nodule: узел
+      mass: объёмное образование
+      lesion: очаг
+      pleural effusion: плевральный выпот
+      effusion: выпот
+      consolidation: консолидация
+      atelectasis: ателектаз
+      bibasilar: в нижних отделах обоих лёгких
+      pneumothorax: пневмоторакс
+      emphysema: эмфизема
+      lung field: лёгочное поле
+      hemithorax: половина грудной клетки
+      hemidiaphragm: купол диафрагмы
+      costophrenic angle: рёберно-диафрагмальный угол
+      mediastinum: средостение
+      mediastinal: средостения
+      hilar: корней лёгких
+      cardiac silhouette: тень сердца
+      heart border: контур сердца
+      pacemaker: кардиостимулятор
+      clavicle: ключица
+      rib: ребро
+      osseous: костный
+      bony structures: костные структуры
+      aorta: аорта
+      tortuous: извитой
+      hiatal hernia: грыжа пищеводного отверстия диафрагмы
+      liver: печень
+      spleen: селезёнка
+      pancreas: поджелудочная железа
+      kidney: почка
+      adrenal gland: надпочечник
+      gallbladder fossa: ложе желчного пузыря
+      surgical clip: хирургическая клипса
+      lateral ventricle: боковой желудочек
+      ventricle: желудочек
+      sulci: борозды
+      midline shift: смещение срединных структур
+      midline: по средней линии
+      mass effect: масс-эффект
+      edema: отёк
+      brain parenchyma: вещество мозга
+      brainstem: ствол мозга
+      cerebellum: мозжечок
+      cerebellar hemisphere: полушарие мозжечка
+      cerebral hemisphere: полушарие большого мозга
+      frontal lobe: лобная доля
+      parietal lobe: теменная доля
+      temporal lobe: височная доля
+      occipital lobe: затылочная доля
+      upper lobe: верхняя доля
+      middle lobe: средняя доля
+      lower lobe: нижняя доля
+      orbit: глазница
+      paranasal sinus: околоносовая пазуха
+      mastoid air cell: ячейка сосцевидного отростка
+      calvarium: свод черепа
+      skull base: основание черепа
+      scalp: мягкие ткани головы
+      hemorrhage: кровоизлияние
+      hydrocephalus: гидроцефалия
+      calcification: кальцинат
+      unremarkable: без особенностей
+      slice: срез
 
 # Cut-offs for the tuned yes/no of ready-made questions that have a `finding`. A missing file, or one made for
 # another model, system prompt or question, means no tuned result is shown.

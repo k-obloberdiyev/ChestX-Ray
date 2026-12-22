@@ -15,6 +15,8 @@ from cxr.vlm.chat import (
     special_tokens,
     stop_repeats,
     stream_chat,
+    translate,
+    translation_is_safe,
     translation_messages,
     trim_history,
     yes_no_messages,
@@ -200,6 +202,39 @@ def test_stop_repeats_says_when_the_reader_must_be_told():
 def test_stop_repeats_lets_the_impression_repeat_a_finding():
     report = "FINDINGS: Clear lungs. No effusion. IMPRESSION: Normal. No effusion. No fracture."
     assert "".join(stop_repeats(p for p in _pieces(report, 5))) == report
+
+
+RU = CFG["translation"]["ru"]
+
+
+@pytest.mark.parametrize("english,russian,safe", [  # the unsafe ones are real MedGemma 1.5 output or its kind of mistake
+    ("There is no pneumothorax.", "Пневмоторакса нет.", True),
+    ("There is a 2.5 cm nodule in the left lower lobe.", "Узел 2,5 см в нижней доле левого лёгкого.", True),
+    ("The spleen is unremarkable.", "Селезёнка без особенностей.", True),
+    ("An irregularly shaped mass on the right.", "Объёмное образование неправильной формы справа.", True),
+    ("There is no pneumothorax.", "Есть пневмоторакс.", False),
+    ("There is a pneumothorax.", "Пневмоторакса нет.", False),
+    ("The right heart border is obscured.", "Контур сердца не виден.", False),
+    ("The left lung is clear.", "Правое лёгкое без изменений.", False),
+    ("Best seen on slice 55.", "Лучше всего виден на срезе 56.", False),
+    ("A small opacity.", "Небольшая оclusio.", False),
+    ("The cardiac silhouette is enlarged.", "Сердечная silhouette увеличена.", False),
+    ("A small opacity.", "Небольшая о\u0636\u0629.", False),
+    ("A small opacity.", "", False)])
+def test_translation_is_safe(english, russian, safe):
+    assert translation_is_safe(english, russian, RU) is safe
+
+
+def test_translate_keeps_an_unsafe_sentence_in_english():
+    asked = []
+
+    def ask(messages):
+        asked.append(messages[0]["content"][0]["text"])
+        yield "Печень в норме." if "liver" in asked[-1] else "Лёгкое слева."
+
+    text = "The liver is normal.\nA mass on the right."
+    assert "".join(translate(ask, text, "Russian", RU)) == "Печень в норме.\nA mass on the right."
+    assert "liver = печень" in asked[0] and "spleen" not in asked[0]
 
 
 def test_thinking_markers_are_configured():

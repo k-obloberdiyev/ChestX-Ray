@@ -20,7 +20,7 @@ import numpy as np
 from backend.config import UPLOAD_DIR
 from backend.services.draft_service import DRAFTER, ROOT, read_yaml
 from backend.services.xray_chat import DIRECT_ANSWER
-from cxr.vlm.chat import answer_events, stop_repeats, translation_messages
+from cxr.vlm.chat import answer_events, stop_repeats, translate
 from cxr.vlm.infer import load_template
 from cxr.vlm.volume_chat import (
     captioned_slices,
@@ -117,7 +117,7 @@ class StudyChat:
         self.cfg = self.volume_cfg["chat"]
         xray = read_yaml("chat.yaml")  # same languages and thinking markers as the X-ray chat
         self.languages, self.answer_languages = xray["languages"], xray["answer_languages"]
-        self.thinking = xray["thinking_markers"]
+        self.thinking, self.translation = xray["thinking_markers"], xray["translation"]
         self.prompts = {"CT": load_template(self.cfg["prompt_ct"], drafter.prompt_dir),
                         "MR": load_template(self.cfg["prompt_mr"], drafter.prompt_dir)}
         self.questions = {q["id"]: q for q in self.cfg["questions"]}
@@ -177,7 +177,7 @@ class StudyChat:
             if yes_no and (tuned := self._yes_no(series.modality, *yes_no, fitted_images, answer)):
                 yield {"type": "yes_no", **tuned}
             if lang != "en" and lang in self.answer_languages:
-                for piece in self._stream(translation_messages(answer, self.languages[lang])):
+                for piece in translate(self._stream, answer, self.languages[lang], self.translation[lang]):
                     yield {"type": "translation", "text": piece}
             yield {"type": "done"}
         except Exception as e:  # noqa: BLE001 -- the response has started, so the page must be told in the stream

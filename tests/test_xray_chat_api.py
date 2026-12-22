@@ -141,7 +141,7 @@ def test_uzbek_gets_the_english_answer(client, vlm, scans):
 
 
 def test_failed_translation_keeps_the_answer_and_says_so(client, vlm, scans, monkeypatch):
-    monkeypatch.setattr("backend.services.xray_chat.translation_messages", lambda *a: 1 / 0)
+    monkeypatch.setattr("backend.services.xray_chat.translate", lambda *a: 1 / 0)
     evs = events(ask(client, scans[0]["scan_id"], lang="ru"))
     assert joined(evs, "text") and evs[-1]["type"] == "error"
 

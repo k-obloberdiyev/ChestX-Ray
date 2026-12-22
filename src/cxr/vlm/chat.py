@@ -8,7 +8,7 @@ import contextlib
 import re
 import threading
 from collections import Counter
-from collections.abc import Generator, Iterable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 
 import torch
 from PIL import Image
@@ -63,11 +63,43 @@ def yes_no_messages(question: str, image: Image.Image, system_prompt: str) -> li
     return build_chat_messages([{"role": "user", "text": question}], [(CAPTION, image)], system_prompt, 1, YES_NO)
 
 
-def translation_messages(text: str, language: str) -> list[dict]:
-    """Text-only request: translate an English answer. No image, so it cannot add new findings."""
+def translation_messages(text: str, language: str, glossary: Mapping[str, str] | None = None) -> list[dict]:
+    """Text-only request: translate an English answer. No image, so it cannot add new findings.
+    glossary: {English term: translation}; the terms found in the text are given to the model."""
+    terms = "; ".join(f"{en} = {other}" for en, other in (glossary or {}).items()
+                      if re.search(rf"\b{re.escape(en)}(e?s)?\b", text, re.IGNORECASE))
     return [{"role": "user", "content": [_text(
         f"Translate this radiology text into {language}. Keep the meaning, every negation and every "
-        f"left/right exactly. Output only the translation.\n\n{text}")]}]
+        f"left/right exactly. {f'Use these terms: {terms}. ' if terms else ''}Output only the translation.\n\n{text}")]}]
+
+
+def _numbers(text: str) -> list[str]:
+    return sorted(n.replace(",", ".") for n in re.findall(r"\d+(?:[.,]\d+)?", text))
+
+
+def translation_is_safe(english: str, translated: str, rules: Mapping) -> bool:
+    """Did sides, numbers and negations survive, and is every word translated? rules: chat.yaml `translation`.
+    It cannot prove a translation right; it catches the mistakes that change a finding."""
+    def count(pattern: str, text: str) -> int:
+        return len(re.findall(pattern, text, re.IGNORECASE))
+
+    said_no, says_no = rules["negation"]
+    return (bool(translated) and not re.search(rules["foreign"], translated)
+            and _numbers(english) == _numbers(translated)
+            and all(count(en, english) == count(other, translated) for en, other in rules["must_keep"])
+            and bool(count(said_no, english)) == bool(
+                count(says_no, re.sub(rules["not_negation"], "", translated, flags=re.IGNORECASE))))
+
+
+def translate(ask: Callable[[list[dict]], Iterable[str]], text: str, language: str, rules: Mapping) -> Iterator[str]:
+    """Translate sentence by sentence. A sentence whose translation is not safe stays in English: an untranslated
+    finding is better than a wrong one."""
+    for part in re.split(r"(?<=[.!?])(\s+)", text.strip()):
+        if not part.strip():
+            yield part
+            continue
+        translated = "".join(ask(translation_messages(part, language, rules["glossary"]))).strip()
+        yield translated if translation_is_safe(part, translated, rules) else part
 
 
 def hide_thinking(pieces: Iterable[str], markers: Sequence[Sequence[str]]) -> Iterator[str]:

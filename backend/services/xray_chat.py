@@ -18,7 +18,7 @@ from backend.services.draft_service import DRAFTER, ROOT, read_yaml
 from backend.utils import check_plausible_xray, validate_and_load_image
 from cxr.classifier import predict, to_gray_uint8
 from cxr.hybrid import answer_mentions, check_answer, map_scores
-from cxr.vlm.chat import answer_events, build_chat_messages, stop_repeats, translation_messages, yes_no_messages
+from cxr.vlm.chat import answer_events, build_chat_messages, stop_repeats, translate, yes_no_messages
 from cxr.vlm.infer import load_template
 
 logger = logging.getLogger("chest_xray_backend")
@@ -73,7 +73,7 @@ class XrayChat:
             if finding and (tuned := self._yes_no(finding, img, answer, mentions or {})):
                 yield {"type": "yes_no", **tuned}
             if lang != "en" and lang in self.cfg["answer_languages"]:
-                for piece in self._stream(translation_messages(answer, self.cfg["languages"][lang])):
+                for piece in translate(self._stream, answer, self.cfg["languages"][lang], self.cfg["translation"][lang]):
                     yield {"type": "translation", "text": piece}
             yield {"type": "done"}
         except Exception as e:  # noqa: BLE001 -- the response has started, so the page must be told in the stream
