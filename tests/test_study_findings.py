@@ -10,6 +10,7 @@ import threading
 import pytest
 
 from backend.services import study_findings, study_service
+from cxr.volume.tumour import TumourUnavailable
 from tests.test_studies_api import ANONYMOUS, _ct_files, _folder, _upload
 
 ITEM = {"kind": "nodule", "slice": 7, "slices": [5, 9], "center": [7.0, 12.5, 20.0], "size_mm": 8.4, "score": 0.91}
@@ -92,8 +93,9 @@ def test_error_is_stored_and_logs_only_the_type(client, tmp_path, monkeypatch, c
     assert _findings(client, sid)["status"] == "error"  # not retried on every poll
 
 
-def test_missing_package_in_the_finder_means_unavailable(client, tmp_path, monkeypatch):
-    monkeypatch.setitem(study_findings.FINDERS, "CT", _fake(error=ImportError("monai")))
+@pytest.mark.parametrize("error", [ImportError("monai"), TumourUnavailable("not FLAIR")])
+def test_a_finder_that_cannot_run_means_unavailable(client, tmp_path, monkeypatch, error):
+    monkeypatch.setitem(study_findings.FINDERS, "CT", _fake(error=error))
     sid = _upload(client, _ct_files(tmp_path)).json()["study_id"]
     assert study_findings.wait_idle(10)
     assert _findings(client, sid)["status"] == "unavailable"

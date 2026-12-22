@@ -24,18 +24,19 @@ from types import SimpleNamespace
 from typing import Callable
 
 from backend.services import study_service
-from cxr.volume import Series, nodules
+from cxr.volume import Series, nodules, tumour
 
 logger = logging.getLogger("chest_xray_backend")
 
 FINDINGS_FILE = "findings.json"
 FORMAT_VERSION = 1
 
-# One finder per modality: Series -> contract items. Part M adds "MR".
-FINDERS: dict[str, Callable[[Series], list[dict]]] = {"CT": nodules.find}
+# One finder per modality: Series -> contract items.
+FINDERS: dict[str, Callable[[Series], list[dict]]] = {"CT": nodules.find, "MR": tumour.find}
 # Optional cheap checks run before a finder is queued: a reason it cannot run here (no package, no weights), or None.
-# A finder without one is still `unavailable` if it raises ImportError or FileNotFoundError.
-CHECKS: dict[str, Callable[[], str | None]] = {"CT": nodules.missing}
+# A finder is also `unavailable` if it raises ImportError, FileNotFoundError or TumourUnavailable (an MRI series that
+# is not FLAIR): never "nothing found".
+CHECKS: dict[str, Callable[[], str | None]] = {"CT": nodules.missing, "MR": tumour.missing}
 
 _lock = threading.Lock()
 _active: set[str] = set()  # study ids queued or running in this process
@@ -113,7 +114,7 @@ def _run(study_id: str, folder: str, modality: str) -> None:
                 data = {"status": "done", "items": items}
             except study_service.StudyNotFound:
                 return  # deleted before its turn
-            except (ImportError, FileNotFoundError) as e:
+            except (ImportError, FileNotFoundError, tumour.TumourUnavailable) as e:
                 logger.warning(f"Finder unavailable for study {study_id}: {type(e).__name__}")
                 data = {"status": "unavailable", "items": []}
             except Exception as e:  # type only: a message could quote values read from the scan

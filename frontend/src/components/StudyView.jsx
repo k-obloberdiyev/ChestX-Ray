@@ -139,10 +139,11 @@ function FindingBoxes({ items, index, natural, spacing, label }) {
     >
       {here.map((it) => {
         // center is in voxels (z, y, x); voxel i covers pixels i..i+1, so its centre is at i + 0.5
-        const w = it.size_mm / dx;
-        const h = it.size_mm / dy;
-        const cx = it.center[2] + 0.5;
-        const cy = it.center[1] + 0.5;
+        // a tumour is not round: it comes with its own box [y0, x0, y1, x1]
+        const w = it.box ? it.box[3] - it.box[1] : it.size_mm / dx;
+        const h = it.box ? it.box[2] - it.box[0] : it.size_mm / dy;
+        const cx = it.box ? (it.box[1] + it.box[3]) / 2 : it.center[2] + 0.5;
+        const cy = it.box ? (it.box[0] + it.box[2]) / 2 : it.center[1] + 0.5;
         const pad = Math.max(2, 0.15 * Math.max(w, h)); // a margin so the box does not hide the edge it marks
         const central = index === it.slice;
         return (
@@ -464,12 +465,16 @@ export default function StudyView({ study, onBack, lang = 'uz' }) {
               )}
               {findings.status === 'error' && <p className="text-xs font-semibold text-error">{t.vol_find_error}</p>}
               {findings.status === 'done' && findItems.length === 0 && (
-                <p className="text-xs text-on-surface-variant">{t.vol_find_none}</p>
+                <p className="text-xs text-on-surface-variant">{study.modality === 'MR' ? t.vol_find_none_mr : t.vol_find_none}</p>
               )}
               {findItems.length > 0 && (
                 <ul className="flex flex-wrap gap-2">
                   {findItems.map((it) => {
-                    const label = t.vol_find_item(it.slice + 1, Math.round(it.size_mm), Math.round(it.score * 100));
+                    const mm = Math.round(it.size_mm);
+                    // a tumour's score is not a chance of being right, so its volume is shown instead
+                    const label = it.kind === 'tumour'
+                      ? t.vol_find_item_mr(it.slice + 1, mm, Math.round(it.volume_ml))
+                      : t.vol_find_item(it.slice + 1, mm, Math.round(it.score * 100));
                     const on = it.slices[0] <= index && index <= it.slices[1];
                     return (
                       <li key={`${it.slice}-${it.center.join(',')}`}>

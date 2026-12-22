@@ -282,9 +282,9 @@ chat:
         en: What in your last answer cannot be judged reliably from these slices or this sequence?
 
 # --- findings section: owned by Part N (specialist finders), backend/services/study_findings.py -----------------------
-# A small detector runs in the background after a CT upload and its candidates are shown beside the viewer and given
+# A small detector runs in the background after a CT or MRI upload and its candidates are shown beside the viewer and given
 # to the study chat as focus slices. Experimental: it can miss or over-call; never a diagnosis. Contract:
-# docs/ACCURACY_PLAN.md. Licence and limits: docs/NODULE_DETECTOR.md.
+# docs/ACCURACY_PLAN.md. Licence and limits: docs/NODULE_DETECTOR.md (CT), docs/MRI_CHECKER.md (MRI).
 findings:
   enabled: true               # false: every study's findings are "unavailable" and nothing runs
   notice: "Detector, experimental - can miss or over-call. Not a diagnosis."
@@ -324,3 +324,62 @@ findings:
     # What the app shows: candidates at or above min_score, at most max_items, highest first.
     min_score: 0.5
     max_items: 5
+
+  MR:                         # settings: the tumour section below; weights: scripts/fetch_mri_model.py
+    kind: tumour
+    model: "Raidionics MRI_FLAIRChanges v1.3, fold 0 (trained partly on BraTS)"
+
+# --- tumour section: owned by Part M (brain MRI tumour check), src/cxr/volume/tumour.py ---------------------------
+# An independent check for one brain MRI series: Raidionics' single-sequence Attention U-Nets (BSD-2-Clause,
+# github.com/raidionics/Raidionics-models), one of five folds each to stay under 100 MB. Verdict, licence and the
+# honesty rules (both trained partly on BraTS: never score them on BraTS/UPENN-GBM): docs/MRI_CHECKER.md.
+# Weights: python scripts/fetch_mri_model.py (pinned by sha256). Without them the finder reports itself unavailable.
+tumour:
+  enabled: true
+  models_dir: models/raidionics      # relative to the repo root; git-ignored
+  # Only FLAIR: how often the T1C model marks a healthy brain has not been measured, and its paper reports many false
+  # alarms (39% patient-wise specificity).
+  sequences: [FLAIR]
+  # The model is chosen from the series description (lower case, _ and - read as spaces). A T1 series is run only
+  # when it says it has contrast and nothing says it has not; "T1 FLAIR" is a T1 picture, so it is never FLAIR.
+  # Anything else (T2, DWI, plain T1, an empty NIfTI description) is not run: unknown, never "no tumour".
+  sequence_keywords:
+    FLAIR: [flair, t2f, dark fluid, darkfluid, tirm]
+    T1: [t1, mprage, spgr, bravo]
+    contrast: [t1c, t1gd, " gd ", gad, contrast, " post ", postg, +c, " c+"]
+    no_contrast: [without, w/o, " wo ", w/wo, non contrast, noncontrast, " pre ", precontrast]
+  models:
+    FLAIR:
+      name: "Raidionics MRI_FLAIRChanges v1.3 fold 0 (FLAIR hyperintensity: tumour + oedema)"
+      url: https://github.com/raidionics/Raidionics-models/releases/download/v1.3.0-rc/Raidionics-MRI_FLAIRChanges-v13.zip
+      member: MRI_FLAIRChanges/t2f/0/model.onnx
+      file: flair_changes_v13_fold0.onnx
+      bytes: 94050124
+      sha256: 693236a9f2b52c578ab15a76b7971e98c97ec18a52e9fca5ec86421dbf20c814
+    T1C:
+      name: "Raidionics MRI_TumorCore v1.3 fold 0 (contrast-enhancing tumour core)"
+      url: https://github.com/raidionics/Raidionics-models/releases/download/v1.3.0-rc/Raidionics-MRI_TumorCore-v13.zip
+      member: MRI_TumorCore/t1c/0/model.onnx
+      file: tumour_core_t1c_v13_fold0.onnx
+      bytes: 94050124
+      sha256: b2448c20952d4b36adb16e33597d41b62fd8ce262a2ab806d3059aef8694c6fe
+  # Preprocessing as in the models' pre_processing.ini (Raidionics seg lib): crop the dark background, resample to
+  # 1 mm, clip to the 0-99.5th percentile, z-score the non-zero voxels.
+  spacing_mm: 1.0
+  background_fraction: 0.2           # head = voxels above 20% of the intensity range, holes filled (as Raidionics)
+  clip_percentiles: [0.0, 99.5]
+  patch: 160                         # the models were trained on 160^3 patches
+  # Patch overlap. The paper uses 0.5 (27 patches for a typical head, minutes on a CPU); 0.25 still overlaps
+  # every seam and needs 8: the per-voxel maximum over patches is kept, as Raidionics does.
+  overlap: 0.25
+  threshold: 0.5                     # sigmoid probability, the models' optimal_thresholds
+  # Post-processing (as the paper: drop small components and those on one slice only). Raidionics also keeps only
+  # what overlaps a brain mask from an 87 MB model; we instead drop components lying wholly in the outer rim of
+  # the head (scalp, fat, eyes), a cheap stand-in, see tumour.py.
+  # 1 ml, not the paper's 0.05: with 0.05 the FLAIR model raised a false alarm in 15 of 25 healthy people, with 1 ml
+  # in 2 of 25 (2026-12-22, with a real brain mask; the rim filter here was not scored). Not measured for T1c.
+  min_volume_ml: 1.0
+  min_slices: 2
+  rim_mm: 8
+  max_items: 3                       # largest components only: a hint for the chat, not a full read
+  threads: 0                         # onnxruntime intra-op threads; 0 = its default (all cores)
