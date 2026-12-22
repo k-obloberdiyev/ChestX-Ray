@@ -1,5 +1,5 @@
 """
-Chest X-ray AI Inference Backend Package.
+AvicennaX AI backend package.
 """
 
 __version__ = "1.0.0"

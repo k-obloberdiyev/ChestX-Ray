@@ -5,7 +5,7 @@ def test_root_and_static_endpoints(client):
     """Test GET / returns index or default HTML message."""
     response = client.get("/")
     assert response.status_code == 200
-    assert "Chest X-ray AI Backend Server" in response.text or "html" in response.headers.get("content-type", "")
+    assert "AvicennaX AI server" in response.text or "html" in response.headers.get("content-type", "")
 
 
 def test_api_upload_success(client):
@@ -52,7 +52,7 @@ def test_api_approve_and_pdf(client):
 
     res_pdf = client.get("/api/pdf/MX-8924")
     assert res_pdf.status_code == 200
-    assert "Tibbiy Diagnostika Hisoboti" in res_pdf.text
+    assert "AvicennaX AI hisoboti" in res_pdf.text
     assert "MX-8924" in res_pdf.text
 
 

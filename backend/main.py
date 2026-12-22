@@ -59,7 +59,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Chest X-ray AI Inference & Diagnostic Server",
+    title="AvicennaX AI server (research prototype)",
     description=(
         "Backend Chest X-ray analysis service powered by TorchXRayVision DenseNet-121 (res224-all) "
         "and Grad-CAM visualization, with full web application integration.\n\n"
@@ -122,7 +122,7 @@ async def get_index():
     dist_index = os.path.join(FRONTEND_DIST_DIR, "index.html")
     if os.path.exists(dist_index):
         return FileResponse(dist_index)
-    return HTMLResponse("<h1>Chest X-ray AI Backend Server is Running</h1><p>Visit <a href='/docs'>/docs</a> for API documentation.</p>")
+    return HTMLResponse("<h1>AvicennaX AI server is running</h1><p>Visit <a href='/docs'>/docs</a> for API documentation.</p>")
 
 
 @app.get("/uploads/{signature}/{filename}")

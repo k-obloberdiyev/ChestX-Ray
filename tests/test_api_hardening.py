@@ -184,7 +184,7 @@ def test_report_covers_the_scan_on_screen(client):
 
 def test_report_of_a_corrected_scan(client):
     def conclusion(html):
-        return html.split("Asosiy Diagnostik Xulosa:")[1].split("</div>")[0]
+        return html.split("AI taxmini / shifokor xulosasi:")[1].split("</div>")[0]
 
     pid = _upload(client).json()["id"]
     assert "%)" in conclusion(client.get(f"/api/pdf/{pid}").text)

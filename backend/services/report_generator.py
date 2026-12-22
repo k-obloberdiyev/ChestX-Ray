@@ -48,18 +48,18 @@ class ReportGenerator:
         else:
             if scan:
                 conclusion += f" ({_esc(patient['probability'])}%)"
-            note_label, note = "Sodda Tushuntirish", patient['findings'].get('simple_lang', '')
+            note_label, note = "Sodda tushuntirish", patient['findings'].get('simple_lang', '')
 
         html_content = f"""<!DOCTYPE html>
 <html lang="uz">
 <head>
     <meta charset="UTF-8">
-    <title>Tibbiy Diagnostika Hisoboti - {_esc(patient['id'])}</title>
+    <title>AvicennaX AI hisoboti - {_esc(patient['id'])}</title>
     <style>
         body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 40px; color: #1f2937; line-height: 1.6; background: #fff; }}
         .header {{ border-bottom: 2px solid #2563eb; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }}
         .title {{ font-size: 22px; font-weight: 700; color: #1e40af; }}
-        .badge {{ background-color: #dbeafe; color: #1e40af; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; uppercase; }}
+        .badge {{ background-color: #dbeafe; color: #1e40af; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; text-transform: uppercase; }}
         .section {{ margin-bottom: 20px; padding: 16px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; }}
         .section-title {{ font-size: 13px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 10px; }}
         .field {{ margin-bottom: 8px; font-size: 14px; }}
@@ -73,14 +73,14 @@ class ReportGenerator:
 <body onload="window.print()">
     <div class="header">
         <div>
-            <div class="title">AvicennaX AI - Chest X-ray Diagnostika Hisoboti</div>
-            <div style="font-size: 12px; color: #64748b;">SSV AI Standardi • TorchXRayVision DenseNet-121</div>
+            <div class="title">AvicennaX AI - ko'krak qafasi rentgeni bo'yicha hisobot (qoralama)</div>
+            <div style="font-size: 12px; color: #64748b;">Tadqiqot prototipi • TorchXRayVision DenseNet-121</div>
         </div>
         <span class="badge">{_esc(patient.get('status', "Ko'rik kutilmoqda"))}</span>
     </div>
 
     <div class="section">
-        <div class="section-title">Bemor Ma'lumotlari</div>
+        <div class="section-title">Bemor ma'lumotlari</div>
         <div class="field"><span class="field-label">ID:</span> {_esc(patient['id'])}</div>
         <div class="field"><span class="field-label">F.I.SH.:</span> {_esc(patient['name'])}</div>
         <div class="field"><span class="field-label">Yosh / Jins:</span> {_esc(patient['age'])} yosh, {_esc(patient['gender'])}</div>
@@ -88,18 +88,18 @@ class ReportGenerator:
     </div>
 
     <div class="section">
-        <div class="section-title">AI Tahlil Natijasi</div>
-        <div class="field"><span class="field-label">Asosiy Diagnostik Xulosa:</span> {conclusion}</div>
+        <div class="section-title">AI tahlili natijasi</div>
+        <div class="field"><span class="field-label">AI taxmini / shifokor xulosasi:</span> {conclusion}</div>
         <div class="field"><span class="field-label">{note_label}:</span> {_esc(note)}</div>
     </div>
 
     <div class="section">
-        <div class="section-title">Asosiy Ehtimoliy Patologiyalar (Feasible Findings)</div>
+        <div class="section-title">Model baholagan asosiy patologiyalar</div>
         <table>
             <thead>
                 <tr>
-                    <th>Patologiya Nomi (Kasallik)</th>
-                    <th>Tibbiy Ehtimollik (Score / %)</th>
+                    <th>Patologiya</th>
+                    <th>Model bahosi (ehtimollik emas)</th>
                 </tr>
             </thead>
             <tbody>
