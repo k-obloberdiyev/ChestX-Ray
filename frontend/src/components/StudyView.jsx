@@ -95,6 +95,75 @@ function useSlices(studyId, nSlices, preset, index) {
   };
 }
 
+const FINDINGS_POLL_MS = 4000; // the detector takes minutes on a CPU; a poll is a small JSON read
+
+// Detector candidates for the study (GET /api/studies/{id}/findings), polled while the detector runs. Stops on a
+// final status, on an error answer and when the view closes. null until the first answer.
+function useFindings(studyId) {
+  const [findings, setFindings] = useState(null);
+  useEffect(() => {
+    let stopped = false;
+    let timer = null;
+    setFindings(null);
+    const poll = () => apiFetch(`/api/studies/${encodeURIComponent(studyId)}/findings`)
+      .then((res) => (res.ok ? res.json() : { status: 'unavailable', items: [] }))
+      .catch(() => ({ status: 'retry', items: [] })) // the network went away: ask again later
+      .then((data) => {
+        if (stopped) return;
+        if (data.status !== 'retry') setFindings(data);
+        if (data.status === 'pending' || data.status === 'retry') timer = setTimeout(poll, FINDINGS_POLL_MS);
+      });
+    poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [studyId]);
+  return findings;
+}
+
+// Boxes of the detector's items that reach the slice on screen, drawn over the image. The SVG has the slice's own
+// pixel grid as its viewBox and "meet" scaling, which places it exactly like the image's object-contain.
+function FindingBoxes({ items, index, natural, spacing, label }) {
+  if (!natural || !items.length) return null;
+  const [, dy, dx] = spacing.length === 3 ? spacing : [1, 1, 1];
+  const here = items.filter((it) => it.slices?.[0] <= index && index <= it.slices?.[1]);
+  if (!here.length) return null;
+  return (
+    <svg
+      aria-label={label}
+      role="img"
+      viewBox={`0 0 ${natural.w} ${natural.h}`}
+      preserveAspectRatio="xMidYMid meet"
+      className="absolute inset-0 w-full h-full pointer-events-none"
+    >
+      {here.map((it) => {
+        // center is in voxels (z, y, x); voxel i covers pixels i..i+1, so its centre is at i + 0.5
+        const w = it.size_mm / dx;
+        const h = it.size_mm / dy;
+        const cx = it.center[2] + 0.5;
+        const cy = it.center[1] + 0.5;
+        const pad = Math.max(2, 0.15 * Math.max(w, h)); // a margin so the box does not hide the edge it marks
+        const central = index === it.slice;
+        return (
+          <rect
+            key={`${it.slice}-${it.center.join(',')}`}
+            x={cx - w / 2 - pad}
+            y={cy - h / 2 - pad}
+            width={w + 2 * pad}
+            height={h + 2 * pad}
+            fill="none"
+            stroke="#fbbf24"
+            strokeWidth={Math.max(1, natural.w / 300)}
+            strokeDasharray={central ? undefined : `${natural.w / 80} ${natural.w / 120}`}
+            vectorEffect="non-scaling-stroke"
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
 function Info({ label, children, mono }) {
   return (
     <div className="min-w-0">
@@ -119,6 +188,9 @@ export default function StudyView({ study, onBack, lang = 'uz' }) {
   const [deleteError, setDeleteError] = useState('');
   const viewer = useRef(null);
   const slices = useSlices(study.study_id, n, preset, index);
+  const findings = useFindings(study.study_id);
+  const [natural, setNatural] = useState(null); // the slice image's own pixel size, for the detector boxes
+  const findItems = findings?.status === 'done' ? findings.items || [] : [];
 
   const go = useCallback((i) => setIndex(Math.min(n - 1, Math.max(0, Math.round(i)))), [n]);
   const step = useCallback((d) => setIndex((i) => Math.min(n - 1, Math.max(0, i + d))), [n]);
@@ -276,10 +348,18 @@ export default function StudyView({ study, onBack, lang = 'uz' }) {
                   src={slices.url}
                   alt={`${modalityName(study.modality, t)} ${t.vol_slice_of(index + 1, n)}`}
                   draggable={false}
+                  onLoad={(e) => {
+                    const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+                    if (w && h && (natural?.w !== w || natural?.h !== h)) setNatural({ w, h });
+                  }}
                   className="w-full h-full object-contain pointer-events-none"
                 />
               ) : !slices.error && (
                 <span role="status" aria-label={t.vol_loading} className="w-10 h-10 border-4 border-white/20 border-t-white rounded-full animate-spin" />
+              )}
+
+              {slices.url && (
+                <FindingBoxes items={findItems} index={index} natural={natural} spacing={spacing} label={t.vol_find_box} />
               )}
 
               {slices.error && (
@@ -365,6 +445,54 @@ export default function StudyView({ study, onBack, lang = 'uz' }) {
             </div>
           </div>
           <p className="text-[11px] text-on-surface-variant -mt-4 px-2">{t.vol_keys_hint}</p>
+
+          {/* Detector candidates: hidden when there is no detector for this study */}
+          {findings && findings.status !== 'unavailable' && (
+            <section aria-label={t.vol_find_title} className="bg-surface-container-lowest rounded-3xl p-5 shadow-sm border border-amber-300/60 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span aria-hidden="true" className="material-symbols-outlined text-amber-600">radar</span>
+                <h3 className="text-base font-bold text-on-surface">{t.vol_find_title}</h3>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                  {t.vol_find_label}
+                </span>
+              </div>
+              {findings.status === 'pending' && (
+                <p role="status" className="text-xs text-on-surface-variant flex items-center gap-2">
+                  <span className="w-3 h-3 border-2 border-outline-variant border-t-primary rounded-full animate-spin" />
+                  {t.vol_find_pending}
+                </p>
+              )}
+              {findings.status === 'error' && <p className="text-xs font-semibold text-error">{t.vol_find_error}</p>}
+              {findings.status === 'done' && findItems.length === 0 && (
+                <p className="text-xs text-on-surface-variant">{t.vol_find_none}</p>
+              )}
+              {findItems.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {findItems.map((it) => {
+                    const label = t.vol_find_item(it.slice + 1, Math.round(it.size_mm), Math.round(it.score * 100));
+                    const on = it.slices[0] <= index && index <= it.slices[1];
+                    return (
+                      <li key={`${it.slice}-${it.center.join(',')}`}>
+                        <button
+                          type="button"
+                          onClick={() => go(it.slice)}
+                          title={t.vol_find_jump(it.slice + 1)}
+                          aria-label={`${label}. ${t.vol_find_jump(it.slice + 1)}`}
+                          aria-pressed={on}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold font-mono cursor-pointer border transition-all ${
+                            on ? 'bg-amber-400 text-amber-950 border-amber-500' : 'bg-surface border-outline-variant text-on-surface hover:bg-surface-container'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {findings.model && <p className="text-[10px] text-on-surface-variant">{findings.model}. {findings.notice}</p>}
+            </section>
+          )}
 
           {/* Series information */}
           <div className="bg-surface-container-lowest rounded-3xl p-6 shadow-sm border border-outline-variant/20 flex flex-col gap-4">

@@ -192,6 +192,8 @@ def detect(series: Series, cfg: dict | None = None, detector=None) -> list[dict]
     sec = section(cfg)
     if series.modality != "CT":
         raise ValueError("the nodule detector is for CT only")
+    if series.orientation not in ("axial", ""):  # the RAS mapping above assumes (z, y, x) axial slices
+        raise ValueError("the nodule detector needs an axial series")
     det = detector or load_detector(cfg)
     img, affine_in = preprocess(series, sec)
     affine_out = np.asarray(img.affine, dtype=np.float64)

@@ -105,9 +105,13 @@ def test_detect_filters_by_score_and_caps_the_count():
     assert nodules.detect(_series(), _cfg(min_score=0.95, max_items=5), detector=det) == []
 
 
-def test_detect_is_ct_only():
+def test_detect_is_for_axial_ct_only():
     with pytest.raises(ValueError):
         nodules.detect(_series(modality="MR"), CFG, detector=BlobDetector())
+    coronal = _series()
+    coronal.orientation = "coronal"
+    with pytest.raises(ValueError):
+        nodules.detect(coronal, CFG, detector=BlobDetector())
 
 
 def test_missing_weights_are_reported(tmp_path, monkeypatch):
