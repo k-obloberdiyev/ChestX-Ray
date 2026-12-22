@@ -39,7 +39,7 @@ def weights_path(cfg: dict | None = None) -> Path:
 
 
 def import_monai():
-    """monai 1.6 uses torch.jit.interface in one network we never build (DiNTS); torch 2.16 removed it, so every
+    """monai uses torch.jit.interface in one network we never build (DiNTS); torch 2.16 removed it, so every
     import of monai fails. A stand-in that does nothing is enough. Call this before importing from monai."""
     import torch
 

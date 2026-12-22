@@ -139,3 +139,11 @@ def test_bundle_architecture_matches_the_checkpoint_layout():
     with torch.no_grad():
         out = det([torch.rand(1, 32, 32, 16)], use_inferer=False)
     assert set(out[0]) >= {"box", "label_scores"} and out[0]["box"].shape[-1] == 6
+
+
+def test_anchors_sit_where_the_weights_were_trained_for():
+    """monai 1.6 moved every anchor by half a step: marks landed up to 5 mm beside the nodule, more for a large one."""
+    det = nodules.build_detector(CFG["findings"]["CT"])
+    maps = [torch.zeros(1, 1, 8, 8, 8), torch.zeros(1, 1, 4, 4, 4), torch.zeros(1, 1, 2, 2, 2)]
+    first = det.anchor_generator(torch.zeros(1, 1, 32, 32, 16), maps)[0][0]
+    assert ((first[:3] + first[3:]) / 2).abs().max() <= 0.5  # around voxel 0, not half a step further
