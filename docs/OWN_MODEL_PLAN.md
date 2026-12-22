@@ -35,7 +35,7 @@ Research only, never a diagnosis. The grand final is about 2026-12-25.
 
   | Data | What it gives | Access | Use |
   |---|---|---|---|
-  | [Erasmus Glioma Database](https://pmc.ncbi.nlm.nih.gov/articles/PMC8203723) | 774 glioma patients with FLAIR and T1 contrast, 374 manual whole-tumour masks; described as defaced | Data usage agreement, signed by the user | Train the FLAIR model |
+  | [Erasmus Glioma Database](https://pmc.ncbi.nlm.nih.gov/articles/PMC8203723) | 774 glioma patients with FLAIR and T1 contrast, 374 manual whole-tumour masks; described as defaced | Email servicedesk@health-ri.nl (not the XNAT portal), then the user signs the data usage agreement | Train the FLAIR model |
   | [Bonn set, ds004199](https://github.com/OpenNeuroDatasets/ds004199) | 85 healthy controls, all with FLAIR (counted); all 170 FLAIR scans are 1.2 GB | Open, CC0 | False alarms on normal brains |
   | [ReMIND](https://www.cancerimagingarchive.net/collection/remind/) | 114 surgery patients, defaced; 67 tumour masks drawn on T1 contrast, 18 on FLAIR (counted) | Open, CC BY 4.0 | T1-contrast model, small FLAIR test |
   | [Cheng set](https://figshare.com/articles/dataset/brain_tumor_dataset/1512427) | 233 patients, 3064 single T1-contrast slices with masks and patient ids | Open; licence reported as CC BY 4.0, to confirm | Extra T1-contrast training |
@@ -43,6 +43,7 @@ Research only, never a diagnosis. The grand final is about 2026-12-25.
   Rejected: BRISC (no patient ids, so no split by patient), Meningioma-SEG-CLASS (restricted licence),
   Brain-Mets-Lung (skull removed, labelled as BraTS 2023 data). To confirm before training: that the skull is present
   in each set, the Erasmus terms (is a demo to investors allowed?), its size, and the Cheng licence.
+  Erasmus marks some scans as 'unacceptable' quality (registration errors): decide how to handle them before the split.
 - **Main route:** FLAIR on Erasmus, split by patient into train / validation / test, fixed and saved before training.
   If access is slow: a T1-contrast model on Cheng plus ReMIND, weaker (few full scans, no normal T1-contrast brains).
 - **Model:** 2D or 2.5D U-Net (a few neighbouring slices as channels), MONAI or plain PyTorch; trains in a few hours
