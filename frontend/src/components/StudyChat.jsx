@@ -118,6 +118,7 @@ function Answer({ turn, question, nSlices, current, onJump, lang, t }) {
           {original ? t.xchat_show_translation : t.xchat_show_original}
         </button>
       )}
+      {turn.repeats && <p className="mt-1 font-semibold text-amber-800">{t.xchat_repeats}</p>}
       {turn.state === 'stopped' && <p className="mt-1 font-semibold text-amber-800">{t.xchat_stopped}</p>}
       {turn.state === 'error' && <p className="mt-1 font-semibold text-red-700">{t.xchat_error} {turn.error}</p>}
       {turn.slices?.length > 0 && <SeenSlices indices={turn.slices} current={current} onJump={onJump} t={t} />}
@@ -174,6 +175,7 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
       }, (event) => {
         if (event.type === 'text') update((turn) => ({ answer: turn.answer + event.text }));
         else if (event.type === 'translation') update((turn) => ({ translation: turn.translation + event.text }));
+        else if (event.type === 'repeats') update(() => ({ repeats: true }));
         else if (event.type === 'slices') {
           const indices = [...new Set(event.indices || [])].filter((i) => i >= 0 && i < study.n_slices).sort((a, b) => a - b);
           update(() => ({ slices: indices }));

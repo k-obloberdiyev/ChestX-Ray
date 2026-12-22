@@ -171,6 +171,32 @@ def test_stop_repeats_ends_an_answer_that_goes_back_to_the_question(size):
     assert "".join(stop_repeats((p for p in _pieces(opens, size)), asked)) == opens
 
 
+def _cut(text, asked=""):
+    """(what is shown, whether the reader must be told that the model was stopped)."""
+    stream, shown = stop_repeats((p for p in _pieces(text, 9)), asked), []
+    while True:
+        try:
+            shown.append(next(stream))
+        except StopIteration as end:
+            return "".join(shown).strip(), end.value
+
+
+@pytest.mark.parametrize("sentence", [  # real MedGemma 1.5 answers, 2026-12-23
+    "There is a small nodule in the {} of the lung, best seen on slice {}.",
+    "There is a 1.{1} cm nodule in the {0} of the lung.",
+    "There is a small opacity in the {} field."])
+def test_stop_repeats_ends_a_list_that_only_changes_the_place(sentence):
+    places = ["right lower lobe", "left lower lobe", "right upper lobe", "left middle lobe", "right mid lung"]
+    listed = [sentence.format(place, i) for i, place in enumerate(places)]
+    assert _cut("The liver is normal. " + " ".join(listed)) == ("The liver is normal. " + " ".join(listed[:2]), True)
+
+
+def test_stop_repeats_says_when_the_reader_must_be_told():
+    assert _cut("A mass. No bleeding. A mass. No bleeding.") == ("A mass. No bleeding.", True)
+    assert _cut("A mass on the right. A mass on the left.") == ("A mass on the right. A mass on the left.", False)
+    assert _cut("A mass. Is there a mass? Answer in English.", "Is there a mass?") == ("A mass.", False)  # it was finished
+
+
 def test_stop_repeats_lets_the_impression_repeat_a_finding():
     report = "FINDINGS: Clear lungs. No effusion. IMPRESSION: Normal. No effusion. No fracture."
     assert "".join(stop_repeats(p for p in _pieces(report, 5))) == report

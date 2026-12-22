@@ -12,7 +12,7 @@ Only pixels and the questions reach the model: no patient field, no study id, no
 import json
 import logging
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +20,7 @@ import numpy as np
 from backend.config import UPLOAD_DIR
 from backend.services.draft_service import DRAFTER, ROOT, read_yaml
 from backend.services.xray_chat import DIRECT_ANSWER
-from cxr.vlm.chat import stop_repeats, translation_messages
+from cxr.vlm.chat import answer_events, stop_repeats, translation_messages
 from cxr.vlm.infer import load_template
 from cxr.vlm.volume_chat import (
     captioned_slices,
@@ -164,9 +164,7 @@ class StudyChat:
                 checked: dict | None, flagged: list, lang: str) -> Iterator[dict]:
         try:
             pieces = []
-            for piece in self._stream(messages, messages[-1]["content"][-1]["text"]):
-                pieces.append(piece)
-                yield {"type": "text", "text": piece}
+            yield from answer_events(self._stream(messages, messages[-1]["content"][-1]["text"]), pieces)
             answer = "".join(pieces).strip()
             if not answer:
                 raise RuntimeError("the model returned an empty answer")
@@ -186,7 +184,7 @@ class StudyChat:
             logger.warning("Study chat failed: %s", type(e).__name__)  # no question or answer text in the log
             yield {"type": "error", "message": str(e) or type(e).__name__}
 
-    def _stream(self, messages: list[dict], asked: str = "") -> Iterator[str]:
+    def _stream(self, messages: list[dict], asked: str = "") -> Generator[str, None, bool]:
         return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.thinking), asked)
 
     def _cutoff(self, modality: str, finding: str, question: str) -> dict | None:

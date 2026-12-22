@@ -7,6 +7,7 @@ evaluated mostly in English, and our answer check reads only English) and transl
 import contextlib
 import re
 import threading
+from collections import Counter
 from collections.abc import Generator, Iterable, Iterator, Sequence
 
 import torch
@@ -104,32 +105,64 @@ def hide_thinking(pieces: Iterable[str], markers: Sequence[Sequence[str]]) -> It
         yield buf
 
 
-def stop_repeats(pieces: Generator[str], asked: str = "") -> Iterator[str]:
-    """Pass an answer on sentence by sentence and end it before a sentence it already contains, or before it goes
-    back to the question (`asked`: the text the model was sent last).
+# What changes from line to line when the model lists one finding everywhere: numbers, sides and lobes
+PLACE = re.compile(r"\d+(?:[.,]\d+)?|\b(?:left|right|upper|lower|middle|mid|lung|lobe|frontal|parietal|temporal|occipital"
+                   r"|cerebral|cerebellar|hemisphere)\b", re.IGNORECASE)
+
+
+def stop_repeats(pieces: Generator[str], asked: str = "") -> Generator[str, None, bool]:
+    """Pass an answer on sentence by sentence and end it before a sentence it already contains, before the third one
+    that differs only in its place or numbers, or before it goes back to the question (`asked`: the text the model
+    was sent last). Returns True if the model was stopped for repeating itself: the reader has to know.
 
     Greedy decoding can fall into a loop: on a real tumour MRI MedGemma 1.5 repeated the same four invented lesions
-    until its token limit. Closing `pieces` ends the generation, so the doctor does not wait for the rest either.
+    until its token limit, and on a chest CT it listed "a small nodule" in every lobe. Closing `pieces` ends the generation, so the doctor does not wait for the rest either.
     """
-    said, buf = set(), ""
+    said, kinds, buf = set(), Counter(), ""
     asked = {s.strip() for s in re.split(r"(?<=[.!?])\s+", asked)} - {""}
 
-    def ends(sentence: str) -> bool:  # an answer may open with the question, so `asked` counts only after a sentence
-        return sentence in said or (bool(said) and sentence in asked)
+    def back_to_question(sentence: str) -> bool:  # an answer may open with the question: only after a sentence
+        return bool(said) and sentence in asked
+
+    def kind(sentence: str) -> str:  # letters only: "left" and "left upper" would leave different spaces behind
+        return "".join(re.findall(r"\w+", PLACE.sub("", sentence).lower()))
+
+    def repeats(sentence: str) -> bool:
+        return sentence in said or (bool(kind(sentence)) and kinds[kind(sentence)] >= 2)
 
     with contextlib.closing(pieces):
         for piece in pieces:
             buf += piece
             while found := re.search(r"[.!?]\s+", buf):  # the space keeps "2.5 cm" in one piece
                 sentence, buf = buf[:found.end()], buf[found.end():]
-                if ends(sentence.strip()):
-                    return
+                if back_to_question(sentence.strip()):
+                    return False
+                if repeats(sentence.strip()):
+                    return True
                 if "IMPRESSION:" in sentence:  # a report's impression may repeat its findings word for word
                     said.clear()
+                    kinds.clear()
                 said.add(sentence.strip())
+                kinds[kind(sentence)] += 1
                 yield sentence
-    if buf and not ends(buf.strip()):
+    if repeats(buf.strip()):
+        return True
+    if buf and not back_to_question(buf.strip()):
         yield buf
+    return False
+
+
+def answer_events(stream: Generator[str, None, bool], pieces: list[str]) -> Iterator[dict]:
+    """The events of a written answer from `stop_repeats`, also collected in `pieces`."""
+    while True:
+        try:
+            piece = next(stream)
+        except StopIteration as end:
+            if end.value:
+                yield {"type": "repeats"}
+            return
+        pieces.append(piece)
+        yield {"type": "text", "text": piece}
 
 
 def special_tokens(tokenizer, keep: Iterable[str] = ()) -> list[str]:

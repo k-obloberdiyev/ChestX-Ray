@@ -315,3 +315,12 @@ def test_failed_yes_no_keeps_the_answer_and_the_check(client, vlm, scans, cutoff
     evs = events(ready_made(client, scans[0]["scan_id"], "cardiomegaly"))
     assert yes_no(evs) is None and joined(evs, "text")
     assert [e["type"] for e in evs][-2:] == ["check", "done"]
+
+
+def test_a_stopped_list_is_reported(client, vlm, scans):
+    vlm.answer = "Opacity on the left. Opacity on the right. Opacity on the left upper. Opacity on the right upper."
+    evs = events(ask(client, scans[0]["scan_id"]))
+    assert "".join(e["text"] for e in evs if e["type"] == "text").strip() == "Opacity on the left. Opacity on the right."
+    assert "repeats" in [e["type"] for e in evs] and evs[-1]["type"] == "done"
+    vlm.answer = "The heart is enlarged."
+    assert "repeats" not in [e["type"] for e in events(ask(client, scans[0]["scan_id"]))]
