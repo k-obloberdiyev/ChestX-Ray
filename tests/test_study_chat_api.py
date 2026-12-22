@@ -4,6 +4,7 @@ The Study table belongs to Part B. Here a stand-in table with the contract's col
 put in its place, so the real query in find_study runs, and the stored volumes are written as Part B stores them.
 """
 import json
+import sys
 import types
 import uuid
 from pathlib import Path
@@ -23,6 +24,7 @@ from backend.services.study_chat import STUDY_CHAT, read_series
 from cxr.vlm.serving import VLMUnavailable
 from cxr.vlm.volume_chat import request_sha256
 from cxr.volume import pick_slices
+from cxr.volume.regions import slice_rule
 
 PATIENT = "MX-8924"  # seeded
 OTHER = "MX-8925"    # seeded too
@@ -122,7 +124,8 @@ def cutoffs(monkeypatch, tmp_path):
         line = {"question": "Is there a lung nodule?", "cutoff": 0.95, "sensitivity": 0.8, "specificity": 0.7,
                 "n": 120}
         fitted = {modality: {"model": "fake", "max_slices": STUDY_CHAT.cfg["max_slices"],
-                             "request_sha256": request_sha256(STUDY_CHAT.prompts["CT"], STUDY_CHAT.cfg["intro"]["CT"]),
+                             "request_sha256": request_sha256(STUDY_CHAT.prompts["CT"], STUDY_CHAT.cfg["intro"]["CT"],
+                                                              slice_rule(STUDY_CHAT.volume_cfg)),
                              "findings": {"lung_nodule": line | row}} | (entry or {})}
         path = tmp_path / "cutoffs.json"
         path.write_text(json.dumps(fitted))
@@ -207,7 +210,8 @@ def test_mr_gets_its_own_prompt_and_grey_slices_in_order(client, vlm, studies):
     call = vlm.calls[0]
     assert call["messages"][0]["content"][0]["text"] == STUDY_CHAT.prompts["MR"].strip()
     assert first_turn(call)[0]["text"] == STUDY_CHAT.cfg["intro"]["MR"]
-    assert captions(call) == [f"SLICE {i} of 20" for i in range(1, 21)]
+    # Slices 1-2 (0 and 10) are below the head threshold: empty slices are not shown (cxr.volume.regions).
+    assert captions(call) == [f"SLICE {i} of 20" for i in range(3, 21)]
     images = [np.asarray(p["image"]) for p in first_turn(call) if p["type"] == "image"]
     assert all((im[..., 0] == im[..., 1]).all() and (im[..., 1] == im[..., 2]).all() for im in images)
     means = [im.mean() for im in images]
@@ -300,11 +304,11 @@ def test_not_found_paths(client, vlm, studies, monkeypatch):
 
 
 def test_missing_files_are_not_found(client, vlm, studies, monkeypatch):
-    def gone(db, patient_id, study_id):
-        return read_series(types.SimpleNamespace(study_id=study_id, folder=study_id, modality="CT",
-                                                 spacing=[1, 1, 1], description="", body_part=""))
+    def gone(db, patient_id, study_id):  # the row is there, its folder is not
+        return types.SimpleNamespace(study_id=study_id, folder=study_id, modality="CT", spacing=[1, 1, 1],
+                                     description="", body_part="")
 
-    monkeypatch.setattr("backend.services.study_chat.load_study_series", gone)
+    monkeypatch.setattr("backend.api.v1.endpoints.study_chat.find_study", gone)
     assert ask(client, "deleted-study").status_code == 404
     assert not vlm.calls
 
@@ -402,3 +406,94 @@ def test_failed_yes_no_keeps_the_answer(client, vlm, studies, cutoffs):
     evs = events(ready_made(client, studies["ct"], "ct_nodule"))
     assert yes_no(evs) is None and joined(evs, "text")
     assert [e["type"] for e in evs][-2:] == ["slices", "done"]
+
+
+def test_cut_off_fitted_on_the_old_even_slices_is_not_used(client, vlm, studies, cutoffs):
+    """Fitted before region slices: the same prompt and intro, but no slice rule in its fingerprint."""
+    cutoffs({"request_sha256": request_sha256(STUDY_CHAT.prompts["CT"], STUDY_CHAT.cfg["intro"]["CT"])})
+    assert yes_no(events(ready_made(client, studies["ct"], "ct_nodule"))) is None and not vlm.yes_no_calls
+
+
+# --- detector findings (Part N writes backend/services/study_findings.py; a stand-in module here)
+FLAGGED = {"status": "done", "model": "fake detector", "notice": "Experimental", "items": [
+    {"kind": "nodule", "slice": 40, "slices": [38, 42], "center": [40, 15, 15], "size_mm": 6.0, "score": 0.9}]}
+LINE = "A detector flagged slices 39-43; it can be wrong. Check those and the rest."
+
+
+def fake_findings(monkeypatch, result):
+    """Put a get_findings that returns (or raises) `result` where the chat imports it; None: the module is missing."""
+    calls = []
+    if result is None:
+        monkeypatch.setitem(sys.modules, "backend.services.study_findings", None)  # import -> ImportError
+        return calls
+    module = types.ModuleType("backend.services.study_findings")
+
+    def get_findings(study):
+        calls.append(study.study_id)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    module.get_findings = get_findings
+    monkeypatch.setitem(sys.modules, "backend.services.study_findings", module)
+    return calls
+
+
+def seen(evs):
+    return next(e for e in evs if e["type"] == "slices")["indices"]
+
+
+def test_flagged_slices_are_shown_first_and_named_in_the_intro(client, vlm, studies, monkeypatch):
+    calls = fake_findings(monkeypatch, FLAGGED)
+    evs = events(ask(client, studies["ct"]))
+    indices = seen(evs)
+    assert {38, 40, 42} <= set(indices) and len(indices) == 24 and indices == sorted(set(indices))
+    assert first_turn(vlm.calls[0])[0]["text"] == STUDY_CHAT.cfg["intro"]["CT"] + "\n" + LINE
+    assert captions(vlm.calls[0]) == [f"SLICE {i + 1} of 60" for i in indices]
+    assert calls == [studies["ct"]]
+
+
+@pytest.mark.parametrize("result", [
+    None,                                                           # Part N's module not there yet
+    RuntimeError("detector crashed"),
+    FLAGGED | {"status": "pending"}, FLAGGED | {"status": "unavailable"}, FLAGGED | {"status": "error"},
+    {"status": "done", "items": [{"slice": "x"}, {"slice": 500}, {"score": 1}, None]},  # nothing usable
+    {"status": "done", "items": []},
+])
+def test_without_usable_findings_the_chat_is_unchanged(client, vlm, studies, monkeypatch, result):
+    fake_findings(monkeypatch, result)
+    evs = events(ask(client, studies["ct"]))
+    assert seen(evs) == pick_slices(60, 24) and evs[-1]["type"] == "done"
+    assert first_turn(vlm.calls[0])[0]["text"] == STUDY_CHAT.cfg["intro"]["CT"]
+
+
+def test_only_flagged_slices_the_model_sees_are_named(client, vlm, studies, monkeypatch):
+    monkeypatch.setitem(STUDY_CHAT.cfg, "max_slices", 1)
+    items = [{"slice": 10, "slices": [9, 11], "score": 0.2}, {"slice": 50, "slices": [50, 50], "score": 0.8}]
+    fake_findings(monkeypatch, {"status": "done", "items": items})
+    evs = events(ask(client, studies["ct"]))
+    assert seen(evs) == [50]  # the most confident one
+    assert first_turn(vlm.calls[0])[0]["text"].endswith("A detector flagged slice 51; it can be wrong. Check those and the rest.")
+
+
+def test_tuned_yes_no_gets_the_fitted_request_without_the_detector(client, vlm, studies, cutoffs, monkeypatch):
+    cutoffs()
+    fake_findings(monkeypatch, FLAGGED)
+    evs = events(ready_made(client, studies["ct"], "ct_nodule"))
+    assert yes_no(evs) is not None and 40 in seen(evs)
+    content = vlm.yes_no_calls[0][1]["content"]
+    assert content[0]["text"] == STUDY_CHAT.cfg["intro"]["CT"]  # no detector line
+    yes_no_captions = [p["text"] for p in content if p["type"] == "text" and p["text"].startswith("SLICE ")]
+    assert yes_no_captions == [f"SLICE {i + 1} of 60" for i in pick_slices(60, 24)]  # region spread, no focus
+
+
+def test_model_off_or_no_consent_never_reads_the_volume(client, studies, monkeypatch):
+    reads = []
+    monkeypatch.setattr("backend.api.v1.endpoints.study_chat.read_series", lambda study: reads.append(study) or 1 / 0)
+    monkeypatch.setattr(DRAFTER, "vlm", None)
+    assert ask(client, studies["ct"]).status_code == 503
+    monkeypatch.setattr(DRAFTER, "vlm", FakeVLM())
+    monkeypatch.setattr(DRAFTER, "remote", True)
+    assert ask(client, studies["ct"]).status_code == 403
+    assert ask(client, "no-such-study").status_code == 404
+    assert not reads

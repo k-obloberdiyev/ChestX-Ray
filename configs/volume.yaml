@@ -80,14 +80,42 @@ studies:
   # Unfinished uploads (raw DICOM with patient names in its tags) left by a crash are deleted when this old.
   stale_upload_hours: 6
 
+# --- regions section: owned by Part R, src/cxr/volume/regions.py ----------------------------------------------------
+# Which slices hold the organ, so the chat spreads its slices over the lungs or the head, not the neck, the abdomen
+# or empty slices. A cheap mask without a model. Every value here is part of the yes/no fingerprint
+# (cxr.volume.regions.slice_rule): changing one retires the fitted cut-offs.
+regions:
+  version: 1
+  mask_size: 128              # the mask is computed on about 128 x 128 pixels per slice: only areas are needed
+  lung:                       # CT (not of the head)
+    air_hu: [-1000, -300]     # lung parenchyma is about -850 HU; anything above -300 is tissue (the body)
+    # Air blocks inside the body smaller than this share of the largest are bowel gas, the stomach bubble or air in
+    # the table, not lung.
+    min_component_fraction: 0.1
+    # A slice is in the region when its lung area is at least this share of the largest slice's: the apices and the
+    # posterior recesses at the bases (where an effusion collects) count, the trachea above the apices does not.
+    min_area_fraction: 0.02
+  head:                       # MR, and CT with a head body part (that one uses lung.air_hu[1] as its threshold)
+    percentiles: [1, 99]      # dark background .. bright tissue
+    foreground_fraction: 0.1  # the head is brighter than 10% of the way from one to the other
+    min_area_fraction: 0.05
+    # Kept below a tapering vertex, so a scan down to the neck spends its slices on the brain (vertex to the bottom
+    # of the cerebellum is about 13 cm; 16 leaves a margin).
+    max_extent_mm: 160
+
 # --- chat section: owned by Part D (study chat agent), src/cxr/vlm/volume_chat.py --------------------------------
 # The study chat: backend/services/study_chat.py. Model, thinking markers and the translation languages are
 # shared with the X-ray chat (configs/chat.yaml), so Uzbek is handled the same way: the English answer is shown.
 chat:
-  # Slices the model sees, equally spaced with both ends included. Each costs 256 image tokens and GPU memory:
+  # Slices the model sees, spread over the organ (regions:) with both ends included. Each costs 256 image tokens and GPU memory:
   # 24 fit a 24 GB GPU with room to spare; the MedGemma 1.5 report allows 85. Changing it changes the answers,
   # and a fitted yes/no cut-off only holds for the number it was fitted with.
   max_slices: 24
+  # Slices from a detector (backend/services/study_findings.py) go first, each with its neighbours this far away
+  # (cxr.volume.regions.chat_slices), and the intro gets this line naming them, 1-based like the captions. Only
+  # the written answer sees them: the tuned yes/no gets the request its cut-off was fitted on, without them.
+  focus_neighbour_mm: 5
+  focus_line: "A detector flagged {slices}; it can be wrong. Check those and the rest."
   max_turns: 4                # doctor questions kept per call, as in the X-ray chat
   max_new_tokens: 400         # a little more than the X-ray chat: answers name slice numbers
   prompt_ct: ct_chat          # configs/prompts/ct_chat.txt, the system prompt for CT

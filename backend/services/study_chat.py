@@ -2,8 +2,10 @@
 
 Mirrors the X-ray chat (backend/services/xray_chat.py) and shares its model (DRAFTER.vlm), its remote-server
 consent and its translation: the model answers in English, Russian gets a text-only translation afterwards, and
-the Uzbek interface shows the English answer (MedGemma 1.5's Uzbek once reversed a finding). There is no
-independent check for CT or MRI yet, so no `check` event is sent. Nothing is stored.
+the Uzbek interface shows the English answer (MedGemma 1.5's Uzbek once reversed a finding). No `check` event is
+sent for CT or MRI. When a detector has finished (backend/services/study_findings.py), the slices it flagged are
+shown to the model first and the intro names them, saying the detector can be wrong; the tuned yes/no still gets the
+request its cut-off was fitted on, without them, so it stays a reading of its own. Nothing is stored.
 
 Only pixels and the questions reach the model: no patient field, no study id, no series description.
 """
@@ -21,7 +23,9 @@ from backend.services.xray_chat import DIRECT_ANSWER
 from cxr.vlm.chat import translation_messages
 from cxr.vlm.infer import load_template
 from cxr.vlm.volume_chat import (
+    captioned_slices,
     find_cutoff,
+    focus_line,
     request_sha256,
     shown_slices,
     volume_chat_messages,
@@ -29,6 +33,7 @@ from cxr.vlm.volume_chat import (
     volume_yes_no_messages,
 )
 from cxr.volume import Series, load_config
+from cxr.volume.regions import slice_rule
 
 logger = logging.getLogger("chest_xray_backend")
 MODALITIES = ("CT", "MR")
@@ -72,10 +77,37 @@ def read_series(study) -> Series:
                   pixels=vol if study.modality == "CT" else np.asarray(vol, np.float32))
 
 
-def load_study_series(db, patient_id: str, study_id: str) -> Series | None:
-    """The one place the chat reads a stored study: None when it is not this patient's (or does not exist)."""
-    study = find_study(db, patient_id, study_id)
-    return None if study is None else read_series(study)
+def study_findings(study) -> dict | None:
+    """The detector's findings for this study (Part N's get_findings), or None when that module is not there yet or
+    fails: the chat then works as before, without focus slices."""
+    try:
+        from backend.services.study_findings import get_findings
+    except ImportError:
+        return None
+    try:
+        return get_findings(study)
+    except Exception as e:  # noqa: BLE001 -- a broken detector must not take the chat down with it
+        logger.warning("Study findings unreadable for the chat: %s", type(e).__name__)
+        return None
+
+
+def flagged_items(findings: dict | None, n_slices: int) -> list[tuple[int, tuple[int, int]]]:
+    """[(centre slice, (first, last))], most confident first, from findings whose status is "done"; 0-based.
+    Items that are broken or outside the scan are skipped: only what the detector reported, never a guess."""
+    if not isinstance(findings, dict) or findings.get("status") != "done":
+        return []
+    items = []
+    for item in findings.get("items") or []:
+        try:
+            centre = int(item["slice"])
+            first, last = (int(v) for v in (item.get("slices") or (centre, centre)))
+            score = float(item.get("score") or 0.0)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        if 0 <= centre < n_slices:
+            items.append((score, centre, (max(0, min(first, centre)), min(n_slices - 1, max(last, centre)))))
+    items.sort(key=lambda it: -it[0])
+    return [(centre, span) for _, centre, span in items]
 
 
 class StudyChat:
@@ -99,8 +131,8 @@ class StudyChat:
                 "remote": s["remote"], "languages": self.answer_languages, "max_slices": self.cfg["max_slices"],
                 "question_groups": self.cfg["question_groups"], "questions": self.cfg["questions"]}
 
-    def ask(self, series: Series, history: list[dict], lang: str) -> Iterator[dict]:
-        """Validate now (ValueError -> 400), then return the events of the answer."""
+    def ask(self, series: Series, history: list[dict], lang: str, findings: dict | None = None) -> Iterator[dict]:
+        """Validate now (ValueError -> 400), then return the events of the answer. `findings`: get_findings' dict."""
         modality = series.modality
         if modality not in self.prompts:
             raise ValueError("Only CT and MR studies can be discussed")
@@ -111,14 +143,24 @@ class StudyChat:
         # The doctor reads these in their own language; the model gets the English text.
         history = [{**turn, "text": q["text"]["en"]} if q else turn for turn, q in zip(history, asked, strict=True)]
         prompt, intro, n = self.prompts[modality], self.cfg["intro"][modality], self.cfg["max_slices"]
-        images = volume_images(series, n, self.volume_cfg)
-        messages = volume_chat_messages(history, images, prompt, intro, self.cfg["max_turns"])
+        flagged = flagged_items(findings, series.n_slices)
+        indices = shown_slices(series, n, [centre for centre, _ in flagged], self.volume_cfg)
+        # Name only the flagged slices the model is actually shown, so it is never asked to check one it cannot see.
+        line = focus_line(self.cfg["focus_line"], [span for centre, span in flagged if centre in indices])
+        images = captioned_slices(series, indices, self.volume_cfg)
+        messages = volume_chat_messages(history, images, prompt, f"{intro.strip()}\n{line}" if line else intro,
+                                        self.cfg["max_turns"])
         yes_no = None
         if asked[-1] and asked[-1].get("finding"):
             yes_no = (asked[-1]["finding"], asked[-1]["text"]["en"])
-        return self._events(messages, series, images, yes_no, lang)
 
-    def _events(self, messages: list[dict], series: Series, images, yes_no, lang: str) -> Iterator[dict]:
+        def fitted_images():  # the tuned yes/no's slices: region spread, no detector focus (as it was fitted)
+            return volume_images(series, n, self.volume_cfg) if flagged else images
+
+        return self._events(messages, series, indices, fitted_images, yes_no, lang)
+
+    def _events(self, messages: list[dict], series: Series, indices: list[int], fitted_images, yes_no,
+                lang: str) -> Iterator[dict]:
         try:
             pieces = []
             for piece in self._stream(messages):
@@ -128,9 +170,8 @@ class StudyChat:
             if not answer:
                 raise RuntimeError("the model returned an empty answer")
             # 0-based, as in GET /api/studies/{id}/slices/{i}; the model's captions are these + 1.
-            yield {"type": "slices", "indices": shown_slices(series, self.cfg["max_slices"]),
-                   "total": series.n_slices}
-            if yes_no and (tuned := self._yes_no(series.modality, *yes_no, images, answer)):
+            yield {"type": "slices", "indices": indices, "total": series.n_slices}
+            if yes_no and (tuned := self._yes_no(series.modality, *yes_no, fitted_images, answer)):
                 yield {"type": "yes_no", **tuned}
             if lang != "en" and lang in self.answer_languages:
                 for piece in self._stream(translation_messages(answer, self.languages[lang])):
@@ -148,10 +189,11 @@ class StudyChat:
         if not path.exists():
             return None
         return find_cutoff(json.loads(path.read_text()), modality=modality, model=self.drafter.vlm.info()["model"],
-                           request_hash=request_sha256(self.prompts[modality], self.cfg["intro"][modality]),
+                           request_hash=request_sha256(self.prompts[modality], self.cfg["intro"][modality],
+                                                       slice_rule(self.volume_cfg)),
                            max_slices=self.cfg["max_slices"], finding=finding, question=question)
 
-    def _yes_no(self, modality: str, finding: str, question: str, images, answer: str) -> dict | None:
+    def _yes_no(self, modality: str, finding: str, question: str, fitted_images, answer: str) -> dict | None:
         """P(yes) against its cut-off. None when it cannot be measured: the written answer must survive that."""
         try:
             row = self._cutoff(modality, finding, question)
@@ -159,7 +201,7 @@ class StudyChat:
                 return None
             # The same slices, one question, no conversation: the request the cut-off was fitted on.
             p = self.drafter.vlm.yes_probability(
-                volume_yes_no_messages(question, images, self.prompts[modality], self.cfg["intro"][modality]),
+                volume_yes_no_messages(question, fitted_images(), self.prompts[modality], self.cfg["intro"][modality]),
                 self.cfg["yes_words"], self.cfg["no_words"])
             direct = DIRECT_ANSWER.match(answer)
             return {"finding": finding, "p_yes": p, "cutoff": row["cutoff"], "says": "yes" if p >= row["cutoff"] else "no",
