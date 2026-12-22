@@ -1,4 +1,4 @@
-# A fair score for the CT nodule finder: plan (2026-12-22, waiting for approval)
+# A fair score for the CT nodule finder: plan (approved 2026-12-22)
 
 Research only, never a diagnosis. The finder is MONAI's detector (Part N, not merged). It was trained on LUNA16, so its
 accuracy in our app is not known yet.

@@ -357,11 +357,11 @@ one model we already run; its published CT/MRI accuracy is low (about 61-65% on 
 
 ## Phase 14: our own MRI tumour model (2026-12-22, branch `mri-seg`, not in the app)
 Plan and rules: `docs/MRI_MODEL_PLAN.md`. A 2.5D U-Net that outlines a glioma on one FLAIR series, trained on Kaggle on
-UTSW-Glioma (CC BY 4.0). Everything below is from tuning. **The final test has not been run yet.**
+UTSW-Glioma (CC BY 4.0). The model and its settings were fixed on the tuning people before the final test, which was run once.
 - **Code:** `src/cxr/volume/segment.py`, `scripts/{prepare_mri_data,train_mri,score_mri}.py`, `configs/mri_seg.yaml`.
   Split fixed before training in `configs/mri_seg_split.json`: 496 train, 50 validation, 70 test patients.
 - **Training:** 40 epochs; best validation Dice 0.901 (epoch 27, mean of 1 mm and 5 mm slices).
-- **Same scoring for both models**, 50 validation patients and 25 healthy people (Bonn, skull removed by SynthStrip):
+- **Tuning, same scoring for both models**, 50 validation patients and 25 healthy people (Bonn, skull removed by SynthStrip):
 
   | | Ours | Raidionics FLAIR (one fold) |
   |---|---|---|
@@ -372,8 +372,18 @@ UTSW-Glioma (CC BY 4.0). Everything below is from tuning. **The final test has n
 
   Raidionics was trained partly on BraTS 2023/2024. Neither its paper nor the UTSW page says whether UTSW patients were in
   there; if so, its score is a little too high.
-- **Outside check, being prepared:** 18 ReMIND patients with a mask drawn on FLAIR. In ReMIND-094 SynthStrip cut away 31% of
-  the tumour, so skull removal can hide tumour at the edge of the brain.
+- **Final test, ours, once:** 70 new UTSW patients: Dice 0.898 (0.877-0.917), 70 of 70 found. 60 healthy people: 3 false
+  alarms. UTSW is our model's home ground. Raidionics on the same people is still running, so the app rule is not decided.
+- **Another hospital, once:** 18 ReMIND patients with a mask drawn on FLAIR, several apparently already operated on.
+
+  | | Ours | Raidionics |
+  |---|---|---|
+  | Dice, 95% interval | 0.563 (0.452-0.671) | 0.640 (0.528-0.738) |
+  | Tumours found (10% or more of it outlined) | 18 of 18 | 17 of 18 |
+
+  Ours is 0.077 lower per patient (95% interval 0.014-0.154 lower) and better in 6 of 18. Raidionics may have seen
+  patients of this hospital in training. Both drop far below their UTSW scores: neither is reliable on other hospitals' scans.
+  In ReMIND-094 SynthStrip cut away 31% of the tumour, so skull removal can hide tumour at the edge of the brain.
 - **MedGemma CT/MRI baseline:** started on Kaggle, no numbers yet.
 
 ### Review of the stopped parts (own branches, not merged)
