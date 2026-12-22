@@ -319,3 +319,11 @@ Built by six agents, each in its own git worktree, then merged and tested togeth
 - **Fixed:** a multi-page TIFF (a CT or MRI stack saved as one file) was read as its first page; now refused.
 - **CT:** not now. Reasons and a free first test (lung nodule on LUNA16, checked by MONAI's detector) in `docs/CT_PLAN.md`.
 - **Checked:** all tests, ruff. **Not checked:** anything in the CT plan was run; it is web research only.
+
+### CT/MRI Part B: backend studies (2026-12-22, ct-mri work branch, experimental, off by default)
+- `Study` table, files in `UPLOAD_DIR/studies/<study_id>/` (`volume.npy` int16 HU for CT / float16 MR, `meta.json`).
+- `/api/studies` upload (streamed, capped, raw files deleted on every path), list, get, slice PNG, delete;
+  `/api/patients/<id>/studies`; `/api/studies/status`. 404 unless `configs/volume.yaml: enabled: true`.
+- Deleting a study or a patient removes the study folders after the commit.
+- **Checked:** 26 tests on synthetic DICOM/NIfTI (`tests/test_studies_api.py`), full suite, ruff.
+  **Not checked:** a real CT/MRI study, a browser upload of a large folder through uvicorn.
