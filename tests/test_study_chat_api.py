@@ -309,6 +309,9 @@ def test_brain_mri_answers_end_at_the_length_asked_for(client, vlm, studies):
 
     assert shown("mr", "mr_describe") == (vlm.answer.split(" The orbits")[0], False)
     assert shown("mr", "mr_mass") == ("The MRI shows a large mass. There is midline shift.", False)
+    # Chest CT is not asked for a length, but its yes/no answers end after two sentences too.
+    assert shown("ct", "ct_nodule") == shown("mr", "mr_mass")
+    assert vlm.calls[-2]["messages"][-1]["content"][-1]["text"].startswith("Is there a lung nodule?\nAnswer in English")
     # No length was asked for: only the list of body parts is ended, and the reader is told.
     assert shown("mr", None, "Describe it") == shown("ct", "ct_describe") == (vlm.answer.split(" The calvarium")[0], True)
 

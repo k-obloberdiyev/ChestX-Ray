@@ -120,9 +120,12 @@ chat:
   max_new_tokens: 400         # a little more than the X-ray chat: answers name slice numbers
   # Added to a ready-made yes/no question, for the written answer only. Measured on 40 public tuning scans (2026-12-23):
   # on brain MRI it found as many tumours (18 of 20, no false alarm in 20) and cut the lesion statements per answer
-  # from 3.5 to 1.4; the extra ones were mostly invented. On chest CT no wording helped, so CT has none.
+  # from 3.5 to 1.4; the extra ones were mostly invented. On chest CT no wording helped, so CT is asked for none;
+  # ending its answers after two sentences found the same nodules (10 of 20, 6 false alarms in 20) and cut lists of organs.
   # `sentences`: the app ends the answer there, because the model does not always keep to what it is asked.
-  short_answer: {MR: {text: "Answer in at most two sentences.", sentences: 2}}
+  short_answer:
+    MR: {text: "Answer in at most two sentences.", sentences: 2}
+    CT: {sentences: 2}
   # The same for single questions, by id. "What do you see" ran on for up to 324 words on brain MRI ("The fingers appear
   # normal"). On the same 40 scans, five sentences found as many tumours (17 of 20, no false alarm in 20) with the same
   # sides right, in 128 words at most. Three found 19 but named both sides more often (12 answers, not 8). On chest CT
@@ -132,6 +135,7 @@ chat:
   short_answers:
     mr_describe: {text: "Answer in at most five sentences.", sentences: 5}
     mr_ventricles: {text: "Answer in at most two sentences.", sentences: 2}
+    mr_limits: {sentences: 2}   # said the same thing twice on a normal scan
   # "The orbits appear normal. The scalp appears normal. ...": how many body parts may get one and the same verdict.
   max_same_verdict: 3
   prompt_ct: ct_chat          # configs/prompts/ct_chat.txt, the system prompt for CT

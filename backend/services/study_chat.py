@@ -143,7 +143,7 @@ class StudyChat:
         history = [{**turn, "text": q["text"]["en"]} if q else turn for turn, q in zip(history, asked, strict=True)]
         short = asked[-1] and (self.cfg["short_answers"].get(asked[-1]["id"])
                                or (asked[-1].get("finding") and self.cfg["short_answer"].get(modality)))
-        if short:
+        if short and short.get("text"):
             history[-1] = {**history[-1], "text": f"{history[-1]['text']}\n{short['text']}"}
         prompt, intro, n = self.prompts[modality], self.cfg["intro"][modality], self.cfg["max_slices"]
         flagged = flagged_items(findings, series.n_slices)
