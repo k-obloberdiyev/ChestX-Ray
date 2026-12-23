@@ -193,6 +193,19 @@ def test_stop_repeats_ends_a_list_that_only_changes_the_place(sentence):
     assert _cut("The liver is normal. " + " ".join(listed)) == ("The liver is normal. " + " ".join(listed[:2]), True)
 
 
+def test_stop_repeats_ends_a_finding_listed_for_every_part_of_the_brain():
+    """Seen in the app on a real tumour MRI (2026-12-23): ten more lines followed, none of the places in PLACE."""
+    said = ("There is a large mass in the right cerebral hemisphere. There is significant mass effect with midline shift. "
+            "There is also significant mass effect on the left cerebral hemisphere.")
+    more = " There is also significant mass effect on the posterior fossa. There is also significant mass effect on the pons."
+    assert _cut(said + more) == (said, True)
+
+
+def test_stop_repeats_lets_an_answer_deny_several_findings():
+    text = "There is no evidence of a mass. There is no evidence of a bleed. There is no evidence of a shift. There is no evidence of a cyst."
+    assert _cut(text) == (text, False)
+
+
 def test_stop_repeats_says_when_the_reader_must_be_told():
     assert _cut("A mass. No bleeding. A mass. No bleeding.") == ("A mass. No bleeding.", True)
     assert _cut("A mass on the right. A mass on the left.") == ("A mass on the right. A mass on the left.", False)

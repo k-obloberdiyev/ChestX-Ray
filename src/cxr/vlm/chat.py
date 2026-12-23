@@ -160,15 +160,20 @@ def hide_thinking(pieces: Iterable[str], markers: Sequence[Sequence[str]]) -> It
 # What changes from line to line when the model lists one finding everywhere: numbers, sides and lobes
 PLACE = re.compile(r"\d+(?:[.,]\d+)?|\b(?:left|right|upper|lower|middle|mid|lung|lobe|frontal|parietal|temporal|occipital"
                    r"|cerebral|cerebellar|hemisphere)\b", re.IGNORECASE)
+# A finding is recognised by how its sentence starts, whatever place follows: "There is (also) significant mass effect
+# on the pons". Sentences that deny something are left out: "There is no evidence of ..." is a normal way to list.
+LISTED = re.compile(r"there (?:is|are) (?:also )?(?!no |not )(.+)", re.IGNORECASE | re.DOTALL)
+LISTED_WORDS = 3
 
 
 def stop_repeats(pieces: Generator[str], asked: str = "") -> Generator[str, None, bool]:
     """Pass an answer on sentence by sentence and end it before a sentence it already contains, before the third one
-    that differs only in its place or numbers, or before it goes back to the question (`asked`: the text the model
+    that lists one finding in another place or with other numbers, or before it goes back to the question (`asked`: the text the model
     was sent last). Returns True if the model was stopped for repeating itself: the reader has to know.
 
     Greedy decoding can fall into a loop: on a real tumour MRI MedGemma 1.5 repeated the same four invented lesions
-    until its token limit, and on a chest CT it listed "a small nodule" in every lobe. Closing `pieces` ends the generation, so the doctor does not wait for the rest either.
+    until its token limit, on a chest CT it listed "a small nodule" in every lobe, and on another MRI "significant mass
+    effect" on every part of the brain. Closing `pieces` ends the generation, so the doctor does not wait for the rest.
     """
     said, kinds, buf = set(), Counter(), ""
     asked = {s.strip() for s in re.split(r"(?<=[.!?])\s+", asked)} - {""}
@@ -177,7 +182,10 @@ def stop_repeats(pieces: Generator[str], asked: str = "") -> Generator[str, None
         return bool(said) and sentence in asked
 
     def kind(sentence: str) -> str:  # letters only: "left" and "left upper" would leave different spaces behind
-        return "".join(re.findall(r"\w+", PLACE.sub("", sentence).lower()))
+        words = re.findall(r"\w+", PLACE.sub("", sentence).lower())
+        if listed := LISTED.match(sentence):
+            words = ["there", *re.findall(r"\w+", PLACE.sub("", listed[1]).lower())[:LISTED_WORDS]]
+        return "".join(words)
 
     def repeats(sentence: str) -> bool:
         return sentence in said or (bool(kind(sentence)) and kinds[kind(sentence)] >= 2)
