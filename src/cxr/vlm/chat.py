@@ -194,12 +194,15 @@ LISTED_WORDS = 3
 # lists normal organs, so more of these may pass than of a finding.
 VERDICT = re.compile(r"the .+? (?:is|are|appears?|looks?) (.+)", re.IGNORECASE | re.DOTALL)
 MAX_FINDING, MAX_VERDICT = 2, 6
+# The same limit for any other opening: "There is no evidence of abnormal signal in the descending colon" (a brain MRI)
+OPENING_WORDS = 5
 
 
 def stop_repeats(pieces: Generator[str], asked: str = "") -> Generator[str, None, bool]:
     """Pass an answer on sentence by sentence and end it before a sentence it already contains, before the third one
-    that lists one finding in another place or with other numbers, before the seventh body part with the same verdict,
-    or before it goes back to the question (`asked`: the text the model was sent last). Returns True if the model was stopped for repeating itself: the reader has to know.
+    that lists one finding in another place or with other numbers, before the seventh with one verdict or one opening,
+    or before it goes back to the question (`asked`: the text the model was sent last). Returns True if the model was
+    stopped for repeating itself: the reader has to know.
 
     Greedy decoding can fall into a loop: on a real tumour MRI MedGemma 1.5 repeated the same four invented lesions
     until its token limit, on a chest CT it listed "a small nodule" in every lobe, and on another MRI "significant mass
@@ -221,9 +224,13 @@ def stop_repeats(pieces: Generator[str], asked: str = "") -> Generator[str, None
         found = VERDICT.match(sentence)
         return "verdict " + " ".join(re.findall(r"\w+", found[1].lower())) if found else ""
 
+    def opening(sentence: str) -> str:
+        words = re.findall(r"\w+", sentence.lower())
+        return "opening " + " ".join(words[:OPENING_WORDS]) if len(words) > OPENING_WORDS else ""
+
     def repeats(sentence: str) -> bool:
         return (sentence in said or (bool(kind(sentence)) and kinds[kind(sentence)] >= MAX_FINDING)
-                or (bool(verdict(sentence)) and kinds[verdict(sentence)] >= MAX_VERDICT))
+                or any(key and kinds[key] >= MAX_VERDICT for key in (verdict(sentence), opening(sentence))))
 
     with contextlib.closing(pieces):
         for piece in pieces:
@@ -238,7 +245,7 @@ def stop_repeats(pieces: Generator[str], asked: str = "") -> Generator[str, None
                     said.clear()
                     kinds.clear()
                 said.add(sentence.strip())
-                kinds.update({kind(sentence), verdict(sentence)})
+                kinds.update({kind(sentence), verdict(sentence), opening(sentence)})
                 yield sentence
     if repeats(buf.strip()):
         return True

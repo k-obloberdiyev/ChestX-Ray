@@ -209,6 +209,14 @@ def test_stop_repeats_ends_a_list_of_body_parts_with_one_verdict():
     assert _cut(" ".join(listed[:6])) == (" ".join(listed[:6]), False)
 
 
+@pytest.mark.parametrize("sentence", [  # real brain MRI answers, 2026-12-23
+    "There is no evidence of abnormal signal in the {}.", "The mass is causing compression of the {}."])
+def test_stop_repeats_ends_a_long_list_with_one_opening(sentence):
+    places = ["thalamus", "brainstem", "insula", "scalp", "neck", "stomach", "ascending colon", "descending colon"]
+    listed = [sentence.format(place) for place in places]
+    assert _cut(" ".join(listed)) == (" ".join(listed[:6]), True)
+
+
 def test_stop_repeats_lets_an_answer_deny_several_findings():
     text = "There is no evidence of a mass. There is no evidence of a bleed. There is no evidence of a shift. There is no evidence of a cyst."
     assert _cut(text) == (text, False)

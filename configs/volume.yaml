@@ -122,6 +122,13 @@ chat:
   # on brain MRI it found as many tumours (18 of 20, no false alarm in 20) and cut the lesion statements per answer
   # from 3.5 to 1.4; the extra ones were mostly invented. On chest CT no wording helped, so CT has none.
   short_answer: {MR: "Answer in at most two sentences."}
+  # The same for single questions, by id. "What do you see" ran on for up to 324 words on brain MRI ("The fingers appear
+  # normal"). On the same 40 scans, five sentences found as many tumours (17 of 20, no false alarm in 20) with the same
+  # sides right, in 128 words at most. Three found 19 but named both sides more often (12 answers, not 8). On chest CT
+  # shorter answers mentioned fewer nodules, so CT has none. mr_ventricles once listed slice labels.
+  short_answers:
+    mr_describe: "Answer in at most five sentences."
+    mr_ventricles: "Answer in at most two sentences."
   prompt_ct: ct_chat          # configs/prompts/ct_chat.txt, the system prompt for CT
   prompt_mr: mri_chat         # configs/prompts/mri_chat.txt, for MR
   # The first text the model reads before the slices, as in Google's CT notebook ("review the slices below").

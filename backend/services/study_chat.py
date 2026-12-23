@@ -141,7 +141,9 @@ class StudyChat:
         untested = not asked[-1] and is_untested_language(history[-1]["text"], self.untested_language)
         # The doctor reads these in their own language; the model gets the English text.
         history = [{**turn, "text": q["text"]["en"]} if q else turn for turn, q in zip(history, asked, strict=True)]
-        if asked[-1] and asked[-1].get("finding") and (short := self.cfg["short_answer"].get(modality)):
+        short = asked[-1] and (self.cfg["short_answers"].get(asked[-1]["id"])
+                               or (asked[-1].get("finding") and self.cfg["short_answer"].get(modality)))
+        if short:
             history[-1] = {**history[-1], "text": f"{history[-1]['text']}\n{short}"}
         prompt, intro, n = self.prompts[modality], self.cfg["intro"][modality], self.cfg["max_slices"]
         flagged = flagged_items(findings, series.n_slices)

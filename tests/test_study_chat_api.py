@@ -292,7 +292,9 @@ def test_brain_mri_yes_no_questions_ask_for_a_short_answer(client, vlm, studies)
         return vlm.calls[0]["messages"][-1]["content"][-1]["text"]
 
     assert "at most two sentences" in asked("mr", "mr_mass")
-    assert "sentences" not in asked("mr", "mr_describe") + asked("mr", None, "Is there a mass?") + asked("ct", "ct_nodule")
+    assert "at most two sentences" in asked("mr", "mr_ventricles")
+    assert "at most five sentences" in asked("mr", "mr_describe")
+    assert "sentences" not in asked("mr", None, "Is there a mass?") + asked("ct", "ct_nodule") + asked("ct", "ct_describe")
 
 
 def test_unknown_or_other_modality_question_is_refused(client, vlm, studies):
