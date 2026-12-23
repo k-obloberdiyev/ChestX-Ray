@@ -19,6 +19,33 @@ Built with **FastAPI**, **PyTorch**, **TorchXRayVision**, **MONAI**, **React** a
 
 ---
 
+## 🏥 From Prototype to Clinic
+
+**The goal is clinical use:** a second reader for clinics that have few radiologists. It is a research prototype today, and these are
+the steps in between:
+
+| Step | What it takes |
+|---|---|
+| 1. Prototype | **Done:** X-ray, CT and MRI in one app, tested on public scans |
+| 2. Radiologist review | A radiologist rates the drafts and marks (the review form is ready) |
+| 3. Pilot | A partner clinic runs the app beside its normal work, on de-identified scans; it does not influence patient care |
+| 4. Training on local scans | Models fine-tuned on the partners' data and tested on patients and a hospital they never saw |
+| 5. Registration | State registration as medical equipment in Uzbekistan, with clinical evidence and a quality system |
+| 6. Paid use in clinics | Only after step 5 |
+
+**How it would earn** (example prices, not tested with customers yet):
+
+| Plan | For | Price |
+|---|---|---|
+| Per scan | Small clinics and diagnostic centres | 2,000 UZS per scan |
+| Subscription | Clinics and hospital departments | 1,000,000 UZS per month |
+| Research | Universities | 1,000 UZS per scan |
+
+Before any sale, the licence of every model and of the data it was trained on needs a legal check. Some public X-ray datasets
+allow research only, which is one more reason to train on partners' data.
+
+---
+
 ## 🔑 Demo Login
 
 On first start the app creates one admin account:
