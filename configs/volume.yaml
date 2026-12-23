@@ -118,6 +118,10 @@ chat:
   focus_line: "A detector flagged {slices}; it can be wrong. Check those and the rest."
   max_turns: 4                # doctor questions kept per call, as in the X-ray chat
   max_new_tokens: 400         # a little more than the X-ray chat: answers name slice numbers
+  # Added to a ready-made yes/no question, for the written answer only. Measured on 40 public tuning scans (2026-12-23):
+  # on brain MRI it found as many tumours (18 of 20, no false alarm in 20) and cut the lesion statements per answer
+  # from 3.5 to 1.4; the extra ones were mostly invented. On chest CT no wording helped, so CT has none.
+  short_answer: {MR: "Answer in at most two sentences."}
   prompt_ct: ct_chat          # configs/prompts/ct_chat.txt, the system prompt for CT
   prompt_mr: mri_chat         # configs/prompts/mri_chat.txt, for MR
   # The first text the model reads before the slices, as in Google's CT notebook ("review the slices below").

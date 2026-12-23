@@ -142,6 +142,8 @@ class StudyChat:
                 raise ValueError("unknown ready-made question")
         # The doctor reads these in their own language; the model gets the English text.
         history = [{**turn, "text": q["text"]["en"]} if q else turn for turn, q in zip(history, asked, strict=True)]
+        if asked[-1] and asked[-1].get("finding") and (short := self.cfg["short_answer"].get(modality)):
+            history[-1] = {**history[-1], "text": f"{history[-1]['text']}\n{short}"}
         prompt, intro, n = self.prompts[modality], self.cfg["intro"][modality], self.cfg["max_slices"]
         flagged = flagged_items(findings, series.n_slices)
         indices = shown_slices(series, n, [centre for centre, _ in flagged], self.volume_cfg)
