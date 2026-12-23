@@ -63,15 +63,20 @@ def yes_no_messages(question: str, image: Image.Image, system_prompt: str) -> li
     return build_chat_messages([{"role": "user", "text": question}], [(CAPTION, image)], system_prompt, 1, YES_NO)
 
 
+def _terms(text: str, glossary: Mapping[str, str]) -> dict[str, str]:
+    """The glossary's terms found in the text, longest first, so "mass effect" does not also count as a mass."""
+    found = {}
+    for en in sorted(glossary, key=len, reverse=True):
+        text, n = re.subn(rf"\b{re.escape(en)}(e?s)?\b", " ", text, flags=re.IGNORECASE)
+        if n:
+            found[en] = glossary[en]
+    return found
+
+
 def translation_messages(text: str, language: str, glossary: Mapping[str, str] | None = None) -> list[dict]:
     """Text-only request: translate an English answer. No image, so it cannot add new findings.
     glossary: {English term: translation}; the terms found in the text are given to the model."""
-    terms, rest = [], text
-    for en in sorted(glossary or {}, key=len, reverse=True):  # longest first, so "mass effect" does not count as a mass
-        rest, found = re.subn(rf"\b{re.escape(en)}(e?s)?\b", " ", rest, flags=re.IGNORECASE)
-        if found:
-            terms.append(f"{en} = {glossary[en]}")
-    terms = "; ".join(terms)
+    terms = "; ".join(f"{en} = {other}" for en, other in _terms(text, glossary or {}).items())
     return [{"role": "user", "content": [_text(
         f"Translate this radiology text into {language}. Keep the meaning, every negation and every "
         f"left/right exactly. {f'Use these terms: {terms}. ' if terms else ''}Output only the translation.\n\n{text}")]}]
@@ -82,7 +87,7 @@ def _numbers(text: str) -> list[str]:
 
 
 def translation_is_safe(english: str, translated: str, rules: Mapping) -> bool:
-    """Did sides, sizes, numbers and negations survive, and is every word translated? rules: chat.yaml `translation`.
+    """Did terms, sides, sizes, numbers and negations survive, and is every word translated? rules: chat.yaml.
     It cannot prove a translation right; it catches the mistakes that change a finding."""
     def count(pattern: str, text: str) -> int:
         return len(re.findall(pattern, text, re.IGNORECASE))
@@ -91,8 +96,14 @@ def translation_is_safe(english: str, translated: str, rules: Mapping) -> bool:
         return [side for _, side in sorted((m.start(), side) for side, pair in enumerate(rules["sides"])
                                            for m in re.finditer(pair[language], text, re.IGNORECASE))]
 
+    def has(term: str) -> bool:  # by the start of its longest word: endings change with the case
+        word = max(term.split(), key=len).replace("ё", "е").lower()
+        return word[:max(2, min(5, len(word) - 2))] in translated.replace("ё", "е").lower()
+
     said_no, says_no = rules["negation"]
     return (bool(translated) and not re.search(rules["foreign"], translated)
+            and (";" in english or ";" not in translated)  # the model sometimes lists the glossary terms first
+            and all(has(term) for term in _terms(english, rules["glossary"]).values())
             and _numbers(english) == _numbers(translated)
             and sides(english, 0) == sides(translated, 1)
             and all(bool(count(en, english)) == bool(count(other, translated)) for en, other in rules["sizes"])
