@@ -452,4 +452,21 @@ The user chose to add the CT nodule finder and Raidionics for MRI. Both stay exp
 - **App checked page by page** in a real browser (3 languages, laptop and phone width). Fixed: demo patients had black pictures
   and invented scores, a failed analysis kept its image, cut texts, the password window ignored Escape, false claims in the printed
   report, two app names.
+- **Evening of 2026-12-23, why brain MRI answers rambled:** the app asked for five sentences, but nothing enforced it.
+  - **Fixed:** the ready-made brain MRI questions and the CT yes/no questions now end at a fixed number of sentences
+    (`short_answer`, `short_answers` in `configs/volume.yaml`). On 40 tuning MRI scans: same tumours and sides, no more false alarms.
+  - **Cause:** our long MRI instructions. Loops in 10 of 12 scans with them, 2 of 12 without; our speed-ups play no part.
+    MedGemma's model card says it was not evaluated on several images or on long chats.
+  - **Kept anyway.** On 20 tumours and 20 healthy brains never used before, asked "Is there a mass lesion?":
+
+    | Instructions | Tumours found | False alarms | Right side named first |
+    |---|---|---|---|
+    | Long (in the app) | 18 of 20 | **0 of 20** | 12 of 20 |
+    | None | 19 of 20 | 1 of 20 | 16 of 20 |
+    | One short safety line instead | 19 of 20 | 3 of 20 | 17 of 20 |
+
+    The rule, fixed before the run, allowed no extra false alarms. Without instructions it also names a diagnosis far more often.
+  - **Still weak:** a typed "Describe the findings" found only 15 of 20 tumours and still loops (the chat stops it and says so),
+    and the first side named is often wrong. Use the ready-made questions in the demo.
+- **Review form for a radiologist:** 30 IU X-rays from the test split with the app's drafts and marks, kept off GitHub. No review yet.
 - **Not checked:** speed on a laptop; a radiologist's or a native speaker's review of the texts and translations.
