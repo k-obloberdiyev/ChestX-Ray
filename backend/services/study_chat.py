@@ -121,6 +121,7 @@ class StudyChat:
         self.prompts = {"CT": load_template(self.cfg["prompt_ct"], drafter.prompt_dir),
                         "MR": load_template(self.cfg["prompt_mr"], drafter.prompt_dir)}
         self.untested_language = xray["untested_language"]
+        self.questions = {q["id"]: q for q in self.cfg["questions"]}  # used by scripts/app_gpu_check.py
 
     def enabled(self) -> bool:
         return bool(self.volume_cfg["enabled"])

@@ -41,6 +41,7 @@ class XrayChat:
         self.terms = read_yaml("hybrid.yaml")["answer_terms"]
         self.prompt = load_template(self.cfg["prompt"], drafter.prompt_dir)
         self.prompt_hash = hashlib.sha256(self.prompt.strip().encode()).hexdigest()
+        self.questions = {q["id"]: q for q in self.cfg["questions"]}  # used by scripts/app_gpu_check.py
 
     def status(self) -> dict:
         s = self.drafter.status()
