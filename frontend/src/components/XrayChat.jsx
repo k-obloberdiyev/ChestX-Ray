@@ -135,6 +135,7 @@ function Answer({ turn, lang, t }) {
   return (
     <div className="max-w-[92%] bg-white rounded-2xl rounded-tl-sm border border-outline-variant/30 shadow-sm p-3.5 text-xs leading-relaxed">
       {!text && turn.state === 'busy' && <p className="text-on-surface-variant animate-pulse">{t.xchat_looking}</p>}
+      {turn.untested && <p className="mb-1 font-semibold text-amber-800">{t.xchat_untested}</p>}
       <p className="whitespace-pre-wrap">{text}</p>
       {turn.translation && (
         <button type="button" onClick={() => setOriginal(!original)} className="mt-1 text-[10px] text-primary underline cursor-pointer">
@@ -196,6 +197,7 @@ export default function XrayChat({ patientId, scanId, hasPrevious, status, onRef
         if (event.type === 'text') update((turn) => ({ answer: turn.answer + event.text }));
         else if (event.type === 'translation') update((turn) => ({ translation: turn.translation + event.text }));
         else if (event.type === 'repeats') update(() => ({ repeats: true }));
+        else if (event.type === 'untested_language') update(() => ({ untested: true }));
         else if (event.type === 'yes_no') update(() => ({ yesNo: event }));
         else if (event.type === 'check') update(() => ({ check: event }));
         else if (event.type === 'error') throw new Error(event.message);

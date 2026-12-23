@@ -405,7 +405,7 @@ def test_cut_off_for_something_else_is_not_used(client, vlm, studies, cutoffs, e
 def test_no_tuned_result_without_a_file_or_for_a_typed_question(client, vlm, studies, cutoffs):
     assert yes_no(events(ready_made(client, studies["ct"], "ct_nodule"))) is None
     cutoffs()
-    assert yes_no(events(ask(client, studies["ct"], text="Is there a lung nodule?"))) is None
+    assert yes_no(events(ask(client, studies["ct"], text="Is there a lung nodule on the left?"))) is None
     assert yes_no(events(ready_made(client, studies["ct"], "ct_describe"))) is None
     assert not vlm.yes_no_calls
 
@@ -527,3 +527,19 @@ def test_the_detector_checks_the_question_it_can_answer(client, vlm, studies, cu
 def test_every_detector_check_belongs_to_a_ready_made_question():
     ready = {(q["modality"], q.get("finding")) for q in STUDY_CHAT.cfg["questions"]}
     assert set(STUDY_CHAT.cfg["detector_checks"].items()) <= ready
+
+
+@pytest.mark.parametrize("typed", ["Bosh miyada hajmli hosila bormi?", "bosh miyada hajmli hosila bormi"])
+def test_a_typed_ready_made_question_reaches_the_model_in_english(client, vlm, studies, typed):
+    """Typed in Uzbek, this question got "The brain appears normal" for a large tumour (2026-12-23)."""
+    evs = events(ask(client, studies["mr"], text=typed))
+    asked = vlm.calls[0]["messages"][-1]["content"][-1]["text"]
+    assert asked.startswith("Is there a mass lesion in the brain?") and "bormi" not in asked
+    assert "untested_language" not in [e["type"] for e in evs]
+
+
+def test_other_typed_uzbek_questions_get_a_warning_before_the_answer(client, vlm, studies):
+    # a side makes it another question, and a brain question is not a ready-made one for a chest CT
+    for study, typed in (("mr", "Chap miyada hajmli hosila bormi?"), ("ct", "Bosh miyada hajmli hosila bormi?")):
+        assert events(ask(client, studies[study], text=typed))[0]["type"] == "untested_language"
+    assert events(ask(client, studies["mr"], text="Is there a cyst?"))[0]["type"] == "text"

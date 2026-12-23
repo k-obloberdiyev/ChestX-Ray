@@ -57,6 +57,32 @@ def build_chat_messages(history: Sequence[dict], images: Sequence[tuple[str, Ima
     return messages
 
 
+def _plain(text: str) -> str:
+    """Letters and digits only: capitals, punctuation and the many ways to type o' and g' do not matter."""
+    return " ".join(re.sub(r"[^\w\s]|_", "", re.sub(r"['\u2018\u2019\u02bb\u02bc`\u00b4]", "", text)).lower().split())
+
+
+def match_questions(history: Sequence[Mapping], questions: Iterable[Mapping]) -> list[Mapping | None]:
+    """The ready-made question of each turn: the one picked (`question_id`), or the one typed word for word in any
+    of its languages. The model then gets its English text. Raises ValueError for an unknown `question_id`.
+
+    Typed in Uzbek, "Is there a mass lesion in the brain?" got "The brain appears normal" for a large tumour that the
+    same question in English found (MedGemma 1.5, 2026-12-23). Only whole matches count: "in the left lung" matters.
+    """
+    questions = list(questions)
+    by_id = {q["id"]: q for q in questions}
+    by_text = {_plain(text): q for q in questions for text in q["text"].values()}
+    if any(turn.get("question_id") and turn["question_id"] not in by_id for turn in history):
+        raise ValueError("unknown ready-made question")
+    return [by_id[turn["question_id"]] if turn.get("question_id")
+            else by_text.get(_plain(turn["text"])) if turn["role"] == "user" else None for turn in history]
+
+
+def is_untested_language(text: str, pattern: str) -> bool:
+    """Is this typed question in a language the model misreads (`untested_language` in configs/chat.yaml)?"""
+    return bool(re.search(pattern, re.sub(r"[\u2018\u2019\u02bb\u02bc`\u00b4]", "'", text), re.IGNORECASE))
+
+
 def yes_no_messages(question: str, image: Image.Image, system_prompt: str) -> list[dict]:
     """One yes/no question about one image, for `yes_probability`. scripts/chat_eval.py and the app both use
     this: a cut-off for P(yes) only holds for the exact wording it was fitted on."""

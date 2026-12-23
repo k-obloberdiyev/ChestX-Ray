@@ -112,6 +112,7 @@ function Answer({ turn, question, nSlices, current, onJump, lang, t }) {
   return (
     <div className="max-w-[92%] bg-white rounded-2xl rounded-tl-sm border border-outline-variant/30 shadow-sm p-3.5 text-xs leading-relaxed">
       {!text && turn.state === 'busy' && <p className="text-on-surface-variant animate-pulse">{t.schat_looking}</p>}
+      {turn.untested && <p className="mb-1 font-semibold text-amber-800">{t.xchat_untested}</p>}
       <p className="whitespace-pre-wrap"><WithSliceLinks text={text} nSlices={nSlices} onJump={onJump} t={t} /></p>
       {turn.translation && (
         <button type="button" onClick={() => setOriginal(!original)} className="mt-1 text-[10px] text-primary underline cursor-pointer">
@@ -176,6 +177,7 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
         if (event.type === 'text') update((turn) => ({ answer: turn.answer + event.text }));
         else if (event.type === 'translation') update((turn) => ({ translation: turn.translation + event.text }));
         else if (event.type === 'repeats') update(() => ({ repeats: true }));
+        else if (event.type === 'untested_language') update(() => ({ untested: true }));
         else if (event.type === 'slices') {
           const indices = [...new Set(event.indices || [])].filter((i) => i >= 0 && i < study.n_slices).sort((a, b) => a - b);
           update(() => ({ slices: indices }));

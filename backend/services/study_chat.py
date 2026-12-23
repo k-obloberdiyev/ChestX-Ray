@@ -20,7 +20,7 @@ import numpy as np
 from backend.config import UPLOAD_DIR
 from backend.services.draft_service import DRAFTER, ROOT, read_yaml
 from backend.services.xray_chat import DIRECT_ANSWER
-from cxr.vlm.chat import answer_events, stop_repeats, translate
+from cxr.vlm.chat import answer_events, is_untested_language, match_questions, stop_repeats, translate
 from cxr.vlm.infer import load_template
 from cxr.vlm.volume_chat import (
     captioned_slices,
@@ -120,7 +120,7 @@ class StudyChat:
         self.thinking, self.translation = xray["thinking_markers"], xray["translation"]
         self.prompts = {"CT": load_template(self.cfg["prompt_ct"], drafter.prompt_dir),
                         "MR": load_template(self.cfg["prompt_mr"], drafter.prompt_dir)}
-        self.questions = {q["id"]: q for q in self.cfg["questions"]}
+        self.untested_language = xray["untested_language"]
 
     def enabled(self) -> bool:
         return bool(self.volume_cfg["enabled"])
@@ -136,10 +136,8 @@ class StudyChat:
         modality = series.modality
         if modality not in self.prompts:
             raise ValueError("Only CT and MR studies can be discussed")
-        asked = [self.questions.get(turn.get("question_id")) for turn in history]
-        for turn, q in zip(history, asked, strict=True):
-            if turn.get("question_id") and (q is None or q["modality"] != modality):
-                raise ValueError("unknown ready-made question")
+        asked = match_questions(history, [q for q in self.cfg["questions"] if q["modality"] == modality])
+        untested = not asked[-1] and is_untested_language(history[-1]["text"], self.untested_language)
         # The doctor reads these in their own language; the model gets the English text.
         history = [{**turn, "text": q["text"]["en"]} if q else turn for turn, q in zip(history, asked, strict=True)]
         if asked[-1] and asked[-1].get("finding") and (short := self.cfg["short_answer"].get(modality)):
@@ -160,11 +158,13 @@ class StudyChat:
             return volume_images(series, n, self.volume_cfg) if flagged else images
 
         checked = findings if yes_no and yes_no[0] == self.cfg["detector_checks"].get(modality) else None
-        return self._events(messages, series, indices, fitted_images, yes_no, checked, flagged, lang)
+        return self._events(messages, series, indices, fitted_images, yes_no, checked, flagged, lang, untested)
 
     def _events(self, messages: list[dict], series: Series, indices: list[int], fitted_images, yes_no,
-                checked: dict | None, flagged: list, lang: str) -> Iterator[dict]:
+                checked: dict | None, flagged: list, lang: str, untested: bool = False) -> Iterator[dict]:
         try:
+            if untested:
+                yield {"type": "untested_language"}  # first: the reader sees the warning before the answer
             pieces = []
             yield from answer_events(self._stream(messages, messages[-1]["content"][-1]["text"]), pieces)
             answer = "".join(pieces).strip()

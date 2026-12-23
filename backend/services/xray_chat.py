@@ -18,7 +18,15 @@ from backend.services.draft_service import DRAFTER, ROOT, read_yaml
 from backend.utils import check_plausible_xray, validate_and_load_image
 from cxr.classifier import predict, to_gray_uint8
 from cxr.hybrid import answer_mentions, check_answer, map_scores
-from cxr.vlm.chat import answer_events, build_chat_messages, stop_repeats, translate, yes_no_messages
+from cxr.vlm.chat import (
+    answer_events,
+    build_chat_messages,
+    is_untested_language,
+    match_questions,
+    stop_repeats,
+    translate,
+    yes_no_messages,
+)
 from cxr.vlm.infer import load_template
 
 logger = logging.getLogger("chest_xray_backend")
@@ -33,7 +41,6 @@ class XrayChat:
         self.terms = read_yaml("hybrid.yaml")["answer_terms"]
         self.prompt = load_template(self.cfg["prompt"], drafter.prompt_dir)
         self.prompt_hash = hashlib.sha256(self.prompt.strip().encode()).hexdigest()
-        self.questions = {q["id"]: q for q in self.cfg["questions"]}
 
     def status(self) -> dict:
         s = self.drafter.status()
@@ -44,9 +51,8 @@ class XrayChat:
 
     def ask(self, image: bytes, prior: bytes | None, history: list[dict], lang: str) -> Iterator[dict]:
         """Validate now (ValueError -> 400), then return the events of the answer."""
-        asked = [self.questions.get(turn.get("question_id")) for turn in history]
-        if any(turn.get("question_id") and not q for turn, q in zip(history, asked, strict=True)):
-            raise ValueError("unknown ready-made question")
+        asked = match_questions(history, self.cfg["questions"])
+        untested = not asked[-1] and is_untested_language(history[-1]["text"], self.cfg["untested_language"])
         # The doctor reads these in their own language; the model was evaluated in English.
         history = [{**turn, "text": q["text"]["en"]} if q else turn for turn, q in zip(history, asked, strict=True)]
         finding = asked[-1].get("finding") if asked[-1] else None
@@ -59,10 +65,13 @@ class XrayChat:
             check_plausible_xray(prior_np)
             images = [("Previous chest X-ray:", prior_img), ("Current chest X-ray:", img)]
         messages = build_chat_messages(history, images, self.prompt, self.cfg["max_turns"])
-        return self._events(messages, img, to_gray_uint8(img_np), finding, lang)
+        return self._events(messages, img, to_gray_uint8(img_np), finding, lang, untested)
 
-    def _events(self, messages: list[dict], img, gray, finding: str | None, lang: str) -> Iterator[dict]:
+    def _events(self, messages: list[dict], img, gray, finding: str | None, lang: str,
+                untested: bool = False) -> Iterator[dict]:
         try:
+            if untested:
+                yield {"type": "untested_language"}  # first: the reader sees the warning before the answer
             pieces = []
             yield from answer_events(self._stream(messages, messages[-1]["content"][-1]["text"]), pieces)
             answer = "".join(pieces).strip()

@@ -305,7 +305,7 @@ def test_cut_off_for_something_else_is_not_used(client, vlm, scans, cutoffs, top
 def test_no_tuned_result_without_a_file_or_for_a_typed_question(client, vlm, scans, cutoffs):
     assert yes_no(events(ready_made(client, scans[0]["scan_id"], "cardiomegaly"))) is None
     cutoffs()
-    assert yes_no(events(ask(client, scans[0]["scan_id"]))) is None
+    assert yes_no(events(ask(client, scans[0]["scan_id"], text="Is this heart big?"))) is None
     assert not vlm.yes_no_calls
 
 
@@ -324,3 +324,23 @@ def test_a_stopped_list_is_reported(client, vlm, scans):
     assert "repeats" in [e["type"] for e in evs] and evs[-1]["type"] == "done"
     vlm.answer = "The heart is enlarged."
     assert "repeats" not in [e["type"] for e in events(ask(client, scans[0]["scan_id"]))]
+
+
+CARDIOMEGALY = next(q["text"] for q in CHAT.cfg["questions"] if q["id"] == "cardiomegaly")
+
+
+@pytest.mark.parametrize("typed", [CARDIOMEGALY["uz"], "yurak  kattalashganmi", CARDIOMEGALY["ru"]])
+def test_a_typed_ready_made_question_reaches_the_model_in_english(client, vlm, scans, cutoffs, typed):
+    cutoffs()
+    evs = events(ask(client, scans[0]["scan_id"], text=typed))
+    asked = vlm.calls[0]["messages"][-1]["content"][-1]["text"]
+    assert asked.startswith("Is the heart enlarged?") and typed not in asked
+    assert yes_no(evs) and "untested_language" not in [e["type"] for e in evs]  # as if it had been picked
+
+
+@pytest.mark.parametrize("typed, warned", [
+    ("Chap o\u2018pkada nima bor?", True), ("Yurak normalmi yoki kattami", True), ("Ўпкада нима бор?", True),
+    ("What is at the lung's edge?", False), ("Is there a semi-solid nodule?", False), ("Где затемнение?", False)])
+def test_other_typed_uzbek_questions_get_a_warning_before_the_answer(client, vlm, scans, typed, warned):
+    evs = events(ask(client, scans[0]["scan_id"], text=typed))
+    assert (evs[0]["type"] == "untested_language") is warned and evs[-1]["type"] == "done"
