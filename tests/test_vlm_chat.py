@@ -173,9 +173,9 @@ def test_stop_repeats_ends_an_answer_that_goes_back_to_the_question(size):
     assert "".join(stop_repeats((p for p in _pieces(opens, size)), asked)) == opens
 
 
-def _cut(text, asked=""):
+def _cut(text, asked="", **limits):
     """(what is shown, whether the reader must be told that the model was stopped)."""
-    stream, shown = stop_repeats((p for p in _pieces(text, 9)), asked), []
+    stream, shown = stop_repeats((p for p in _pieces(text, 9)), asked, **limits), []
     while True:
         try:
             shown.append(next(stream))
@@ -207,6 +207,7 @@ def test_stop_repeats_ends_a_list_of_body_parts_with_one_verdict():
     listed = [f"The {part} appears normal." for part in parts]
     assert _cut("A large mass. " + " ".join(listed)) == ("A large mass. " + " ".join(listed[:6]), True)
     assert _cut(" ".join(listed[:6])) == (" ".join(listed[:6]), False)
+    assert _cut(" ".join(listed), verdicts=3) == (" ".join(listed[:3]), True)
 
 
 @pytest.mark.parametrize("sentence", [  # real brain MRI answers, 2026-12-23
@@ -220,6 +221,14 @@ def test_stop_repeats_ends_a_long_list_with_one_opening(sentence):
 def test_stop_repeats_lets_an_answer_deny_several_findings():
     text = "There is no evidence of a mass. There is no evidence of a bleed. There is no evidence of a shift. There is no evidence of a cyst."
     assert _cut(text) == (text, False)
+
+
+def test_stop_repeats_ends_an_answer_at_its_sentence_limit():
+    """Asked for at most five sentences, the real model wrote fourteen about the demo tumour MRI (2026-12-23)."""
+    text = "A 2.5 cm mass. Midline shift.\n\n1. Oedema. The scalp appears normal. The orbits appear normal."
+    assert _cut(text, sentences=3) == ("A 2.5 cm mass. Midline shift.\n\n1. Oedema.", False)  # "1." is no sentence
+    assert _cut(text, sentences=5) == _cut(text) == (text, False)
+    assert _cut("A mass. A mass. No bleeding.", sentences=2) == ("A mass.", True)  # a loop inside the limit is still told
 
 
 def test_stop_repeats_says_when_the_reader_must_be_told():

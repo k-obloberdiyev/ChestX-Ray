@@ -144,7 +144,7 @@ class StudyChat:
         short = asked[-1] and (self.cfg["short_answers"].get(asked[-1]["id"])
                                or (asked[-1].get("finding") and self.cfg["short_answer"].get(modality)))
         if short:
-            history[-1] = {**history[-1], "text": f"{history[-1]['text']}\n{short}"}
+            history[-1] = {**history[-1], "text": f"{history[-1]['text']}\n{short['text']}"}
         prompt, intro, n = self.prompts[modality], self.cfg["intro"][modality], self.cfg["max_slices"]
         flagged = flagged_items(findings, series.n_slices)
         indices = shown_slices(series, n, [centre for centre, _ in flagged], self.volume_cfg)
@@ -161,15 +161,17 @@ class StudyChat:
             return volume_images(series, n, self.volume_cfg) if flagged else images
 
         checked = findings if yes_no and yes_no[0] == self.cfg["detector_checks"].get(modality) else None
-        return self._events(messages, series, indices, fitted_images, yes_no, checked, flagged, lang, untested)
+        return self._events(messages, series, indices, fitted_images, yes_no, checked, flagged, lang, untested,
+                            short["sentences"] if short else None)
 
     def _events(self, messages: list[dict], series: Series, indices: list[int], fitted_images, yes_no,
-                checked: dict | None, flagged: list, lang: str, untested: bool = False) -> Iterator[dict]:
+                checked: dict | None, flagged: list, lang: str, untested: bool = False,
+                sentences: int | None = None) -> Iterator[dict]:
         try:
             if untested:
                 yield {"type": "untested_language"}  # first: the reader sees the warning before the answer
             pieces = []
-            yield from answer_events(self._stream(messages, messages[-1]["content"][-1]["text"]), pieces)
+            yield from answer_events(self._stream(messages, messages[-1]["content"][-1]["text"], sentences), pieces)
             answer = "".join(pieces).strip()
             if not answer:
                 raise RuntimeError("the model returned an empty answer")
@@ -189,8 +191,9 @@ class StudyChat:
             logger.warning("Study chat failed: %s", type(e).__name__)  # no question or answer text in the log
             yield {"type": "error", "message": str(e) or type(e).__name__}
 
-    def _stream(self, messages: list[dict], asked: str = "") -> Generator[str, None, bool]:
-        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.thinking), asked)
+    def _stream(self, messages: list[dict], asked: str = "", sentences: int | None = None) -> Generator[str, None, bool]:
+        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.thinking), asked,
+                            sentences, self.cfg["max_same_verdict"])
 
     def _cutoff(self, modality: str, finding: str, question: str) -> dict | None:
         path = ROOT / self.cfg["yes_cutoffs"]

@@ -297,6 +297,22 @@ def test_brain_mri_yes_no_questions_ask_for_a_short_answer(client, vlm, studies)
     assert "sentences" not in asked("mr", None, "Is there a mass?") + asked("ct", "ct_nodule") + asked("ct", "ct_describe")
 
 
+def test_brain_mri_answers_end_at_the_length_asked_for(client, vlm, studies):
+    """The model was asked for five sentences and wrote fourteen, with a warning under them (2026-12-23)."""
+    vlm.answer = ("The MRI shows a large mass. There is midline shift. There is hemorrhage. There is edema. The ventricles are "
+                  "compressed. The orbits appear normal. The sinuses appear normal. The scalp appears normal. "
+                  "The calvarium appears normal. The facial bones appear normal.")
+
+    def shown(study, question_id, text="?"):
+        evs = events(ask(client, studies[study], history=[{"role": "user", "text": text, "question_id": question_id}]))
+        return "".join(e["text"] for e in evs if e["type"] == "text").strip(), "repeats" in [e["type"] for e in evs]
+
+    assert shown("mr", "mr_describe") == (vlm.answer.split(" The orbits")[0], False)
+    assert shown("mr", "mr_mass") == ("The MRI shows a large mass. There is midline shift.", False)
+    # No length was asked for: only the list of body parts is ended, and the reader is told.
+    assert shown("mr", None, "Describe it") == shown("ct", "ct_describe") == (vlm.answer.split(" The calvarium")[0], True)
+
+
 def test_unknown_or_other_modality_question_is_refused(client, vlm, studies):
     assert ready_made(client, studies["ct"], "no-such-question").status_code == 400
     assert ready_made(client, studies["ct"], "mr_mass").status_code == 400  # an MRI question about a CT
