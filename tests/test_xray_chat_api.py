@@ -30,7 +30,7 @@ class FakeVLM:
     def stream(self, messages, max_new_tokens, thinking=(), use_adapter=False):
         self.calls.append({"messages": messages, "use_adapter": use_adapter})
         translating = len(messages) == 1
-        for word in ("Перевод." if translating else self.answer).split(" "):
+        for word in ("Сердце увеличено." if translating else self.answer).split(" "):
             yield word + " "
         if self.error:
             raise self.error
@@ -127,7 +127,7 @@ def test_model_gets_the_image_and_question_but_no_patient_details(client, vlm, s
 
 def test_russian_is_translated_after_the_check(client, vlm, scans):
     evs = events(ask(client, scans[0]["scan_id"], lang="ru"))
-    assert joined(evs, "text") == "The heart is enlarged." and joined(evs, "translation") == "Перевод."
+    assert joined(evs, "text") == "The heart is enlarged." and joined(evs, "translation") == "Сердце увеличено."
     kinds = [e["type"] for e in evs]
     assert kinds.index("check") < kinds.index("translation")  # the warning does not wait for the translation
     assert not any(p["type"] == "image" for m in vlm.calls[1]["messages"] for p in m["content"])
