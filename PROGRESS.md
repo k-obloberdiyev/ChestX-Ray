@@ -435,5 +435,21 @@ The user chose to add the CT nodule finder and Raidionics for MRI. Both stay exp
   demo scans, starts MedGemma and shows the app in the notebook. Tested on a Kaggle T4 without the token and with the tiny
   model: about 3 minutes; CT 6-13 s, FLAIR MRI 40-50 s, finders' peak 6.2 GB of GPU memory. Not tested: the window inside
   Colab, and whether the finders and MedGemma fit together on 15 GB. Colab's free plan forbids using mainly a web page.
-- **Not checked:** the real MedGemma inside the CT/MRI pages. `notebooks/kaggle_app_test.ipynb` now does this, but only the
-  user can start it (it needs their HF_TOKEN). Speed on a laptop; a radiologist's or a native speaker's review.
+- **Night of 2026-12-23, the real MedGemma 1.5 on one Kaggle T4** (official Kaggle weights, converted; no token needed):
+  - **Speed:** a T4 only imitates bfloat16. The heavy multiplications now run in float16 and the rest stays in bfloat16
+    (`src/cxr/vlm/fast.py`): the first word about 24 slices after 21-25 s instead of 105-116 s. Encoded slices are kept, so a
+    follow-up starts after 8-15 s. X-ray answers 3-11 s, drafts 9-14 s. Peak 10.7 GB of 15 with everything loaded.
+  - **Same answers:** P(yes) moved by at most 0.06 on 5 scans. The X-ray cut-offs still hold on the 188 validation questions:
+    heart size and opacity unchanged, atelectasis one X-ray different, so `configs/chat_cutoffs.json` stays.
+  - **Invented lists:** MedGemma loops ("a small nodule" on every slice). An answer or draft now ends at the repeat, and the chat
+    says so. On brain MRI, "at most two sentences" kept 18 of 20 tumours and cut lesion statements from 3.5 to 1.4 per answer
+    (tuning scans only). On chest CT no wording helped: without the detector it finds 10 of 20 with 6 false alarms of 20.
+  - **Russian:** the old translation wrote "lung" for liver and "frontal" for parietal. Now sentence by sentence with a glossary; a
+    sentence that lost a term, side, size, number or negation stays in English (about 1 in 4). It catches many mistakes, not all.
+  - **Drafts:** "IMPRESSION:" in the middle of a line left the Impression empty; fixed.
+  - **Still wrong sometimes:** it named only the wrong side for 3 of 18 tumours, and missed a left pneumothorax (the classifier
+    flagged the conflict).
+- **App checked page by page** in a real browser (3 languages, laptop and phone width). Fixed: demo patients had black pictures
+  and invented scores, a failed analysis kept its image, cut texts, the password window ignored Escape, false claims in the printed
+  report, two app names.
+- **Not checked:** speed on a laptop; a radiologist's or a native speaker's review of the texts and translations.
