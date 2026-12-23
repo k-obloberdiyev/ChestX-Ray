@@ -164,12 +164,16 @@ PLACE = re.compile(r"\d+(?:[.,]\d+)?|\b(?:left|right|upper|lower|middle|mid|lung
 # on the pons". Sentences that deny something are left out: "There is no evidence of ..." is a normal way to list.
 LISTED = re.compile(r"there (?:is|are) (?:also )?(?!no |not )(.+)", re.IGNORECASE | re.DOTALL)
 LISTED_WORDS = 3
+# "The fingers appear normal. The nails appear normal.": one verdict for every body part, seen or not. A real report also
+# lists normal organs, so more of these may pass than of a finding.
+VERDICT = re.compile(r"the .+? (?:is|are|appears?|looks?) (.+)", re.IGNORECASE | re.DOTALL)
+MAX_FINDING, MAX_VERDICT = 2, 6
 
 
 def stop_repeats(pieces: Generator[str], asked: str = "") -> Generator[str, None, bool]:
     """Pass an answer on sentence by sentence and end it before a sentence it already contains, before the third one
-    that lists one finding in another place or with other numbers, or before it goes back to the question (`asked`: the text the model
-    was sent last). Returns True if the model was stopped for repeating itself: the reader has to know.
+    that lists one finding in another place or with other numbers, before the seventh body part with the same verdict,
+    or before it goes back to the question (`asked`: the text the model was sent last). Returns True if the model was stopped for repeating itself: the reader has to know.
 
     Greedy decoding can fall into a loop: on a real tumour MRI MedGemma 1.5 repeated the same four invented lesions
     until its token limit, on a chest CT it listed "a small nodule" in every lobe, and on another MRI "significant mass
@@ -187,8 +191,13 @@ def stop_repeats(pieces: Generator[str], asked: str = "") -> Generator[str, None
             words = ["there", *re.findall(r"\w+", PLACE.sub("", listed[1]).lower())[:LISTED_WORDS]]
         return "".join(words)
 
+    def verdict(sentence: str) -> str:
+        found = VERDICT.match(sentence)
+        return "verdict " + " ".join(re.findall(r"\w+", found[1].lower())) if found else ""
+
     def repeats(sentence: str) -> bool:
-        return sentence in said or (bool(kind(sentence)) and kinds[kind(sentence)] >= 2)
+        return (sentence in said or (bool(kind(sentence)) and kinds[kind(sentence)] >= MAX_FINDING)
+                or (bool(verdict(sentence)) and kinds[verdict(sentence)] >= MAX_VERDICT))
 
     with contextlib.closing(pieces):
         for piece in pieces:
@@ -203,7 +212,7 @@ def stop_repeats(pieces: Generator[str], asked: str = "") -> Generator[str, None
                     said.clear()
                     kinds.clear()
                 said.add(sentence.strip())
-                kinds[kind(sentence)] += 1
+                kinds.update({kind(sentence), verdict(sentence)})
                 yield sentence
     if repeats(buf.strip()):
         return True

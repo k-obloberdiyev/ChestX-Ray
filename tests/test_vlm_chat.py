@@ -201,6 +201,14 @@ def test_stop_repeats_ends_a_finding_listed_for_every_part_of_the_brain():
     assert _cut(said + more) == (said, True)
 
 
+def test_stop_repeats_ends_a_list_of_body_parts_with_one_verdict():
+    """A real brain MRI answer went on to the fingers, the nails and the heart (2026-12-23)."""
+    parts = ["brainstem", "orbits", "sinuses", "calvarium", "scalp", "cervical spine", "pelvis", "fingers", "nails"]
+    listed = [f"The {part} appears normal." for part in parts]
+    assert _cut("A large mass. " + " ".join(listed)) == ("A large mass. " + " ".join(listed[:6]), True)
+    assert _cut(" ".join(listed[:6])) == (" ".join(listed[:6]), False)
+
+
 def test_stop_repeats_lets_an_answer_deny_several_findings():
     text = "There is no evidence of a mass. There is no evidence of a bleed. There is no evidence of a shift. There is no evidence of a cyst."
     assert _cut(text) == (text, False)
