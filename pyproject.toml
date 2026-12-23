@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "avicennax"
 version = "0.2.0"
-description = "AvicennaX: chest X-ray drafting aid (DenseNet-121 classifier + MedGemma report drafts). Research only, not for clinical use."
+description = "AvicennaX: reading assistant for X-ray, CT and MRI. Research only, not for clinical use."
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "torch>=2.0.0",

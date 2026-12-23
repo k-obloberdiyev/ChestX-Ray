@@ -1,11 +1,17 @@
-# AvicennaX AI: reading assistant for chest X-rays, with experimental CT and MRI (research prototype)
+# AvicennaX AI: reading assistant for X-ray, CT and MRI (research prototype)
 
-[![CI](https://github.com/k-obloberdiyev/ChestX-Ray/actions/workflows/ci.yml/badge.svg)](https://github.com/k-obloberdiyev/ChestX-Ray/actions/workflows/ci.yml)
+[![CI](https://github.com/k-obloberdiyev/AvicennaX/actions/workflows/ci.yml/badge.svg)](https://github.com/k-obloberdiyev/AvicennaX/actions/workflows/ci.yml)
 
-A web app that shows a radiologist what a public chest X-ray model sees in an image: scores for 18 findings,
-a Grad-CAM heatmap, and a report for the doctor to check and approve. It also opens chest CT and brain MRI (experimental) and
-marks places to look at. Built with **FastAPI**, **PyTorch**,
-**TorchXRayVision**, **React** and **SQLite**. The interface is in Uzbek, Russian and English.
+A web app that gives a radiologist a second look at a scan. The interface is in Uzbek, Russian and English.
+
+| Scan | What the app does |
+|---|---|
+| **Chest X-ray** | Scores 18 findings, shows a heatmap for each, drafts a report and answers questions about the image |
+| **Chest CT** (experimental) | Marks places that may be lung nodules and answers questions about the slices |
+| **Brain MRI** (experimental) | Marks places that may be a tumour, on FLAIR scans only, and answers questions about the slices |
+
+Drafts and answers come from MedGemma 1.5, which needs a GPU; everything else also runs without one.
+Built with **FastAPI**, **PyTorch**, **TorchXRayVision**, **MONAI**, **React** and **SQLite**.
 
 > [!WARNING]
 > **Research prototype, not for clinical use.** It has not been clinically validated and is not a medical device.
@@ -43,8 +49,8 @@ You need **Python 3.11** (not 3.12 or newer) and Git. Node.js is only needed to 
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/k-obloberdiyev/ChestX-Ray.git
-cd ChestX-Ray
+git clone https://github.com/k-obloberdiyev/AvicennaX.git
+cd AvicennaX
 ```
 
 ### 2. Create and activate a virtual environment
@@ -171,7 +177,8 @@ A mark is not a diagnosis, and no mark does not mean the scan is normal.
 
 ## 🔬 Draft-Report Research Pipeline (MedGemma + consistency check)
 
-A research extension: MedGemma 1.5 4B, fine-tuned with LoRA, drafts **Findings + Impression**.
+A research extension: MedGemma 1.5 4B drafts **Findings + Impression**. The app uses the model as Google published it;
+the code to fine-tune it with LoRA is ready, but **no fine-tuned model has been trained yet**.
 It compares the current X-ray with the prior study when one is given. The DenseNet classifier
 runs independently and flags any finding where it and the draft disagree. **Every output is a
 draft for a radiologist to edit, never a diagnosis.** Status and next steps are in
@@ -183,7 +190,7 @@ draft for a radiologist to edit, never a diagnosis.** Status and next steps are 
 current X-ray ─┬─> DenseNet-121 (torchxrayvision) ─> 18 scores ─> Grad-CAM
 prior X-ray ───┤                       │ 11 shared labels, thresholds fitted on validation
 prior report ──┤                       v
-indication ────┴─> MedGemma 1.5 4B + LoRA ─> draft ─> CheXbert labels ─> consistency flags
+indication ────┴─> MedGemma 1.5 4B ─> draft ─> CheXbert labels ─> consistency flags
                    (optional zero-shot pass for boxes)
 ```
 
@@ -192,7 +199,8 @@ indication ────┴─> MedGemma 1.5 4B + LoRA ─> draft ─> CheXbert l
 | `src/cxr/classifier` | DenseNet prediction and Grad-CAM, with torchxrayvision's exact preprocessing |
 | `src/cxr/data` | MIMIC-CXR / IU X-ray JSONL: report sections, frontal view, prior study |
 | `src/cxr/eval` | CheXbert F1, RadGraph F1, BLEU-4, ROUGE-L; one row per run in `results/experiments.csv` |
-| `src/cxr/vlm` | Prompts, batched inference, QLoRA training with checkpoint selection by CheXbert F1 |
+| `src/cxr/vlm` | Prompts, inference, chat; QLoRA training with checkpoint selection by CheXbert F1 (not run yet) |
+| `src/cxr/volume` | CT and MRI: reading a series, the nodule detector and the tumour segmentation |
 | `src/cxr/hybrid` | Label mapping, Youden thresholds, disagreement flags, classifier hint for the prompt |
 | `backend/services/draft_service.py`, `DraftView.jsx` | The "Draft report" page in the app |
 
@@ -270,8 +278,8 @@ AVICENNA_VLM_URL=http://127.0.0.1:8001 uvicorn main:app
   name. Nodules, masses, devices and the like are not checked.
 - **The model has never been taught to draw boxes.** MIMIC has no box labels, so boxes come from a
   zero-shot pass and are unverified.
-- **Data shift.** The fine-tuning data comes from MIMIC (one US hospital, mostly ICU and ED). The
-  public review set is IU X-ray, a different population.
+- **Data shift.** Fine-tuning would use MIMIC (one US hospital, mostly ICU and ED). The public test and
+  review set is IU X-ray, a different population. Neither is from Uzbekistan.
 - **IU X-ray has no study dates**, so the review set cannot test prior comparison.
 - **Review size.** Fifty to one hundred cases with one reviewer give wide confidence intervals.
 
@@ -310,7 +318,7 @@ GitHub runs the same checks, and a frontend build, on every push and for pull re
 > [!IMPORTANT]
 > **This software is an AI-assisted research and decision-support tool, not an autonomous diagnostic system.**
 >
-> 1. Outputs are raw model prediction scores only and must **not** be interpreted as definitive clinical diagnoses.
+> 1. Scores, marks, draft reports and chat answers are model output and must **not** be read as diagnoses. MedGemma can miss findings, invent them or name the wrong side.
 > 2. The system does **not** replace expert clinical judgement by a licensed physician or radiologist.
 > 3. Grad-CAM visual heatmaps highlight features influencing model predictions; they do **not** serve as sole clinical proof of disease localization.
 > 4. **Flagging cutoffs.** A finding is flagged only when its score reaches **0.5**, the model's own documented operating point (TorchXRayVision calibrates every output so that 0.5 means "finding present"). The review-priority cutoffs (`HIGH_THRESHOLD` 0.60, `CRITICAL_THRESHOLD` 0.75 and `HIGH_RISK_FINDINGS` in `backend/config/__init__.py`) are **placeholders that have not been clinically validated**. A radiologist must set and approve them, ideally after checking them against locally labelled X-rays, before the system is used with patients.
@@ -332,6 +340,10 @@ GitHub runs the same checks, and a frontend build, on every push and for pull re
 | Environment variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `AVICENNA_DB_PATH` | `chest_xray.db` in the project root | SQLite database file |
-| `AVICENNA_UPLOAD_DIR` | `uploads/` in the project root | Uploaded X-rays and heatmaps |
+| `AVICENNA_UPLOAD_DIR` | `uploads/` in the project root | Uploaded scans and heatmaps |
+| `AVICENNA_VLM` | off | `1` loads MedGemma for draft reports and chat |
+| `AVICENNA_VLM_URL` | none | Address of `scripts/serve_vlm.py` when the model runs on another machine |
+| `AVICENNA_VLM_MODEL` | `model_id` in `configs/vlm.yaml` | Another model name or a local folder |
+| `AVICENNA_MODELS_DIR` | set in `configs/volume.yaml` | Folder with the CT and MRI detectors |
 
-The test suite sets both to a temporary folder, so `pytest` never touches your real data.
+The test suite sets the first two to a temporary folder, so `pytest` never touches your real data.

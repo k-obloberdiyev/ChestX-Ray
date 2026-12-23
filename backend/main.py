@@ -61,11 +61,9 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="AvicennaX AI server (research prototype)",
     description=(
-        "Backend Chest X-ray analysis service powered by TorchXRayVision DenseNet-121 (res224-all) "
-        "and Grad-CAM visualization, with full web application integration.\n\n"
-        "**Strict Clinical Safety Note**: Outputs raw model scores only. No arbitrary disease thresholds, "
-        "positive/negative labels, or autonomous diagnostic decisions are provided. All outputs require "
-        "interpretation by qualified medical professionals."
+        "Reading assistant for X-ray, CT and MRI: chest X-ray scores and heatmaps (TorchXRayVision DenseNet-121), "
+        "marks on chest CT and brain MRI (experimental), draft reports and chat (MedGemma 1.5).\n\n"
+        "**Research only, not for clinical use.** Every output is a draft for a radiologist, never a diagnosis."
     ),
     version="1.0.0",
     lifespan=lifespan,
