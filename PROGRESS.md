@@ -468,5 +468,9 @@ The user chose to add the CT nodule finder and Raidionics for MRI. Both stay exp
     The rule, fixed before the run, allowed no extra false alarms. Without instructions it also names a diagnosis far more often.
   - **Still weak:** a typed "Describe the findings" found only 15 of 20 tumours and still loops (the chat stops it and says so),
     and the first side named is often wrong. Use the ready-made questions in the demo.
+- **Draft reports scored on IU X-ray** (500 seeded test studies, zero-shot, Kaggle; tables in README.md): CheXbert micro-5 0.49, or 0.51
+  with the classifier hint, against 0.00 for one fixed normal report. RadGraph and ROUGE-L do not beat that control (0.33 against 0.36).
+  Flags with cut-offs fitted on validation: precision 16%, half of the draft errors caught. Some fitted cut-offs are near 0
+  (pneumonia 0.01), so they are not used in the app, which keeps 0.5.
 - **Review form for a radiologist:** 30 IU X-rays from the test split with the app's drafts and marks, kept off GitHub. No review yet.
 - **Not checked:** speed on a laptop; a radiologist's or a native speaker's review of the texts and translations.

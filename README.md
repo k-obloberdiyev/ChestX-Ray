@@ -275,26 +275,36 @@ AVICENNA_VLM_URL=http://127.0.0.1:8001 uvicorn main:app
 - Answers are in English and Russian. MedGemma 1.5's Uzbek was not reliable enough to show.
 - To test the link without a GPU: `python scripts/serve_vlm.py --debug` (tiny random model, nonsense text).
 
-### Results (MIMIC-CXR test split, 500 seeded studies; to be filled in)
+### Results (IU X-ray, public, our seeded test split)
+
+MedGemma 1.5 as published, 500 X-rays, scored against the radiologists' reports. Higher is better, 1.0 is perfect.
 
 | Run | CheXbert F1 micro-14 | CheXbert F1 micro-5 | RadGraph F1 (partial) | BLEU-4 | ROUGE-L |
 |---|---|---|---|---|---|
-| zero-shot, current only | – | – | – | – | – |
-| zero-shot, with prior | – | – | – | – | – |
-| zero-shot, prior + classifier hint | – | – | – | – | – |
-| LoRA fine-tuned, with prior | – | – | – | – | – |
+| Image only | 0.481 | 0.492 | 0.329 | 0.125 | 0.294 |
+| Image + classifier hint | 0.490 | 0.515 | 0.339 | 0.137 | 0.304 |
+| Control: the same "normal" report for every X-ray | 0.326 | 0.000 | 0.360 | 0.125 | 0.320 |
 
-| Consistency flags (fine-tuned drafts) | Value |
+- **The drafts find real disease, the control finds none** (micro-5: five common findings). By finding: effusion 0.58, enlarged heart 0.54,
+  atelectasis 0.43, but consolidation 0.17 and fracture 0.09.
+- **Wording scores do not separate them:** most reports here are nearly normal, so a fixed normal report scores as well or better on
+  RadGraph, BLEU-4 and ROUGE-L. The drafts need a radiologist's edit.
+- The hint's gain is small, and the classifier behind it saw this dataset in training.
+
+| Consistency flags (image-only drafts, cut-offs fitted on the validation split) | Value |
 |---|---|
-| Studies flagged | – |
-| Flag precision (the reference sides with the classifier) | – |
-| Draft errors caught (error recall) | – |
+| Studies flagged | 334 of 500 |
+| Flag precision (the reference sides with the classifier) | 16% |
+| Draft errors caught (error recall) | 50% |
 
-| Radiologist review (IU X-ray, n = –) | Zero-shot | Fine-tuned |
-|---|---|---|
-| Mean overall rating (1-5) | – | – |
-| Acceptable with trivial or no edits | – | – |
-| Significant errors per report | – | – |
+With these cut-offs most flags are false alarms. The app uses 0.5 for every finding until cut-offs are fitted; its flags were not measured here.
+
+| Yes/no questions about an X-ray (IU X-ray, 20 with and 20 without each finding) | AUC (0.5 = guessing) |
+|---|---|
+| MedGemma 1.5 | 0.78 |
+| DenseNet-121 (saw this dataset in training, so flattering) | 0.85 |
+
+**Not done yet:** fine-tuning, scores on MIMIC-CXR, comparison with a prior X-ray (IU X-ray has none), and a radiologist's review.
 
 ### Limitations
 - **Not validated for clinical use.** Research prototype; the thresholds and flags have not been
