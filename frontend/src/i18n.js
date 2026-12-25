@@ -62,11 +62,6 @@ export const translations = {
     up_retry: "Qayta urinish",
     up_need_age: "Yoshni 0 dan 130 gacha kiriting.",
     up_scans: "rentgen",
-    proto_name: "Bayonnomalar yordamchisi",
-    proto_status: "Matn qidiruvi, tibbiy maslahat emas",
-    proto_greeting: "Assalomu alaykum! Men klinik bayonnomalar matnidan javob qidiraman. Rentgen suratini ko'rmayman va xato qilishim mumkin: dori va dozalarni rasmiy bayonnoma bo'yicha tekshiring.",
-    proto_you: "Shifokor",
-    proto_failed: "Javob olinmadi. Savolingiz saqlandi, qayta yuboring.",
     // Draft
     draft_copied: "Nusxalandi",
     draft_copy_failed: "Nusxalab bo'lmadi",
@@ -108,7 +103,7 @@ export const translations = {
     pr_token_title: "Tokenlar bo'yicha",
     pr_token_for: "Kichik klinikalar va diagnostika markazlari",
     pr_token_note: "Foydalanishga qarab",
-    pr_token_features: ["Rentgen tahlili qoralamasi (AI)", "Rentgenlar arxivi", "Sodda tildagi xulosa", "Bayonnomalardan qidiruv"],
+    pr_token_features: ["Rentgen tahlili qoralamasi (AI)", "Rentgenlar arxivi", "Sodda tildagi xulosa", "Rentgen haqida savol-javob (qoralama)"],
     pr_saas_title: "Oylik obuna",
     pr_saas_for: "Klinikalar va shifoxona bo'limlari",
     pr_saas_note: "Tahlillar soni cheklanmagan",
@@ -126,7 +121,7 @@ export const translations = {
     // Guide
     gd_title: "Platformadan foydalanish yo'riqnomasi",
     gd_subtitle: "Rentgenni yuklashdan hisobotgacha to'rt qadam",
-    gd_steps: [["Rentgenni yuklash", "Asosiy panelga ko'krak rentgenini tashlang yoki fayl tanlang (PNG, JPG, DICOM yoki PDF).", "Yangi bemor ma'lumotlarini kiriting yoki ro'yxatdan mavjud bemorni tanlang."], ["AI tahlili va Grad-CAM", "DenseNet-121 modeli 18 ta patologiya belgisini baholaydi. Baho ehtimollik emas; 0.5 va undan yuqori baho AI belgisi sifatida ko'rsatiladi.", "Grad-CAM xaritasi model qayerga qaraganini ko'rsatadi, kasallik chegarasini emas. Qatlam shaffofligini o'zgartirish mumkin."], ["Savol berish", "Natija sahifasidagi rentgen suhbati suratni ko'radi va savolga qoralama javob beradi (model ulangan bo'lsa). Bayonnomalar yordamchisi esa faqat klinik bayonnomalardan qidiradi.", "Javoblar yordamchi ma'lumot. Har qanday dori va dozani shifokor rasmiy bayonnoma bo'yicha tekshirishi shart."], ["Ko'rib chiqish va chop etish", "Shifokor rentgenni ko'rib, AI natijasini tasdiqlaydi yoki rad etib, to'g'ri tashxisni kiritadi.", "Shifokor ismi va vaqti yoziladi (bu yuridik elektron imzo emas). Hisobotni chop etish mumkin."]],
+    gd_steps: [["Rentgenni yuklash", "Asosiy panelga ko'krak rentgenini tashlang yoki fayl tanlang (PNG, JPG, DICOM yoki PDF).", "Yangi bemor ma'lumotlarini kiriting yoki ro'yxatdan mavjud bemorni tanlang."], ["AI tahlili va Grad-CAM", "DenseNet-121 modeli 18 ta patologiya belgisini baholaydi. Baho ehtimollik emas; 0.5 va undan yuqori baho AI belgisi sifatida ko'rsatiladi.", "Grad-CAM xaritasi model qayerga qaraganini ko'rsatadi, kasallik chegarasini emas. Qatlam shaffofligini o'zgartirish mumkin."], ["Savol berish", "Natija sahifasidagi rentgen suhbati suratni ko'radi va savolga qoralama javob beradi (model ulangan bo'lsa). Tayyor savollardan foydalaning: ular sinovdan o'tgan.", "Javoblar yordamchi ma'lumot. Ilova dori yoki doza tavsiya qilmaydi."], ["Ko'rib chiqish va chop etish", "Shifokor rentgenni ko'rib, AI natijasini tasdiqlaydi yoki rad etib, to'g'ri tashxisni kiritadi.", "Shifokor ismi va vaqti yoziladi (bu yuridik elektron imzo emas). Hisobotni chop etish mumkin."]],
     gd_data_title: "Ma'lumotlar xavfsizligi",
     gd_data_text: "Ma'lumotlar shu klinika serverida saqlanadi. Haqiqiy bemorlar bilan ishlashdan oldin HTTPS va disk shifrlashini sozlang.",
 
@@ -142,9 +137,7 @@ export const translations = {
 
     // Draft report (research)
     xchat_tab_xray: "Rentgen",
-    xchat_tab_protocol: "Bayonnomalar",
     xchat_banner: "AI qoralamasi, tashxis emas. Suratda o'zingiz tekshiring.",
-    xchat_protocol_banner: "Bu yordamchi rentgen suratini ko'rmaydi.",
     xchat_intro: "Suratda nima ko'rinayotganini so'rang. Model rasmga qarab javob beradi va xato qilishi mumkin: javobni suratga solishtiring.",
     xchat_english_only: "Rentgen javoblari hozircha faqat ingliz tilida: modelning o'zbekcha javoblari ishonchli emas.",
     xchat_no_scan: "Bu bemorda hali rentgen surati yo'q.",
@@ -256,7 +249,6 @@ export const translations = {
 
     // Modals & Chat
     modal_register_title: "Yangi bemorni ro'yxatdan o'tkazish",
-    chat_placeholder: "Simptom yoki savol yozing...",
     btn_send: "Yuborish",
 
     // Quick Prompts
@@ -296,7 +288,8 @@ export const translations = {
       HIGH: "AI natijasi tasdiqlanmagan. Shifokor ko'rigi navbatda ustuvor bo'lishi tavsiya etiladi.",
       MODERATE: "AI natijasi tasdiqlanmagan. Rentgenogramma odatiy navbatda shifokor tomonidan ko'rib chiqilsin.",
     },
-    rv_ai_flag: (name, pct) => `AI belgisi: ${name} (model bahosi ${pct}%)`,
+    rv_ai_flag: (name) => `AI belgisi: ${name}`,
+    rv_no_tb: "Sil (tuberkulyoz) tekshirilmaydi: bu AI silni topa olmaydi va inkor qilmaydi.",
     rv_needs_doctor: "Shifokor tasdiqlashi shart",
     rv_no_flag: "AI belgisi yo'q",
     rv_no_flag_title: "Model hech bir patologiyani ishonch chegarasidan yuqori aniqlamadi",
@@ -365,7 +358,6 @@ export const translations = {
     av_load_error: "Arxivni yuklab bo'lmadi. \"Yangilash\" tugmasini bosing.",
     av_empty: "Hech qanday rentgen yozuvi topilmadi.",
     av_finding: "Natija",
-    av_score: "Model bahosi",
     av_view: "Tez ko'rish",
     av_open: "Natijani ochish",
     av_open_error: "Natijani ochib bo'lmadi. Qayta urinib ko'ring.",
@@ -476,14 +468,6 @@ export const translations = {
     schat_remote_title: "KT/MRT kesimlari boshqa kompyuterga yuboriladi",
     schat_remote_text: "Model uzoqdagi GPU kompyuterida ishlaydi. Bu tekshiruvning {k} tagacha kesimi va savolingiz u yerga yuboriladi, ism va bemor raqami yuborilmaydi. Lekin tasvir ustiga yozilgan matn (masalan, ism) u bilan birga ketadi.",
 
-    quick_prompts_title: "Tezkor savollar:",
-    quick_prompts: [
-      "💊 SOO'K dori vositalari va dozalari",
-      "🚨 SOO'K: statsionarga yotqizish mezonlari",
-      "🫁 SOO'K: mMRC va CAT shkalalari bo'yicha guruhlash",
-      "🩺 SOO'K xurujida birinchi yordam va antibakterial terapiya",
-      "💉 SOO'K: gripp va pnevmokokka qarshi emlash"
-    ]
   },
 
   ru: {
@@ -545,11 +529,6 @@ export const translations = {
     up_retry: "Повторить",
     up_need_age: "Укажите возраст от 0 до 130.",
     up_scans: "снимков",
-    proto_name: "Помощник по протоколам",
-    proto_status: "Поиск по тексту, не медицинская консультация",
-    proto_greeting: "Здравствуйте! Я ищу ответы в тексте клинических протоколов. Снимки я не вижу и могу ошибаться: сверяйте препараты и дозы с официальным протоколом.",
-    proto_you: "Врач",
-    proto_failed: "Ответ не получен. Ваш вопрос сохранён, отправьте его ещё раз.",
     // Draft
     draft_copied: "Скопировано",
     draft_copy_failed: "Не удалось скопировать",
@@ -591,7 +570,7 @@ export const translations = {
     pr_token_title: "По токенам",
     pr_token_for: "Небольшие клиники и диагностические центры",
     pr_token_note: "По факту использования",
-    pr_token_features: ["Черновой анализ снимка (ИИ)", "Архив снимков", "Заключение простым языком", "Поиск по протоколам"],
+    pr_token_features: ["Черновой анализ снимка (ИИ)", "Архив снимков", "Заключение простым языком", "Вопросы по снимку (черновые ответы)"],
     pr_saas_title: "Месячная подписка",
     pr_saas_for: "Клиники и отделения больниц",
     pr_saas_note: "Без ограничения числа анализов",
@@ -609,7 +588,7 @@ export const translations = {
     // Guide
     gd_title: "Как пользоваться платформой",
     gd_subtitle: "Четыре шага от загрузки снимка до отчёта",
-    gd_steps: [["Загрузка снимка", "Перетащите рентген грудной клетки на главную панель или выберите файл (PNG, JPG, DICOM или PDF).", "Введите данные нового пациента или выберите существующего из списка."], ["Анализ ИИ и Grad-CAM", "Модель DenseNet-121 оценивает 18 патологий. Оценка - не вероятность; значения от 0,5 показываются как находка ИИ.", "Карта Grad-CAM показывает, куда смотрела модель, а не границы болезни. Прозрачность слоя можно менять."], ["Вопросы", "Чат на странице результата видит снимок и даёт черновой ответ (если модель подключена). Помощник по протоколам ищет только в клинических протоколах.", "Ответы носят справочный характер. Любой препарат и дозу врач обязан сверить с официальным протоколом."], ["Проверка и печать", "Врач смотрит снимок и подтверждает результат ИИ либо отклоняет его и вводит верный диагноз.", "Записываются имя врача и время (это не юридическая электронная подпись). Отчёт можно распечатать."]],
+    gd_steps: [["Загрузка снимка", "Перетащите рентген грудной клетки на главную панель или выберите файл (PNG, JPG, DICOM или PDF).", "Введите данные нового пациента или выберите существующего из списка."], ["Анализ ИИ и Grad-CAM", "Модель DenseNet-121 оценивает 18 патологий. Оценка - не вероятность; значения от 0,5 показываются как находка ИИ.", "Карта Grad-CAM показывает, куда смотрела модель, а не границы болезни. Прозрачность слоя можно менять."], ["Вопросы", "Чат на странице результата видит снимок и даёт черновой ответ (если модель подключена). Пользуйтесь готовыми вопросами: они проверены.", "Ответы носят справочный характер. Приложение не рекомендует препараты и дозы."], ["Проверка и печать", "Врач смотрит снимок и подтверждает результат ИИ либо отклоняет его и вводит верный диагноз.", "Записываются имя врача и время (это не юридическая электронная подпись). Отчёт можно распечатать."]],
     gd_data_title: "Безопасность данных",
     gd_data_text: "Данные хранятся на сервере клиники. Перед работой с реальными пациентами настройте HTTPS и шифрование диска.",
 
@@ -625,9 +604,7 @@ export const translations = {
 
     // Draft report (research)
     xchat_tab_xray: "Снимок",
-    xchat_tab_protocol: "Протоколы",
     xchat_banner: "Черновик ИИ, не диагноз. Проверьте по снимку.",
-    xchat_protocol_banner: "Этот помощник не видит снимок.",
     xchat_intro: "Спросите, что видно на снимке. Модель смотрит на изображение и может ошибиться: сверяйте ответ со снимком.",
     xchat_english_only: "Ответы по снимку пока только на английском.",
     xchat_no_scan: "У этого пациента ещё нет снимка.",
@@ -739,7 +716,6 @@ export const translations = {
 
     // Modals & Chat
     modal_register_title: "Регистрация нового пациента",
-    chat_placeholder: "Введите симптом или вопрос...",
     btn_send: "Отправить",
 
     // Quick Prompts
@@ -790,7 +766,8 @@ export const translations = {
       HIGH: "Результат ИИ не подтверждён. Рекомендуется осмотреть снимок в приоритетном порядке.",
       MODERATE: "Результат ИИ не подтверждён. Снимок осматривается врачом в обычной очереди.",
     },
-    rv_ai_flag: (name, pct) => `Отметка ИИ: ${name} (оценка модели ${pct}%)`,
+    rv_ai_flag: (name) => `Отметка ИИ: ${name}`,
+    rv_no_tb: "Туберкулёз не проверяется: этот ИИ не выявляет и не исключает его.",
     rv_needs_doctor: "Требуется подтверждение врача",
     rv_no_flag: "Нет отметок ИИ",
     rv_no_flag_title: "Ни одна патология не превысила порог модели",
@@ -859,7 +836,6 @@ export const translations = {
     av_load_error: "Не удалось загрузить архив. Нажмите «Обновить».",
     av_empty: "Записей не найдено.",
     av_finding: "Результат",
-    av_score: "Оценка модели",
     av_view: "Быстрый просмотр",
     av_open: "Открыть результат",
     av_open_error: "Не удалось открыть результат. Попробуйте ещё раз.",
@@ -970,14 +946,6 @@ export const translations = {
     schat_remote_title: "Срезы КТ/МРТ отправляются на другой компьютер",
     schat_remote_text: "Модель работает на удалённом GPU. Туда отправляются до {k} срезов этого исследования и ваш вопрос, без имени и ID пациента. Текст, впечатанный в изображения (например, имя), уходит вместе с ними.",
 
-    quick_prompts_title: "Частые вопросы:",
-    quick_prompts: [
-      "💊 Препараты и дозировки при ХОБЛ",
-      "🚨 ХОБЛ: критерии госпитализации",
-      "🫁 ХОБЛ: шкалы mMRC, CAT и GOLD A-B-E",
-      "🩺 Обострение ХОБЛ: первая помощь и антибиотики",
-      "💉 ХОБЛ: вакцинация от гриппа и пневмококка"
-    ]
   },
 
   en: {
@@ -1039,11 +1007,6 @@ export const translations = {
     up_retry: "Try again",
     up_need_age: "Enter an age from 0 to 130.",
     up_scans: "X-rays",
-    proto_name: "Protocol assistant",
-    proto_status: "Text lookup, not medical advice",
-    proto_greeting: "Hello! I look up answers in the text of clinical protocols. I do not see X-rays and I can be wrong: check drugs and doses against the official protocol.",
-    proto_you: "Physician",
-    proto_failed: "No answer arrived. Your question is kept, send it again.",
     // Draft
     draft_copied: "Copied",
     draft_copy_failed: "Could not copy",
@@ -1085,7 +1048,7 @@ export const translations = {
     pr_token_title: "Pay per token",
     pr_token_for: "Small clinics and diagnostic centres",
     pr_token_note: "Based on use",
-    pr_token_features: ["Draft X-ray analysis (AI)", "X-ray archive", "Plain-language summary", "Protocol lookup"],
+    pr_token_features: ["Draft X-ray analysis (AI)", "X-ray archive", "Plain-language summary", "Questions about the X-ray (draft answers)"],
     pr_saas_title: "Monthly subscription",
     pr_saas_for: "Clinics and hospital departments",
     pr_saas_note: "No limit on analyses",
@@ -1103,7 +1066,7 @@ export const translations = {
     // Guide
     gd_title: "How to use the platform",
     gd_subtitle: "Four steps from upload to report",
-    gd_steps: [["Upload the X-ray", "Drop a chest X-ray on the dashboard or choose a file (PNG, JPG, DICOM or PDF).", "Enter the new patient's details or select an existing patient from the list."], ["AI analysis and Grad-CAM", "The DenseNet-121 model scores 18 pathologies. A score is not a probability; scores of 0.5 and above are shown as an AI finding.", "The Grad-CAM map shows where the model looked, not the outline of a disease. You can change the overlay opacity."], ["Ask questions", "The X-ray chat on the result page sees the image and drafts an answer (when the model is connected). The protocol assistant only searches clinical protocols.", "Answers are reference material. The physician must check every drug and dose against the official protocol."], ["Review and print", "The physician reads the X-ray and approves the AI result, or rejects it and enters the correct diagnosis.", "The physician's name and the time are recorded (this is not a legal electronic signature). The report can be printed."]],
+    gd_steps: [["Upload the X-ray", "Drop a chest X-ray on the dashboard or choose a file (PNG, JPG, DICOM or PDF).", "Enter the new patient's details or select an existing patient from the list."], ["AI analysis and Grad-CAM", "The DenseNet-121 model scores 18 pathologies. A score is not a probability; scores of 0.5 and above are shown as an AI finding.", "The Grad-CAM map shows where the model looked, not the outline of a disease. You can change the overlay opacity."], ["Ask questions", "The X-ray chat on the result page sees the image and drafts an answer (when the model is connected). Use the ready-made questions: those are the tested ones.", "Answers are reference material. The app does not recommend drugs or doses."], ["Review and print", "The physician reads the X-ray and approves the AI result, or rejects it and enters the correct diagnosis.", "The physician's name and the time are recorded (this is not a legal electronic signature). The report can be printed."]],
     gd_data_title: "Data security",
     gd_data_text: "Data is stored on this clinic's server. Set up HTTPS and disk encryption before working with real patients.",
 
@@ -1119,9 +1082,7 @@ export const translations = {
 
     // Draft report (research)
     xchat_tab_xray: "X-ray",
-    xchat_tab_protocol: "Protocols",
     xchat_banner: "AI draft, not a diagnosis. Check it against the image.",
-    xchat_protocol_banner: "This assistant does not see the X-ray.",
     xchat_intro: "Ask what is visible on this X-ray. The model looks at the image and can be wrong: check the answer against the X-ray.",
     xchat_english_only: "X-ray answers are in English only for now.",
     xchat_no_scan: "This patient has no X-ray yet.",
@@ -1233,7 +1194,6 @@ export const translations = {
 
     // Modals & Chat
     modal_register_title: "Register a new patient",
-    chat_placeholder: "Type a symptom or question...",
     btn_send: "Send",
 
     // Quick Prompts
@@ -1284,7 +1244,8 @@ export const translations = {
       HIGH: "The AI result is not confirmed. A doctor should review this X-ray ahead of the routine queue.",
       MODERATE: "The AI result is not confirmed. A doctor should review this X-ray in the routine queue.",
     },
-    rv_ai_flag: (name, pct) => `AI flag: ${name} (model score ${pct}%)`,
+    rv_ai_flag: (name) => `AI flag: ${name}`,
+    rv_no_tb: "TB is not assessed: this AI cannot find it or rule it out.",
     rv_needs_doctor: "Needs a doctor's confirmation",
     rv_no_flag: "No AI flag",
     rv_no_flag_title: "The model scored no pathology above its threshold",
@@ -1353,7 +1314,6 @@ export const translations = {
     av_load_error: "Could not load the archive. Press Refresh.",
     av_empty: "No X-ray records found.",
     av_finding: "Result",
-    av_score: "Model score",
     av_view: "Quick view",
     av_open: "Open result",
     av_open_error: "Could not open the result. Please try again.",
@@ -1464,14 +1424,6 @@ export const translations = {
     schat_remote_title: "CT/MRI slices are sent to another computer",
     schat_remote_text: "The model runs on a remote GPU. Up to {k} slices of this study and your question are sent there, without the patient's name or ID. Text burned into the images, such as a name, goes with them.",
 
-    quick_prompts_title: "Quick questions:",
-    quick_prompts: [
-      "💊 COPD medications and doses",
-      "🚨 COPD: criteria for hospital admission",
-      "🫁 COPD: GOLD A-B-E, mMRC and CAT scales",
-      "🩺 COPD exacerbation: first treatment and antibiotics",
-      "💉 COPD: flu and pneumococcal vaccination"
-    ]
   }
 };
 

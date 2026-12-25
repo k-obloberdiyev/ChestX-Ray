@@ -189,6 +189,7 @@ export default function DraftView({ lang = 'uz' }) {
         <span aria-hidden="true" className="material-symbols-outlined">warning</span>
         <div className="flex flex-col">
           <span className="text-sm font-bold">{t.draft_banner}</span>
+          <span className="text-[11px]">{t.rv_no_tb}</span>
           {lang === 'en' && status?.notice && <span className="text-[11px]">{status.notice}</span>}
         </div>
       </div>

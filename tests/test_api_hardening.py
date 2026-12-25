@@ -187,17 +187,17 @@ def test_report_of_a_corrected_scan(client):
         return html.split("AI taxmini / shifokor xulosasi:")[1].split("</div>")[0]
 
     pid = _upload(client).json()["id"]
-    assert "%)" in conclusion(client.get(f"/api/pdf/{pid}").text)
+    html = client.get(f"/api/pdf/{pid}").text
+    assert "%" not in conclusion(html)  # a percentage next to a diagnosis reads as a probability, which the score is not
+    assert "Sil (tuberkulyoz) tekshirilmaydi" in html
     client.post(f"/api/disapprove/{pid}", json={
         "correct_diagnosis": "<b>Silikoz</b>", "rejection_reason": "<img src=x onerror=alert(1)>"})
     html = client.get(f"/api/pdf/{pid}").text
     assert "<b>Silikoz" not in html and "<img" not in html
     assert "&lt;b&gt;Silikoz" in html and "&lt;img src=x" in html
-    # The model's score belongs to the finding the doctor rejected, not to the doctor's diagnosis
-    assert "%)" not in conclusion(html)
     assert "Bosh Shifokor (Admin)" in html
     client.post(f"/api/approve/{pid}", json={})  # still the doctor's diagnosis after a later approval
-    assert "%)" not in conclusion(client.get(f"/api/pdf/{pid}").text)
+    assert "shifokor tuzatgan" in conclusion(client.get(f"/api/pdf/{pid}").text)
 
 
 def test_statistics_come_from_the_database(client):
@@ -427,7 +427,7 @@ def test_uncorrected_scan_is_never_called_corrected(client, monkeypatch, disease
     assert (patient["diagnosis"] == "Norma") == (score < 0.5)
     for _ in ("new", "approved"):
         html = _report(client, patient["id"])
-        assert CORRECTED not in html and f"({patient['probability']}%)" in html
+        assert CORRECTED not in html and patient["diagnosis"] in html
         client.post(f"/api/approve/{patient['id']}", json={})
 
 

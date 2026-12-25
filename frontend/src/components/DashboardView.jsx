@@ -6,10 +6,6 @@ import { DEFAULT_ACCEPTED, filesFromDrop, formatBytes, getStudiesStatus, isNifti
 const FILE_TYPES = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff', '.dcm', '.dicom', '.pdf'];
 const MAX_FILE_BYTES = 50 * 1024 * 1024; // same limit as the server
 
-// The protocol answers are light Markdown: show headings and bold text without their marks
-const plainText = (text) => text.split(/^###\s+(.*)$|\*\*(.+?)\*\*/gm).map((part, i) =>
-  part === undefined ? null : i % 3 === 0 ? part : <strong key={i}>{part}</strong>);
-
 export default function DashboardView({ onUploadSuccess, onStudyUploaded, lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
   const [isDragging, setIsDragging] = useState(false);
@@ -39,12 +35,7 @@ export default function DashboardView({ onUploadSuccess, onStudyUploaded, lang =
   const studyUpload = useRef(null);
   const volume = studiesStatus.enabled && mode === 'volume';
 
-  const [chatMessages, setChatMessages] = useState([]); // the greeting is rendered separately, in the current language
-  const [chatInput, setChatInput] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
   const fileInputRef = useRef(null);
-  const chatListRef = useRef(null);
-  const chatBusy = useRef(false); // state alone is too slow to stop a double click
 
   useEffect(() => {
     let stale = false;
@@ -65,13 +56,6 @@ export default function DashboardView({ onUploadSuccess, onStudyUploaded, lang =
       window.removeEventListener('drop', ignore);
     };
   }, []);
-
-  // Bring the start of the newest message into view by scrolling the list only, not the page
-  useEffect(() => {
-    const list = chatListRef.current;
-    const newest = list?.lastElementChild;
-    if (newest) list.scrollTo({ top: newest.offsetTop - list.offsetTop, behavior: 'smooth' });
-  }, [chatMessages, isTyping]);
 
   // Search existing patients when first_name or last_name changes
   useEffect(() => {
@@ -276,42 +260,6 @@ export default function DashboardView({ onUploadSuccess, onStudyUploaded, lang =
     setIsUploading(false);
   };
 
-  // Chat Handlers
-  const sendChatMessage = async (msgText) => {
-    if (!msgText.trim() || chatBusy.current) return;
-    chatBusy.current = true;
-    setChatMessages((prev) => [...prev, { sender: 'doctor', text: msgText }]);
-    setChatInput('');
-    setIsTyping(true);
-    try {
-      const res = await apiFetch('/api/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          message: msgText,
-          diagnosis: 'Norma',
-          patient_id: 'NO_PATIENT',
-          lang
-        })
-      });
-      if (!res.ok) throw new Error(res.statusText);
-      const data = await res.json();
-      setChatMessages((prev) => [...prev, { sender: 'ai', text: data.message }]);
-    } catch {
-      setChatMessages((prev) => [...prev, { sender: 'ai', text: t.proto_failed, failed: true }]);
-      setChatInput((typed) => typed || msgText);
-    }
-    chatBusy.current = false;
-    setIsTyping(false);
-  };
-
-  const handleChatSubmit = (e) => {
-    e.preventDefault();
-    sendChatMessage(chatInput);
-  };
-
   return (
     <div className="flex-1 flex flex-col gap-6 relative">
       
@@ -506,9 +454,9 @@ export default function DashboardView({ onUploadSuccess, onStudyUploaded, lang =
       )}
 
       {/* STATE A: UPLOAD PANEL */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 items-stretch">
+      <div className="flex flex-col flex-1">
         {/* Left: Upload Zone */}
-        <div className="lg:col-span-8 flex flex-col gap-4">
+        <div className="flex flex-col gap-4 flex-1">
           {studiesStatus.enabled && (
             <div role="tablist" aria-label={t.vol_switch_label} className="self-start flex bg-surface-container-low p-1 rounded-2xl border border-outline-variant/40">
               {[['xray', 'radiology', t.vol_switch_xray], ['volume', 'stacks', t.vol_switch_volume]].map(([key, icon, label]) => (
@@ -678,105 +626,6 @@ export default function DashboardView({ onUploadSuccess, onStudyUploaded, lang =
           )}
         </div>
 
-        {/* Right: Chatbot Welcome Context */}
-        {/* On wide screens the panel is as tall as the drop zone: a long answer scrolls inside it */}
-        <div className="lg:col-span-4 relative">
-          <div className="bg-surface-container-lowest rounded-[2rem] shadow-lg p-6 flex flex-col h-[560px] lg:h-auto lg:absolute lg:inset-0 border border-primary/10">
-            {/* Chatbot Header */}
-            <div className="flex items-center gap-3 mb-6 pb-4 border-b border-surface-container-high">
-              <div className="w-10 h-10 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                <span aria-hidden="true" className="material-symbols-outlined">smart_toy</span>
-              </div>
-              <div className="flex flex-col">
-                <span className="text-sm font-bold text-on-surface">{t.proto_name}</span>
-                <span className="text-[10px] text-on-surface-variant font-semibold">{t.proto_status}</span>
-              </div>
-            </div>
-
-            {/* Chat Area Scrollable */}
-            <div ref={chatListRef} aria-live="polite" className="flex-1 flex flex-col gap-4 overflow-y-auto mb-4 scrollbar-thin">
-              {[{ sender: 'ai', text: t.proto_greeting }, ...chatMessages].map((msg, idx) => (
-                <div
-                  key={idx}
-                  className={`flex flex-col gap-1 max-w-[85%] ${
-                    msg.sender === 'doctor' ? 'self-end items-end ml-auto' : 'items-start'
-                  }`}
-                >
-                  <span className="text-[9px] text-on-surface-variant ml-2 font-semibold font-geist">
-                    {msg.sender === 'doctor' ? t.proto_you : t.proto_name}
-                  </span>
-                  <div
-                    className={`p-3 rounded-2xl shadow-sm text-xs leading-relaxed whitespace-pre-wrap break-words ${
-                      msg.sender === 'doctor'
-                        ? 'bg-primary text-white rounded-tr-sm'
-                        : msg.failed
-                        ? 'bg-error/10 text-error rounded-tl-sm border border-error/20'
-                        : 'bg-surface-container-low text-on-surface rounded-tl-sm border border-outline-variant/20'
-                    }`}
-                  >
-                    {msg.sender === 'doctor' ? msg.text : plainText(msg.text)}
-                  </div>
-                </div>
-              ))}
-
-              {isTyping && (
-                <div className="flex flex-col gap-1 items-start max-w-[85%]">
-                  <span className="text-[9px] text-on-surface-variant ml-2 font-semibold font-geist">{t.proto_name}</span>
-                  <div className="bg-surface-container-low p-3 rounded-2xl rounded-tl-sm border border-outline-variant/20 shadow-sm flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce"></span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0.2s' }}></span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0.4s' }}></span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Quick-Prompt Question Chips */}
-            <div className="mb-3">
-              <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider mb-1.5 block">
-                {t.quick_prompts_title || "Tezkor Savollar:"}
-              </span>
-              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto scrollbar-none pb-1">
-                {(t.quick_prompts || []).map((promptText, pIdx) => (
-                  <button
-                    key={pIdx}
-                    type="button"
-                    onClick={() => sendChatMessage(promptText)}
-                    disabled={isTyping}
-                    className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-surface-container-high hover:bg-primary/10 hover:text-primary hover:border-primary/30 border border-outline-variant/30 text-on-surface transition-all cursor-pointer shadow-2xs text-left disabled:opacity-50"
-                  >
-                    {promptText}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Chat Input */}
-            <div className="mt-auto">
-              <form onSubmit={handleChatSubmit} className="relative flex items-center gap-2">
-                <div className="relative flex-1">
-                  <input
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    className="w-full bg-surface-container-high border-none rounded-full py-3.5 pl-4 pr-10 text-xs focus:ring-2 focus:ring-primary/20 outline-none placeholder:text-on-surface-variant/40"
-                    placeholder={t.chat_placeholder}
-                    aria-label={t.chat_placeholder}
-                    type="text"
-                    disabled={isUploading}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={isUploading || isTyping || !chatInput.trim()}
-                  aria-label={t.btn_send}
-                  className="w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center shadow-md hover:bg-primary-container transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">send</span>
-                </button>
-              </form>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );

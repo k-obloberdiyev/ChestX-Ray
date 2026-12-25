@@ -33,7 +33,7 @@ class ReportGenerator:
         raw_scores_rows = "".join([
             f"<tr>"
             f"<td><strong>{_esc(p.get('disease_uz', p['disease']))}</strong> <span style='color:#64748b; font-size:11px;'>({_esc(p['disease'])})</span></td>"
-            f"<td>{p['score']:.4f} ({p['score']*100:.1f}%)</td>"
+            f"<td>{p['score']:.2f}</td>"
             f"</tr>"
             for p in feasible_scores
         ])
@@ -46,8 +46,6 @@ class ReportGenerator:
             conclusion += " (shifokor tuzatgan, AI natijasi rad etilgan)"
             note_label, note = "Rad etish sababi", scan['rejection_reason'] or "ko'rsatilmagan"
         else:
-            if scan:
-                conclusion += f" ({_esc(patient['probability'])}%)"
             note_label, note = "Sodda tushuntirish", patient['findings'].get('simple_lang', '')
 
         html_content = f"""<!DOCTYPE html>
@@ -74,7 +72,7 @@ class ReportGenerator:
     <div class="header">
         <div>
             <div class="title">AvicennaX AI - ko'krak qafasi rentgeni bo'yicha hisobot (qoralama)</div>
-            <div style="font-size: 12px; color: #64748b;">Tadqiqot prototipi • TorchXRayVision DenseNet-121</div>
+            <div style="font-size: 12px; color: #64748b;">Tadqiqot prototipi</div>
         </div>
         <span class="badge">{_esc(patient.get('status', "Ko'rik kutilmoqda"))}</span>
     </div>
@@ -111,7 +109,7 @@ class ReportGenerator:
     <div class="section" style="border-color:#f59e0b; background:#fffbeb;">
         <div class="section-title" style="color:#b45309;">Muhim eslatma</div>
         <div class="field">Ushbu hisobot sun'iy intellekt tomonidan tayyorlangan yordamchi ma'lumotdir va tibbiy tashxis emas.
-        Model baholari ehtimollik emas. Yakuniy xulosa faqat rentgenogrammani ko'rgan shifokor tomonidan beriladi.</div>
+        Model baholari ehtimollik emas. Sil (tuberkulyoz) tekshirilmaydi: AI silni topa olmaydi va inkor qilmaydi. Yakuniy xulosa faqat rentgenogrammani ko'rgan shifokor tomonidan beriladi.</div>
     </div>
 
     <div class="footer">

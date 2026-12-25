@@ -40,9 +40,6 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
   const sv = (value) => t.server_values[value] || value;
   const nameOf = (name) => sv(getPathologyTranslation(name, lang));
   const findingName = (scan) => (lang === 'uz' ? scan.diagnosis : nameOf(scan.diagnosis_eng || scan.diagnosis));
-  // The score belongs to the AI suggestion, so it is not shown next to a diagnosis the doctor entered
-  const findingWithScore = (scan) =>
-    isCorrected(scan) ? findingName(scan) : `${findingName(scan)} (${scan.probability}%)`;
 
   // Scans arrive newest first (index 0 = latest). Open on the latest scan, or on the one picked in the archive.
   const startIndex = Math.max(0, scans.findIndex((s) => s.scan_id === patient?.open_scan_id));
@@ -282,7 +279,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
           <div className={`px-4 py-2 rounded-full border ${riskClass}`}>
             <span className="text-xs font-bold flex items-center gap-2">
               <span className={`w-2 h-2 rounded-full ${isNormal ? 'bg-success' : 'bg-error animate-pulse'}`}></span>
-              <span>{findingWithScore(activeScan)}</span>
+              <span>{findingName(activeScan)}</span>
             </span>
           </div>
         </div>
@@ -325,7 +322,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                 </span>
               </div>
               <h3 className="font-geist text-base font-bold text-on-surface mt-1">
-                {t.rv_ai_flag(findingName(activeScan), activeScan.probability)}
+                {t.rv_ai_flag(findingName(activeScan))}
               </h3>
               {isPending && (
                 <p className="text-xs text-on-surface-variant font-medium mt-0.5">
@@ -368,6 +365,8 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
         </div>
       )}
 
+      <p className="text-xs font-semibold text-amber-800 -mt-2 px-2">{t.rv_no_tb}</p>
+
       {/* Scan Timeline History Selector Bar */}
       {scans.length > 1 && (
         <div className="bg-surface-container-low/60 rounded-2xl p-3 border border-outline-variant/30 flex items-center gap-3 overflow-x-auto w-0 min-w-full">
@@ -393,7 +392,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                   </span>
                   <span>{scan.timestamp}</span>
                   <span className={`text-[10px] px-1.5 py-0.5 rounded-md ${isSelected ? 'bg-white/20' : 'bg-surface-container-high'}`}>
-                    {findingWithScore(scan)}
+                    {findingName(scan)}
                   </span>
                 </button>
               );
@@ -432,7 +431,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
               >
                 {scans.map((s, idx) => (
                   <option key={idx} value={idx} disabled={idx === selectedScanIndex}>
-                    {s.timestamp} — {findingWithScore(s)} {idx === selectedScanIndex ? t.rv_current : ''}
+                    {s.timestamp} — {findingName(s)} {idx === selectedScanIndex ? t.rv_current : ''}
                   </option>
                 ))}
               </select>
@@ -450,7 +449,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                   {t.rv_older} {pastScan.timestamp}
                 </span>
                 <span className="text-xs font-bold px-3 py-1 rounded-full bg-secondary/10 text-secondary border border-secondary/20">
-                  {findingWithScore(pastScan)}
+                  {findingName(pastScan)}
                 </span>
               </div>
 
@@ -503,7 +502,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                   {t.rv_newer} {currentScan.timestamp}
                 </span>
                 <span className={`text-xs font-bold px-3 py-1 rounded-full border ${(currentScan.diagnosis_eng || currentScan.diagnosis) === 'Norma' ? 'bg-success/10 text-success border-success/20' : 'bg-error/10 text-error border-error/20'}`}>
-                  {findingWithScore(currentScan)}
+                  {findingName(currentScan)}
                 </span>
               </div>
 
@@ -575,14 +574,14 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                         isImproved ? 'bg-success/15 text-success' : isWorsened ? 'bg-error/15 text-error' : 'bg-surface-container text-on-surface-variant'
                       }`}>
-                        {diff === null ? '—' : `${diff > 0 ? '+' : ''}${diff.toFixed(1)}%`}
+                        {diff === null ? '—' : `${diff > 0 ? '+' : ''}${(diff / 100).toFixed(2)}`}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
-                      <span>{t.rv_old} {pastItem ? `${(pastItem.score * 100).toFixed(1)}%` : '—'}</span>
+                      <span>{t.rv_old} {pastItem ? pastItem.score.toFixed(2) : '—'}</span>
                       <span aria-hidden="true" className="material-symbols-outlined text-[14px]">arrow_forward</span>
-                      <span className="font-bold text-on-surface">{t.rv_new} {(curItem.score * 100).toFixed(1)}%</span>
+                      <span className="font-bold text-on-surface">{t.rv_new} {curItem.score.toFixed(2)}</span>
                     </div>
                   </div>
                 );
@@ -889,7 +888,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
               <div className="p-3 bg-surface-container-low rounded-2xl border border-outline-variant/30 flex items-center justify-between">
                 <span className="text-xs font-semibold text-on-surface-variant">{t.rv_ai_suggestion}</span>
                 <span className="text-xs font-bold text-error bg-error/10 px-3 py-1 rounded-full border border-error/20">
-                  {findingWithScore(activeScan)}
+                  {findingName(activeScan)}
                 </span>
               </div>
 

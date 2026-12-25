@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { translations, getPathologyTranslation } from '../i18n';
 import { apiFetch, errorText } from '../api';
-import { isCorrected } from './ResultView';
 import { PatientStudies } from './StudyList';
 
 const EMPTY_FORM = { name: '', age: '', gender: '', phone: '', medical_status: 'Nazoratda' };
@@ -379,7 +378,7 @@ export default function PatientsView({ patients, onSelectPatient, onRegisterNewP
                         className="p-3 bg-surface-container-low rounded-xl border border-outline-variant/20 flex items-center justify-between text-xs"
                       >
                         <div>
-                          <div className="font-bold text-on-surface">{findingName(scan)}{!isCorrected(scan) && ` (${scan.probability}%)`}</div>
+                          <div className="font-bold text-on-surface">{findingName(scan)}</div>
                           <div className="text-on-surface-variant text-[11px]">{scan.timestamp}</div>
                         </div>
                         <span className={`px-2 py-1 rounded-md font-bold text-[11px] ${

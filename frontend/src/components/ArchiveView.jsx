@@ -12,7 +12,6 @@ export default function ArchiveView({ onSelectPatient, onOpenStudy, lang = 'uz' 
     lang === 'uz' ? scan.diagnosis : sv(getPathologyTranslation(scan.diagnosis_eng || scan.diagnosis, lang));
   const isNormalScan = (scan) => (scan.diagnosis_eng || scan.diagnosis) === 'Norma';
   // The score belongs to the AI suggestion, so it is not shown next to a diagnosis the doctor entered
-  const scoreText = (scan) => (isCorrected(scan) ? '—' : `${scan.probability}%`);
 
   const [scans, setScans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -231,7 +230,6 @@ export default function ArchiveView({ onSelectPatient, onOpenStudy, lang = 'uz' 
                 <th className="p-4">{t.table_patient}</th>
                 <th className="p-4">{t.table_preview}</th>
                 <th className="p-4">{t.av_finding}</th>
-                <th className="p-4">{t.av_score}</th>
                 <th className="p-4">{t.table_status}</th>
                 <th className="p-4 text-right">{t.table_actions}</th>
               </tr>
@@ -315,7 +313,6 @@ export default function ArchiveView({ onSelectPatient, onOpenStudy, lang = 'uz' 
                       </td>
 
                       {/* Probability Score */}
-                      <td className="p-4 font-bold text-secondary">{scoreText(scan)}</td>
 
                       {/* Approval Status */}
                       <td className="p-4">
@@ -452,10 +449,6 @@ export default function ArchiveView({ onSelectPatient, onOpenStudy, lang = 'uz' 
                 <div>
                   <div className="text-xs text-on-surface-variant font-medium">{t.av_finding}:</div>
                   <div className="font-geist font-bold text-base text-on-surface">{findingName(selectedScanModal)}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-on-surface-variant font-medium">{t.av_score}:</div>
-                  <div className="font-geist font-bold text-base text-secondary">{scoreText(selectedScanModal)}</div>
                 </div>
                 <div>
                   <div className="text-xs text-on-surface-variant font-medium">{t.table_status}:</div>

@@ -179,7 +179,8 @@ backend/services/               workflows: analyse and save a scan, build the re
 * **Heatmaps:** Grad-CAM for any of the 18 findings.
 * **Protocol search:** offline TF-IDF search over summaries of Uzbek Ministry of Health protocols (COPD: Order No. 180, 2025;
   pneumonia and others). If a [Qwen](https://ollama.com/library/qwen2.5) model is running locally in Ollama, it words the answer; otherwise the
-  protocol text is shown. The summaries have not been checked by a clinician for this project.
+  protocol text is shown. **It is off the pages since 2026-12-25:** the summaries give two different roflumilast doses, have no
+  doses for children and have not been checked by a clinician.
 * **Image formats:** PNG, JPEG, WebP, BMP, TIFF, DICOM (`.dcm`) and PDF. DICOM files that are not a single plain X-ray
   (MRI, CT, several frames) are refused on the X-ray page; CT and MRI have their own upload (below).
 * **Storage:** SQLite, with images as files on disk.
