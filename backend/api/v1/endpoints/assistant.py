@@ -1,11 +1,20 @@
 from typing import Annotated, Optional
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
 from backend.core.rag.rag_engine import query_rag_assistant
 from backend.core.security import get_current_user
+from backend.services.draft_service import read_yaml
 
-router = APIRouter(dependencies=[Depends(get_current_user)])
+SETTINGS = read_yaml("app.yaml")["protocol_assistant"]
+
+
+def require_enabled() -> None:
+    if not SETTINGS["enabled"]:
+        raise HTTPException(status_code=404, detail="Bayonnoma yordamchisi o'chirilgan: matnlar shifokor tekshiruvidan o'tmagan.")
+
+
+router = APIRouter(dependencies=[Depends(get_current_user), Depends(require_enabled)])
 
 
 class ChatRequest(BaseModel):

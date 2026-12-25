@@ -254,6 +254,10 @@ def test_unknown_plan_is_refused(client):
 
 # ---------- Protocol assistant ----------
 
+def test_protocol_search_is_off_until_a_doctor_has_checked_the_texts(client):
+    assert client.post("/api/chat", json={"message": "SOO'K dori dozasi"}).status_code == 404
+
+
 @pytest.mark.parametrize("question, lang, protocol", [
     ("Pnevmoniyada qanday antibiotik beriladi?", "uz", "PROTOCOL-001"),
     ("лечение пневмонии", "ru", "PROTOCOL-001"),
@@ -263,14 +267,14 @@ def test_unknown_plan_is_refused(client):
     ("Atelektazni davolash", "uz", "PROTOCOL-004"),
     ("помощь при ателектазе", "ru", "PROTOCOL-004"),
 ])
-def test_assistant_finds_the_protocol_of_the_disease_asked_about(client, question, lang, protocol):
+def test_assistant_finds_the_protocol_of_the_disease_asked_about(client, protocols_on, question, lang, protocol):
     body = client.post("/api/chat", json={"message": question, "diagnosis": "Norma", "lang": lang}).json()
     assert [c["protocol_id"] for c in body["citations"]] == [protocol]
     # Order 180 covers COPD only; it must not be named as the source of other protocols
     assert "180" not in body["message"].split("###")[0]
 
 
-def test_the_disease_in_the_question_wins_over_the_patients_diagnosis(client):
+def test_the_disease_in_the_question_wins_over_the_patients_diagnosis(client, protocols_on):
     def cited(**body):
         return [c["protocol_id"] for c in client.post("/api/chat", json=body).json()["citations"]]
 
@@ -283,7 +287,7 @@ def test_the_disease_in_the_question_wins_over_the_patients_diagnosis(client):
     "Kardiomegaliyani davolash", "лечение туберкулёза", "lung cancer treatment",
     "yurak yetishmovchiligi dorilari", "препараты при сердечной недостаточности", "Astma dorilari dozasi", "bronxit antibiotiklari",
 ])
-def test_assistant_never_offers_another_diseases_protocol(client, monkeypatch, message):
+def test_assistant_never_offers_another_diseases_protocol(client, protocols_on, monkeypatch, message):
     # A language model without a protocol would answer from memory, so it must not be asked
     monkeypatch.setattr("backend.core.rag.rag_engine.generate_qwen_response", lambda **_: pytest.fail("LLM was asked"))
     body = client.post("/api/chat", json={"message": message}).json()
@@ -291,14 +295,14 @@ def test_assistant_never_offers_another_diseases_protocol(client, monkeypatch, m
 
 
 @pytest.mark.parametrize("lang", ["uz", "ru", "en", "xx"])
-def test_assistant_without_a_matching_protocol_says_so(client, lang):
+def test_assistant_without_a_matching_protocol_says_so(client, protocols_on, lang):
     body = client.post("/api/chat", json={"message": "zzzz", "diagnosis": "Norma", "lang": lang}).json()
     assert body["is_rag_grounded"] is False and body["citations"] == []
     assert "180" not in body["message"]
 
 
 @pytest.mark.parametrize("message", ["", "   ", "a" * 10001])
-def test_assistant_needs_a_question(client, message):
+def test_assistant_needs_a_question(client, protocols_on, message):
     res = client.post("/api/chat", json={"message": message})
     assert res.status_code == 422 and isinstance(res.json()["detail"], str)
 

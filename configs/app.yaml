@@ -7,6 +7,12 @@ vlm_server:
   connect_timeout: 3       # seconds; a server that is off should be noticed quickly
   read_timeout: 120        # longest wait for the next piece of text: the first answer also warms up the GPU
 
+# Treatment-protocol search (POST /api/chat). Off: the stored texts give two different roflumilast doses, and a
+# question about a child gets adult doses. Turn on only after a doctor has checked every text in
+# backend/core/rag/knowledge/ against the official protocol.
+protocol_assistant:
+  enabled: false
+
 # Draft-report feature of the web app (Phase 7). Model settings come from vlm.yaml and hybrid.yaml.
 draft:
   # Load MedGemma at startup. Needs the [vlm] extra, accepted MedGemma terms + `hf auth login`, and

@@ -56,7 +56,7 @@ def test_api_approve_and_pdf(client):
     assert "MX-8924" in res_pdf.text
 
 
-def test_api_chat(client):
+def test_api_chat(client, protocols_on):
     """Test POST /api/chat responds with medical advice."""
     res_chat = client.post("/api/chat", json={
         "message": "harorat 39 C isitma bor",

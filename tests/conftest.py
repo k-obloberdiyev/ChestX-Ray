@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
+from backend.api.v1.endpoints import assistant
 from backend.core.ml.model_manager import load_model
 from backend.database.connection import DB_PATH, Base, SessionLocal, engine
 from backend.init_db import seed_initial_data
@@ -27,6 +28,12 @@ ADMIN_PASSWORD = "AvicennaAI2026!"
 def initialize_model():
     """Pre-load model once for the test session."""
     load_model()
+
+
+@pytest.fixture
+def protocols_on(monkeypatch):
+    """The protocol search is off in configs/app.yaml; its own tests switch it on."""
+    monkeypatch.setitem(assistant.SETTINGS, "enabled", True)
 
 
 @pytest.fixture(scope="module")
