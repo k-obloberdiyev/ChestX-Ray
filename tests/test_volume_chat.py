@@ -211,7 +211,7 @@ def test_chat_settings_and_ready_made_questions():
         assert set(fixed["text"]) == set(fixed["reply"]) == {"uz", "ru", "en"} and all(fixed["reply"].values())
     for word in ("nodule", "consolidation", "effusion", "emphysema", "pneumothorax", "lymph"):
         assert word in en["CT"], word
-    for word in ("what do you see", "mass", "flair", "bleeding", "midline", "ventricle"):
+    for word in ("what do you see", "mass", "flair", "bleeding"):
         assert word in en["MR"], word
     for m in ("CT", "MR"):  # one tuned yes/no per finding, asked as a yes/no question
         findings = [x for x in questions if x["modality"] == m and "finding" in x]

@@ -294,7 +294,6 @@ def test_brain_mri_yes_no_questions_ask_for_a_short_answer(client, vlm, studies)
         return vlm.calls[0]["messages"][-1]["content"][-1]["text"]
 
     assert "at most two sentences" in asked("mr", "mr_mass")
-    assert "at most two sentences" in asked("mr", "mr_ventricles")
     assert "at most five sentences" in asked("mr", "mr_describe")
     assert "sentences" not in asked("mr", None, "Is there a mass?") + asked("ct", "ct_nodule")
 
@@ -321,6 +320,7 @@ def test_brain_mri_answers_end_at_the_length_asked_for(client, vlm, studies):
     ("ct", "Describe the findings", "en", "Pick a ready-made question"), ("ct", "Umumiy", "uz", "tayyor savollardan"),
     ("ct", "Is there anything wrong with this patient?", "ru", "готовый вопрос"), ("ct", "Bu normalmi?", "uz", "tayyor savollardan"),
     ("ct", "How big is it?", "en", "reliable size"), ("mr", "O\u2018sma o\u2018lchami qancha?", "uz", "o'lchamni ishonchli"),
+    ("mr", "Is there a midline shift?", "en", "Judge them on the slices"), ("mr", "Miya qorinchalari kengayganmi?", "uz", "o'zingiz baholang"),
 ])
 def test_questions_the_model_answers_badly_get_a_fixed_answer(client, vlm, studies, study, typed, lang, says):
     evs = events(ask(client, studies[study], lang=lang, history=[{"role": "user", "text": typed}]))

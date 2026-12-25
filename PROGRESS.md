@@ -502,5 +502,7 @@ The user chose to add the CT nodule finder and Raidionics for MRI. Both stay exp
 - **Rehearsal with the real MedGemma on one T4 (Kaggle):** every ready-made X-ray, CT and MRI question except the comparison and CT/MRI follow-up ones, two drafts, typed questions
   and two CTs uploaded while MedGemma was loaded: 77 checks, no repeats, no errors. With 10 GB of the GPU taken, the smaller window kept the
   highest marks on 14 CTs (sizes within 3 mm; three scans lost or gained a small extra mark). Tests: 753 passed, 3 skipped.
-- **Wrong answers seen there, still open:** on the FLAIR tumour the overview says "midline shift", the midline question says "no shift"; on the X-ray with
+- **Midline and ventricle questions removed from brain MRI:** "no shift" and "normal in size" on both series of a tumour that clearly pushes the midline and
+  squeezes a ventricle. They get a fixed text now. (Seen on one patient only; the scan and its published description agree.)
+- **Wrong answers seen there, still open:** on `brain_mri_tumour` the chat names the left side, the tumour is on the right; on the X-ray with
   fluid the nodule, edema and pneumothorax questions say the lungs are clear; the normal chest CT gets a false mark and the chat repeats it.

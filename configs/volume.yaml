@@ -129,12 +129,11 @@ chat:
   # The same for single questions, by id. "What do you see" ran on for up to 324 words on brain MRI ("The fingers appear
   # normal"). On the same 40 scans, five sentences found as many tumours (17 of 20, no false alarm in 20) with the same
   # sides right, in 128 words at most. Three found 19 but named both sides more often (12 answers, not 8). Chest CT has
-  # no such question any more (fixed_answers). mr_ventricles once listed slice labels.
+  # no such question any more (fixed_answers).
   # Asked for five, it wrote more on 13 of the 40 scans (up to 18: "The upper abdomen appears normal"); ending at five
   # found the same tumours and sides, in 90 words at most.
   short_answers:
     mr_describe: {text: "Answer in at most five sentences.", sentences: 5}
-    mr_ventricles: {text: "Answer in at most two sentences.", sentences: 2}
     mr_limits: {sentences: 2}   # said the same thing twice on a normal scan
   # Any other typed question. Without a limit 12 of 20 typed answers on the demo scans ran into a loop (2026-12-25).
   typed_answer: {sentences: 5}
@@ -167,6 +166,8 @@ chat:
   #   nodule in 4 of the 11 scans that have one. Three other wordings looped less (0 to 3) but mentioned fewer (2 or 3).
   #   Typed "Is there anything wrong with this patient?" got "The lungs appear clear" on the demo scan with a nodule.
   # - "How big is it?": 2.5 cm in one answer and 3.5 cm in another for the same nodule, and 1.5 cm on a normal scan.
+  # - Midline and ventricles (once ready-made questions): "no midline shift" and "normal in size" on both demo series of a
+  #   tumour that pushes the midline and squeezes a ventricle, while the overview answer reported the shift.
   fixed_answers:
     - id: ct_general
       modality: CT
@@ -178,6 +179,16 @@ chat:
         uz: "KT bo'yicha umumiy savolga AI ishonchli javob bera olmaydi. Pastdagi tayyor savollardan birini tanlang: O'pka, Plevra yoki Ko'ks oralig'i."
         ru: "На общий вопрос по КТ ИИ не даёт надёжного ответа. Выберите готовый вопрос ниже: Лёгкие, Плевра или Средостение."
         en: "The AI has no reliable answer to a general question about a CT. Pick a ready-made question below: Lungs, Pleura or Mediastinum."
+    - id: mr_structures
+      modality: MR
+      text: {en: "Is there a midline shift?", uz: "O'rta chiziq tuzilmalari siljiganmi?", ru: "Есть ли смещение срединных структур?"}
+      also: ["Is the midline shifted", "Midline shift", "Is there mass effect", "Are the ventricles normal in size or enlarged", "Are the ventricles normal", "Are the ventricles enlarged", "Is there hydrocephalus",
+             "O'rta chiziq siljiganmi", "O'rta chiziq siljishi bormi", "Miya qorinchalari me'yoriy o'lchamdami yoki kengayganmi", "Miya qorinchalari kengayganmi", "Miya qorinchalari normalmi", "Gidrosefaliya bormi",
+             "Есть ли смещение срединных структур мозга", "Желудочки мозга нормального размера или расширены", "Расширены ли желудочки", "Есть ли гидроцефалия"]
+      reply:
+        uz: "AI o'rta chiziq va miya qorinchalari haqida ishonchli javob bera olmaydi. Ularni kesimlarda o'zingiz baholang."
+        ru: "ИИ не даёт надёжного ответа о срединных структурах и желудочках. Оцените их по срезам сами."
+        en: "The AI has no reliable answer about the midline and the ventricles. Judge them on the slices yourself."
     - id: size
       text: {en: "How big is it?", uz: "U qanchalik katta?", ru: "Какого он размера?"}
       also: ["What size is it", "How large is it", "What is its size", "How big is the nodule", "How big is the mass", "How big is the lesion", "How big is the tumour", "How big is the tumor",
@@ -200,7 +211,6 @@ chat:
     - {id: pleura, name: {uz: Plevra, ru: Плевра, en: Pleura}}                     # CT
     - {id: mediastinum, name: {uz: "Ko'ks oralig'i", ru: Средостение, en: Mediastinum}}  # CT
     - {id: brain_tissue, name: {uz: "Miya to'qimasi", ru: Вещество мозга, en: Brain tissue}}  # MR
-    - {id: brain_structure, name: {uz: Tuzilmalar, ru: Структуры, en: Structures}}  # MR
     - {id: followup, name: {uz: Oxirgi javob, ru: Последний ответ, en: Last answer}}
   questions:
     # --- chest CT
@@ -303,21 +313,6 @@ chat:
         uz: Qon quyilish belgilari bormi?
         ru: Есть ли признаки кровоизлияния?
         en: Are there signs of bleeding?
-    - id: mr_midline
-      modality: MR
-      group: brain_structure
-      finding: midline_shift
-      text:
-        uz: O'rta chiziq tuzilmalari siljiganmi?
-        ru: Есть ли смещение срединных структур?
-        en: Is there a midline shift?
-    - id: mr_ventricles
-      modality: MR
-      group: brain_structure
-      text:
-        uz: Miya qorinchalari me'yoriy o'lchamdami yoki kengayganmi?
-        ru: Желудочки мозга нормального размера или расширены?
-        en: Are the ventricles normal in size or enlarged?
     - id: mr_evidence
       modality: MR
       group: followup
