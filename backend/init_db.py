@@ -61,6 +61,11 @@ def _add_missing_columns():
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE scans ADD COLUMN rejection_reason VARCHAR"))
         logger.info("Added missing column scans.rejection_reason")
+    patient_columns = {c["name"] for c in inspect(engine).get_columns("patients")}
+    if "owner_id" not in patient_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE patients ADD COLUMN owner_id VARCHAR"))
+        logger.info("Added missing column patients.owner_id")
 
 
 def seed_initial_data(db: Session):

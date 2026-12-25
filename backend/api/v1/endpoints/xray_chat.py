@@ -1,6 +1,7 @@
 """Questions about a stored X-ray. The reply is one JSON object per line, in this order:
 text..., check, yes_no (if any), translation... (if any), done. An `error` line can replace the rest at any point."""
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -14,6 +15,8 @@ from backend.services.draft_service import require_remote_consent
 from backend.services.scan_images import read_scan_image
 from backend.services.xray_chat import CHAT
 from cxr.vlm.serving import closing_stream
+
+logger = logging.getLogger("chest_xray_backend")
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -30,6 +33,7 @@ def xray_chat(req: XrayChatRequest, db: Session = Depends(get_db)):
     i = next((i for i, s in enumerate(scans) if s.scan_id == req.scan_id), None)
     if i is None:
         raise HTTPException(status_code=404, detail="Scan not found")
+    logger.info(f"access chat scan={scans[i].scan_id} patient={patient.id}")  # the address does not name them
     if CHAT.drafter.vlm is None:
         raise HTTPException(status_code=503, detail=CHAT.drafter.vlm_reason)
     require_remote_consent(req.remote_ok)

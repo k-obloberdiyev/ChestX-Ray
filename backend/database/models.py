@@ -20,6 +20,8 @@ class Patient(Base):
     status = Column(String, nullable=True, default="Kutilmoqda")
     diagnosis = Column(String, nullable=True, default="Tahlil kutilmoqda")
     probability = Column(Float, nullable=True, default=0.0)
+    # The user who registered the patient (backend/database/access.py). Empty: only an administrator sees them.
+    owner_id = Column(String, nullable=True, index=True)
 
     # Relationships
     scans = relationship("Scan", back_populates="patient", cascade="all, delete-orphan", order_by="desc(Scan.id)")

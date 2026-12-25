@@ -48,11 +48,13 @@ class PatientRepository:
         """Generate a patient ID (MX-XXXXXX) that is not already in use."""
         while True:
             pid = f"MX-{uuid.uuid4().hex[:6].upper()}"
-            if not PatientRepository.get_by_id(db, pid):
+            taken = db.query(Patient.id).filter(Patient.id == pid).execution_options(every_owner=True).first()
+            if not taken:
                 return pid
 
     @staticmethod
     def add(db: Session, patient: Patient) -> Patient:
-        """Add a new patient to the session."""
+        """Add a new patient to the session. They belong to the logged-in user."""
+        patient.owner_id = db.info.get("user_id")
         db.add(patient)
         return patient

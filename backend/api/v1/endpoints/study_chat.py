@@ -2,6 +2,7 @@
 in this order: text..., slices ({indices, total}: the 0-based slices the model saw), yes_no (if a fitted cut-off
 matches), translation... (if any), done. An `error` line can replace the rest at any point."""
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -13,6 +14,8 @@ from backend.schemas.study_chat import StudyChatRequest, StudyChatStatus
 from backend.services.draft_service import require_remote_consent
 from backend.services.study_chat import STUDY_CHAT, StudyFilesMissing, find_study, read_series, study_findings
 from cxr.vlm.serving import closing_stream
+
+logger = logging.getLogger("chest_xray_backend")
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -34,6 +37,7 @@ def study_chat(req: StudyChatRequest, db: Session = Depends(get_db)):
     study = find_study(db, req.patient_id, req.study_id)  # a database row only: cheap
     if study is None:
         raise HTTPException(status_code=404, detail="Study not found")
+    logger.info(f"access chat study={req.study_id} patient={req.patient_id}")  # the address does not name them
     # Both before the volume is read: with the model off, a request must not page in a 1 GB MR volume for nothing.
     if STUDY_CHAT.drafter.vlm is None:
         raise HTTPException(status_code=503, detail=STUDY_CHAT.drafter.vlm_reason)

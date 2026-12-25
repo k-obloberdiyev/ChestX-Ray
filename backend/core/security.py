@@ -2,6 +2,7 @@
 import datetime
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 from functools import lru_cache
@@ -11,8 +12,11 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.database.access import set_viewer
 from backend.database.connection import SessionLocal, get_db
 from backend.database.models import AppSecret, AuthSession, User
+
+logger = logging.getLogger("chest_xray_backend")
 
 _PBKDF2_ITERATIONS = 200_000
 _HASH_PREFIX = "pbkdf2_sha256"
@@ -108,15 +112,20 @@ def bearer_token(
 
 
 def get_current_user(
+    request: Request,
     token: Optional[str] = Depends(bearer_token),
     db: Session = Depends(get_db),
 ) -> User:
-    """FastAPI dependency: the logged-in user, or 401."""
+    """FastAPI dependency: the logged-in user, or 401. Their database session then holds only what they may see."""
     if token:
         session = db.query(AuthSession).filter(AuthSession.token_hash == _token_hash(token)).first()
         if session and session.expires_at > _utcnow():
             user = db.query(User).filter(User.id == session.user_id).first()
             if user:
+                set_viewer(db, user)
+                # Access log: who asked for what and when. IDs only, no names; not one line per CT slice.
+                if "/slices/" not in request.url.path:
+                    logger.info(f"access user={user.id} {request.method} {request.url.path!r}")
                 return user
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

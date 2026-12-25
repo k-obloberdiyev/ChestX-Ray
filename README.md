@@ -41,6 +41,10 @@ the steps in between:
 | Subscription | Clinics and hospital departments | 1,000,000 UZS per month |
 | Research | Universities | 1,000 UZS per scan |
 
+MedGemma is provided under Google's [Health AI Developer Foundations terms](https://developers.google.com/health-ai-developer-foundations/terms).
+Whoever runs or passes on this app with MedGemma accepts them, including the use restrictions in section 3.2, and must get the health
+regulator's authorisation where one is needed.
+
 Before any sale, the licence of every model and of the data it was trained on needs a legal check. Some public X-ray datasets
 allow research only, which is one more reason to train on partners' data.
 
@@ -179,7 +183,7 @@ backend/services/               workflows: analyse and save a scan, build the re
 * **Heatmaps:** Grad-CAM for any of the 18 findings.
 * **Protocol search:** offline TF-IDF search over summaries of Uzbek Ministry of Health protocols (COPD: Order No. 180, 2025;
   pneumonia and others). If a [Qwen](https://ollama.com/library/qwen2.5) model is running locally in Ollama, it words the answer; otherwise the
-  protocol text is shown. **It is off the pages since 2026-12-25:** the summaries give two different roflumilast doses, have no
+  protocol text is shown. **It is off since 2026-12-25, on the pages and on the server** (`protocol_assistant` in `configs/app.yaml`)**:** the summaries give two different roflumilast doses, have no
   doses for children and have not been checked by a clinician.
 * **Image formats:** PNG, JPEG, WebP, BMP, TIFF, DICOM (`.dcm`) and PDF. DICOM files that are not a single plain X-ray
   (MRI, CT, several frames) are refused on the X-ray page; CT and MRI have their own upload (below).
@@ -366,6 +370,8 @@ GitHub runs the same checks, and a frontend build, on every push and for pull re
 * Everything that handles patients or images requires a login, including `/predict`, `/analyze` and `/gradcam`. Logging in returns a session token (valid 12 hours); the web app sends it automatically.
 * Passwords are stored as salted PBKDF2 hashes. Databases created by older versions (plain-text passwords) keep working: each password is re-hashed the first time that user logs in.
 * New doctor accounts can only be created by an **Admin** (`POST /api/auth/register` while logged in as admin).
+* **A doctor sees only the patients they registered** themselves; an admin sees everyone. Someone else's patient, X-ray or CT/MRI study answers "not found". Patients saved before this rule (and the two demo patients) are visible to admins only. Sharing a patient between two doctors is not built yet.
+* **Access log:** each request about patients writes one line to the server log: time, user ID, address and, for the chats, the scan and patient ID. No names. Keep that log if you need the history; the app does not store it in the database.
 * Stored X-rays and heatmaps open only through signed links that expire after 12 to 13 hours. Anyone who has such a link can open the image until then.
 * Not yet covered: HTTPS, and encryption of the database and `uploads/` on disk. The app is not ready for real patient data.
 
