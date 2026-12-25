@@ -114,6 +114,7 @@ def test_an_older_database_gets_the_owner_column(client):
     with engine.begin() as conn:
         conn.execute(text("DROP INDEX IF EXISTS ix_patients_owner_id"))
         conn.execute(text("ALTER TABLE patients DROP COLUMN owner_id"))
+    engine.dispose()  # an open connection may still remember the dropped column; a real old database never had it
     _add_missing_columns()
     assert "owner_id" in {c["name"] for c in inspect(engine).get_columns("patients")}
     with SessionLocal() as db:
