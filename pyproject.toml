@@ -53,7 +53,7 @@ eval = [
     "sacrebleu",
     "rouge-score",
 ]
-dev = ["pytest>=7.4.0", "ruff", "avicennax[eval]"]
+dev = ["pytest>=7.4.0", "pytest-xdist", "ruff", "avicennax[eval]"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
