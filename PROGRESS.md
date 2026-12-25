@@ -472,5 +472,8 @@ The user chose to add the CT nodule finder and Raidionics for MRI. Both stay exp
   with the classifier hint, against 0.00 for one fixed normal report. RadGraph and ROUGE-L do not beat that control (0.33 against 0.36).
   Flags with cut-offs fitted on validation: precision 16%, half of the draft errors caught. Some fitted cut-offs are near 0
   (pneumonia 0.01), so they are not used in the app, which keeps 0.5.
+- **Disagreement warnings off (2026-12-25, the user's decision):** at the app's own cut-off of 0.5, 24% of 674 warnings were right on the same
+  drafts. "The classifier scores it high, the draft is silent" was right in 17%, "the draft reports it, the classifier scores it low" in 75% (54 of 72).
+  `flags_enabled: false`. The result page and the draft page show the main score first and the others behind a button.
 - **Review form for a radiologist:** 30 IU X-rays from the test split with the app's drafts and marks, kept off GitHub. No review yet.
 - **Not checked:** speed on a laptop; a radiologist's or a native speaker's review of the texts and translations.

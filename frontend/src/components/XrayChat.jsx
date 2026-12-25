@@ -3,7 +3,7 @@ import { translations, getPathologyTranslation } from '../i18n';
 import { apiStream, remoteAccepted } from '../api';
 import RemoteConsent from './RemoteConsent';
 
-// Questions about the X-ray on screen. The model looks at the image; the classifier then checks the answer.
+// Questions about the X-ray on screen. The model looks at the image; with flags_enabled the classifier then checks the answer.
 // The parent gives it a key per scan, so a new scan starts a new conversation.
 
 const SHOWN = 3; // a long list under every answer would teach doctors to ignore the warnings
@@ -129,7 +129,7 @@ export function ModelOff({ status, onRefresh, t, title }) {
   );
 }
 
-function Answer({ turn, lang, t }) {
+function Answer({ turn, checked, lang, t }) {
   const [original, setOriginal] = useState(false);
   const text = turn.translation && !original ? turn.translation : turn.answer;
   return (
@@ -146,9 +146,9 @@ function Answer({ turn, lang, t }) {
       {turn.state === 'stopped' && <p className="mt-1 font-semibold text-amber-800">{t.xchat_stopped}</p>}
       {turn.state === 'error' && <p className="mt-1 font-semibold text-red-700">{t.xchat_error} {turn.error}</p>}
       {turn.yesNo && <YesNo result={turn.yesNo} lang={lang} t={t} />}
-      {turn.check
+      {checked && (turn.check
         ? <Check check={turn.check} lang={lang} t={t} />
-        : turn.state !== 'busy' && turn.answer && <p className="mt-1 text-[11px] text-on-surface-variant">{t.xchat_not_checked}</p>}
+        : turn.state !== 'busy' && turn.answer && <p className="mt-1 text-[11px] text-on-surface-variant">{t.xchat_not_checked}</p>)}
     </div>
   );
 }
@@ -236,11 +236,10 @@ export default function XrayChat({ patientId, scanId, hasPrevious, status, onRef
       <div ref={thread} tabIndex={0} aria-label={t.xchat_tab_xray} role="region" className="flex-1 min-h-0 p-4 overflow-y-auto space-y-4 bg-surface-container-low/30 scrollbar-thin">
         <p className="text-[11px] text-on-surface-variant">{t.xchat_intro}</p>
         {status.available && !status.languages.includes(lang) && <p className="text-[11px] font-semibold text-amber-800">{t.xchat_english_only}</p>}
-        {status.available && !status.check_available && <p className="text-[11px] font-semibold text-amber-800">{t.xchat_check_off}</p>}
         {turns.map((turn, i) => (
           <div key={i} className="space-y-2">
             <p className="ml-auto w-fit max-w-[85%] bg-primary text-white rounded-2xl rounded-tr-sm p-3 text-xs whitespace-pre-wrap">{shown(turn)}</p>
-            <Answer turn={turn} lang={lang} t={t} />
+            <Answer turn={turn} checked={status.check_available} lang={lang} t={t} />
           </div>
         ))}
       </div>

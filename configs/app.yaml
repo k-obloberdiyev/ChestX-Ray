@@ -20,6 +20,8 @@ draft:
   # MIMIC reports have no boxes, so the fine-tuned model never learns to draw them. A second,
   # zero-shot pass with the boxes prompt (adapter switched off) supplies them; doubles latency.
   box_pass: true
-  # CheXbert labels the draft so the classifier can be checked against it (needs the [eval] extra).
-  flags_enabled: true
+  # Warnings where the classifier disagrees with a draft or an X-ray chat answer (CheXbert reads the text; [eval] extra).
+  # Off: on 500 IU X-ray drafts only 24% of them were right (159 of 674, cut-off 0.5; 2026-12-25). Turn on again
+  # once the classifier's cut-offs are fitted on local X-rays and most warnings are right.
+  flags_enabled: false
   notice: "DRAFT - not for clinical use. AI-generated text for a radiologist to review and edit; it is not a diagnosis."

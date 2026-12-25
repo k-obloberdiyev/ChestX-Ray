@@ -67,6 +67,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
   const [rightOpacity, setRightOpacity] = useState(80);
   const [rightHeatmapVisible, setRightHeatmapVisible] = useState(true);
 
+  const [allScores, setAllScores] = useState(false);
   const [activeSegmentTab, setActiveSegmentTab] = useState('simple'); // 'simple' | 'raw_scores' | 'technical'
   // Each of these remembers its scan, so nothing from one scan can show up on another
   const [pickedHeatmap, setPickedHeatmap] = useState(null); // { scanId, disease, url }
@@ -207,6 +208,10 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
     : 'bg-error/10 border-error/30 text-error';
 
   const rawScores = activeScan.raw_scores || [];
+  // One score at first: the finding the page names, plus the one on the heatmap if the doctor picked another
+  const mainScore = rawScores.find((p) => p.disease === activeScan.diagnosis_eng)
+    || rawScores.reduce((top, p) => (!top || p.score > top.score ? p : top), null);
+  const shownScores = allScores ? rawScores : rawScores.filter((p) => p === mainScore || p.disease === picked?.disease);
   const findings = activeScan.findings || {};
 
   // Comparison: whichever two scans are chosen, the older one is "past" (left) and the newer one "current" (right).
@@ -702,7 +707,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                           : 'text-on-surface-variant hover:text-on-surface'
                       }`}
                     >
-                      {t.rv_raw_scores} ({rawScores.length})
+                      {t.rv_raw_scores}
                     </button>
                   )}
                   <button
@@ -721,7 +726,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
               {/* TAB CONTENT: Raw Scores Interactive Selector */}
               {activeSegmentTab === 'raw_scores' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                  {rawScores.map((item) => {
+                  {shownScores.map((item) => {
                     const isSelected = selectedDisease === item.disease;
                     const pct = Math.min(Math.max(Math.round(item.score * 100), 0), 100);
                     return (
@@ -751,6 +756,9 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                       </button>
                     );
                   })}
+                  <button type="button" onClick={() => setAllScores(!allScores)} aria-expanded={allScores} className="p-3 text-left text-xs font-bold text-primary underline cursor-pointer">
+                    {allScores ? t.scores_less : t.scores_all}
+                  </button>
                 </div>
               )}
 

@@ -4,7 +4,7 @@ import { apiFetch, errorText, remoteAccepted } from '../api';
 import RemoteConsent from './RemoteConsent';
 
 // Draft report (research): current + optional prior X-ray -> draft Findings/Impression, boxes,
-// Grad-CAM, and flags where the classifier and the draft disagree. Nothing here is stored.
+// Grad-CAM, and (with flags_enabled) flags where the classifier and the draft disagree. Nothing here is stored.
 
 const splitSentences = (text) => (text || '').split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
 
@@ -46,6 +46,7 @@ const draftText = (report) => `FINDINGS: ${report.findings}\nIMPRESSION: ${repor
 export default function DraftView({ lang = 'uz' }) {
   const t = translations[lang] || translations.uz;
   const [status, setStatus] = useState(null);
+  const [allScores, setAllScores] = useState(false);
   const [current, setCurrent] = useState(null);
   const [prior, setPrior] = useState(null);
   const [indication, setIndication] = useState('');
@@ -328,12 +329,10 @@ export default function DraftView({ lang = 'uz' }) {
               </div>
             )}
 
-            {/* Consistency flags */}
-            <div className="bg-surface-container-lowest rounded-3xl p-5 border border-outline-variant/20 shadow-sm flex flex-col gap-2">
+            {/* Consistency flags: only when they are switched on (flags_enabled) */}
+            {result.flags !== null && <div className="bg-surface-container-lowest rounded-3xl p-5 border border-outline-variant/20 shadow-sm flex flex-col gap-2">
               <span className="text-xs font-bold uppercase text-primary">{t.draft_flags}</span>
-              {result.flags === null ? (
-                <span className="text-xs text-on-surface-variant">{t.draft_flags_off}: {result.vlm_available ? result.flags_reason : t.draft_flags_need_model}</span>
-              ) : result.flags.length === 0 ? (
+              {result.flags.length === 0 ? (
                 <span className="text-xs text-emerald-700">{t.draft_no_flags}</span>
               ) : (
                 result.flags.map((f) => (
@@ -343,12 +342,12 @@ export default function DraftView({ lang = 'uz' }) {
                   </div>
                 ))
               )}
-            </div>
+            </div>}
 
-            {/* Classifier scores on the shared labels, with their thresholds */}
+            {/* Classifier scores on the shared labels, with their thresholds: the highest first, the others on request */}
             <div className="bg-surface-container-lowest rounded-3xl p-5 border border-outline-variant/20 shadow-sm flex flex-col gap-2">
               <span className="text-xs font-bold uppercase text-primary">{t.draft_scores}</span>
-              {Object.entries(result.classifier.scores).sort((a, b) => b[1] - a[1]).map(([label, score]) => {
+              {Object.entries(result.classifier.scores).sort((a, b) => b[1] - a[1]).slice(0, allScores ? undefined : 1).map(([label, score]) => {
                 const thr = result.classifier.thresholds[label];
                 return (
                   <div key={label} className="flex items-center gap-3 text-xs">
@@ -361,6 +360,9 @@ export default function DraftView({ lang = 'uz' }) {
                   </div>
                 );
               })}
+              <button type="button" onClick={() => setAllScores(!allScores)} aria-expanded={allScores} className="self-start text-xs text-primary underline cursor-pointer">
+                {allScores ? t.scores_less : t.scores_all}
+              </button>
             </div>
           </div>
         </div>

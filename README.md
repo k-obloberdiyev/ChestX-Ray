@@ -207,7 +207,7 @@ A mark is not a diagnosis, and no mark does not mean the scan is normal.
 A research extension: MedGemma 1.5 4B drafts **Findings + Impression**. The app uses the model as Google published it;
 the code to fine-tune it with LoRA is ready, but **no fine-tuned model has been trained yet**.
 It compares the current X-ray with the prior study when one is given. The DenseNet classifier
-runs independently and flags any finding where it and the draft disagree. **Every output is a
+runs independently and its top finding is shown beside the draft. **Every output is a
 draft for a radiologist to edit, never a diagnosis.** Status and next steps are in
 [PROGRESS.md](PROGRESS.md).
 
@@ -251,8 +251,8 @@ AVICENNA_VLM=1 uvicorn main:app                    # the app with the model on t
 
 ### X-ray chat, with the model on a GPU machine
 
-The result page has an **X-ray** tab: MedGemma 1.5 looks at the image and answers, and the classifier
-checks the answer. The model needs a GPU with about 12 GB or more; the app runs on a laptop.
+The result page has an **X-ray** tab: MedGemma 1.5 looks at the image and answers.
+The model needs a GPU with about 12 GB or more; the app runs on a laptop.
 
 ```bash
 # 1. GPU machine: copy the repo there, accept the MedGemma terms on Hugging Face, log in, start the server
@@ -267,7 +267,7 @@ AVICENNA_VLM_URL=http://127.0.0.1:8001 uvicorn main:app
 - **What leaves the laptop:** the image's pixels and the question. No name, ID or file metadata, but text
   printed on the image goes with it. The app asks the doctor before the first image of a session.
   Use public X-rays only: never MIMIC-CXR or real patients on a rented machine.
-- **No disagreement is not confirmation.** In our test both models missed the same moderate pneumothorax.
+- **Check every answer against the image.** In our test both models missed the same moderate pneumothorax.
 - **Ready-made questions** cover the lungs, pleura, heart, bones and image quality. For three findings the app also
   shows a yes/no with a cut-off fitted on public X-rays (`configs/chat_cutoffs.json`, made by `scripts/fit_chat_cutoffs.py`).
   Balanced accuracy on X-rays it was not fitted on, written answer -> tuned (0.50 = guessing): enlarged heart 0.89 -> 0.93,
@@ -291,13 +291,9 @@ MedGemma 1.5 as published, 500 X-rays, scored against the radiologists' reports.
   RadGraph, BLEU-4 and ROUGE-L. The drafts need a radiologist's edit.
 - The hint's gain is small, and the classifier behind it saw this dataset in training.
 
-| Consistency flags (image-only drafts, cut-offs fitted on the validation split) | Value |
-|---|---|
-| Studies flagged | 334 of 500 |
-| Flag precision (the reference sides with the classifier) | 16% |
-| Draft errors caught (error recall) | 50% |
-
-With these cut-offs most flags are false alarms. The app uses 0.5 for every finding until cut-offs are fitted; its flags were not measured here.
+**Disagreement warnings are switched off in the app.** They compared the draft or chat answer with the classifier, but on these 500 drafts
+only 24% were right (159 of 674, cut-off 0.5). `flags_enabled` in `configs/app.yaml` turns them on again, after the classifier's cut-offs
+are fitted on local X-rays.
 
 | Yes/no questions about an X-ray (IU X-ray, 20 with and 20 without each finding) | AUC (0.5 = guessing) |
 |---|---|
