@@ -19,6 +19,7 @@ from backend.config import UPLOAD_DIR
 from backend.database import models
 from backend.database.connection import engine
 from backend.main import app
+from backend.services import study_chat as study_chat_service
 from backend.services.draft_service import DRAFTER
 from backend.services.study_chat import STUDY_CHAT, read_series
 from cxr.vlm.serving import VLMUnavailable
@@ -112,6 +113,7 @@ class FakeVLM:
 @pytest.fixture
 def vlm(monkeypatch):
     fake = FakeVLM()
+    monkeypatch.setitem(STUDY_CHAT.cfg, "wait_for_marks", {})  # no detector runs here; the wait has its own test
     monkeypatch.setattr(DRAFTER, "vlm", fake)
     monkeypatch.setattr(DRAFTER, "vlm_reason", None)
     return fake
@@ -135,7 +137,7 @@ def cutoffs(monkeypatch, tmp_path):
     return write
 
 
-def ask(client, study_id, lang="en", text="What do you see?", patient_id=PATIENT, **extra):
+def ask(client, study_id, lang="en", text="Is the trachea in the midline?", patient_id=PATIENT, **extra):
     body = {"patient_id": patient_id, "study_id": study_id, "lang": lang, "history": [{"role": "user", "text": text}]}
     return client.post("/api/study-chat", json=body | extra)
 
@@ -294,7 +296,7 @@ def test_brain_mri_yes_no_questions_ask_for_a_short_answer(client, vlm, studies)
     assert "at most two sentences" in asked("mr", "mr_mass")
     assert "at most two sentences" in asked("mr", "mr_ventricles")
     assert "at most five sentences" in asked("mr", "mr_describe")
-    assert "sentences" not in asked("mr", None, "Is there a mass?") + asked("ct", "ct_nodule") + asked("ct", "ct_describe")
+    assert "sentences" not in asked("mr", None, "Is there a mass?") + asked("ct", "ct_nodule")
 
 
 def test_brain_mri_answers_end_at_the_length_asked_for(client, vlm, studies):
@@ -313,8 +315,41 @@ def test_brain_mri_answers_end_at_the_length_asked_for(client, vlm, studies):
     assert shown("ct", "ct_nodule") == shown("mr", "mr_mass")
     assert vlm.calls[-2]["messages"][-1]["content"][-1]["text"].startswith("Is there a lung nodule?\nAnswer in English")
     assert shown("mr", None, "Is there a cyst?") == shown("mr", "mr_describe")
-    # No length was asked for: only the list of body parts is ended, and the reader is told.
-    assert shown("ct", "ct_describe") == (vlm.answer.split(" The calvarium")[0], True)
+
+
+@pytest.mark.parametrize("study, typed, lang, says", [
+    ("ct", "Describe the findings", "en", "Pick a ready-made question"), ("ct", "Umumiy", "uz", "tayyor savollardan"),
+    ("ct", "Is there anything wrong with this patient?", "ru", "готовый вопрос"), ("ct", "Bu normalmi?", "uz", "tayyor savollardan"),
+    ("ct", "How big is it?", "en", "reliable size"), ("mr", "O\u2018sma o\u2018lchami qancha?", "uz", "o'lchamni ishonchli"),
+])
+def test_questions_the_model_answers_badly_get_a_fixed_answer(client, vlm, studies, study, typed, lang, says):
+    evs = events(ask(client, studies[study], lang=lang, history=[{"role": "user", "text": typed}]))
+    assert [e["type"] for e in evs] == ["fixed", "text", "done"] and says in evs[1]["text"]
+    assert not vlm.calls
+
+
+def test_the_model_never_sees_a_fixed_answer(client, vlm, studies):
+    history = [{"role": "user", "text": "Is there a lung nodule?"}, {"role": "assistant", "text": "Yes."},
+               {"role": "user", "text": "How big is it?"}, {"role": "assistant", "text": "FIXED"},
+               {"role": "user", "text": "Is there a pneumothorax?"}]
+    events(ask(client, studies["ct"], history=history))
+    texts = [p["text"] for m in vlm.calls[0]["messages"] for p in m["content"] if p["type"] == "text"]
+    assert "Is there a lung nodule?" in texts and "FIXED" not in texts and "How big is it?" not in texts
+
+
+def test_ct_has_no_overview_question(client, vlm, studies):
+    questions = client.get("/api/study-chat/status").json()["questions"]
+    assert {q["group"] for q in questions if q["modality"] == "CT"} == {"lungs", "pleura", "mediastinum", "followup"}
+    assert "mr_describe" in {q["id"] for q in questions}
+
+
+def test_a_question_waits_for_the_marks_of_a_fresh_ct(monkeypatch):
+    from types import SimpleNamespace
+    answers = [{"status": "pending"}, {"status": "pending"}, {"status": "done", "items": []}]
+    monkeypatch.setattr("backend.services.study_findings.get_findings", lambda s: answers.pop(0) if len(answers) > 1 else answers[0])
+    monkeypatch.setattr("backend.services.study_chat.time.sleep", lambda s: None)
+    assert study_chat_service.study_findings(SimpleNamespace(modality="MR"))["status"] == "pending"
+    assert study_chat_service.study_findings(SimpleNamespace(modality="CT"))["status"] == "done"
 
 
 def test_unknown_or_other_modality_question_is_refused(client, vlm, studies):
@@ -428,7 +463,7 @@ def test_no_tuned_result_without_a_file_or_for_a_typed_question(client, vlm, stu
     assert yes_no(events(ready_made(client, studies["ct"], "ct_nodule"))) is None
     cutoffs()
     assert yes_no(events(ask(client, studies["ct"], text="Is there a lung nodule on the left?"))) is None
-    assert yes_no(events(ready_made(client, studies["ct"], "ct_describe"))) is None
+    assert yes_no(events(ready_made(client, studies["mr"], "mr_describe"))) is None
     assert not vlm.yes_no_calls
 
 
@@ -567,7 +602,7 @@ def test_other_typed_uzbek_questions_get_a_warning_before_the_answer(client, vlm
     assert events(ask(client, studies["mr"], text="Is there a cyst?"))[0]["type"] == "text"
 
 
-@pytest.mark.parametrize("study, typed", [("mr", "Is this scan normal?"), ("mr", "describe the findings"), ("ct", "Umumiy"),
+@pytest.mark.parametrize("study, typed", [("mr", "Is this scan normal?"), ("mr", "describe the findings"), ("mr", "Umumiy"),
                                           ("mr", "Bu kesimlarda nima ko\u2018rinadi, batafsil ayting")])
 def test_general_typed_questions_are_answered_as_the_overview(client, vlm, studies, typed, study):
     """Typed, "Is this scan normal?" got "The brain appears normal" for a large tumour (2026-12-25)."""

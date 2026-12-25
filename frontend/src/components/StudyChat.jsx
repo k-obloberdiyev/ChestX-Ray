@@ -127,7 +127,7 @@ function Answer({ turn, question, nSlices, current, onJump, lang, t }) {
       {turn.detector && <DetectorCheck result={turn.detector} onJump={onJump} t={t} />}
       {turn.check?.flags
         ? <Check check={turn.check} lang={lang} t={t} />
-        : turn.state !== 'busy' && !turn.detector && turn.answer && (
+        : turn.state !== 'busy' && !turn.detector && !turn.fixed && turn.answer && (
           <p className="mt-2 text-[11px] font-semibold text-amber-800 flex items-center gap-1">
             <span aria-hidden="true" className="material-symbols-outlined text-[14px]">info</span>
             {t.schat_no_check}
@@ -155,7 +155,8 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
     const ready = questions.find((q) => q.id === turn.questionId);
     return ready ? ready.text[lang] || ready.text.en : turn.question;
   };
-  const canFollowUp = turns.findLast((turn) => turn.state !== 'busy')?.state === 'done';
+  const last = turns.findLast((turn) => turn.state !== 'busy');
+  const canFollowUp = last?.state === 'done' && !last.fixed;
 
   const ask = async (question, ready = null) => {
     if (!question.trim() || busy) return;
@@ -177,6 +178,7 @@ export default function StudyChat({ study, status, onRefresh, onJump, onSlices, 
         if (event.type === 'text') update((turn) => ({ answer: turn.answer + event.text }));
         else if (event.type === 'translation') update((turn) => ({ translation: turn.translation + event.text }));
         else if (event.type === 'repeats') update(() => ({ repeats: true }));
+        else if (event.type === 'fixed') update(() => ({ fixed: true })); // the app's own text, not the model's
         else if (event.type === 'untested_language') update(() => ({ untested: true }));
         else if (event.type === 'slices') {
           const indices = [...new Set(event.indices || [])].filter((i) => i >= 0 && i < study.n_slices).sort((a, b) => a - b);

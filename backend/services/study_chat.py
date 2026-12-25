@@ -11,6 +11,7 @@ Only pixels and the questions reach the model: no patient field, no study id, no
 """
 import json
 import logging
+import time
 import uuid
 from collections.abc import Generator, Iterator
 from pathlib import Path
@@ -85,7 +86,12 @@ def study_findings(study) -> dict | None:
     except ImportError:
         return None
     try:
-        return get_findings(study)
+        found = get_findings(study)
+        end = time.monotonic() + STUDY_CHAT.cfg["wait_for_marks"].get(study.modality, 0)
+        while found.get("status") == "pending" and time.monotonic() < end:
+            time.sleep(0.5)
+            found = get_findings(study)
+        return found
     except Exception as e:  # noqa: BLE001 -- a broken detector must not take the chat down with it
         logger.warning("Study findings unreadable for the chat: %s", type(e).__name__)
         return None
@@ -137,7 +143,14 @@ class StudyChat:
         modality = series.modality
         if modality not in self.prompts:
             raise ValueError("Only CT and MR studies can be discussed")
-        asked = match_questions(history, [q for q in self.cfg["questions"] if q["modality"] == modality])
+        known = [q for q in (*self.cfg["questions"], *self.cfg["fixed_answers"]) if q.get("modality", modality) == modality]
+        asked = match_questions(history, known)
+        if asked[-1] and asked[-1].get("reply"):
+            return self._fixed_answer(asked[-1]["reply"].get(lang) or asked[-1]["reply"]["en"])
+        # The model never sees an earlier fixed answer: it did not write it. Its question goes too.
+        ours = {i for i, q in enumerate(asked) if q and q.get("reply")}
+        ours |= {i + 1 for i in ours if history[i + 1]["role"] == "assistant"}
+        history, asked = ([x for i, x in enumerate(xs) if i not in ours] for xs in (history, asked))
         untested = not asked[-1] and is_untested_language(history[-1]["text"], self.untested_language)
         # The doctor reads these in their own language; the model gets the English text.
         history = [{**turn, "text": q["text"]["en"]} if q else turn for turn, q in zip(history, asked, strict=True)]
@@ -164,6 +177,12 @@ class StudyChat:
         checked = findings if yes_no and yes_no[0] == self.cfg["detector_checks"].get(modality) else None
         return self._events(messages, series, indices, fitted_images, yes_no, checked, flagged, lang, untested,
                             short["sentences"] if short else None)
+
+    @staticmethod
+    def _fixed_answer(text: str) -> Iterator[dict]:
+        yield {"type": "fixed"}
+        yield {"type": "text", "text": text}
+        yield {"type": "done"}
 
     def _events(self, messages: list[dict], series: Series, indices: list[int], fitted_images, yes_no,
                 checked: dict | None, flagged: list, lang: str, untested: bool = False,

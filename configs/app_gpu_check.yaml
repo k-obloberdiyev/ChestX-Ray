@@ -19,7 +19,7 @@ languages: [en, ru]
 # With --studies <dir> (scripts/fetch_demo_studies.py): the CT/MRI demo studies. Upload, wait for the detector, then
 # these ready-made questions of configs/volume.yaml in every language. A folder that is not there is left out.
 studies:
-  - {name: chest_ct_nodule, modality: CT, questions: [ct_describe, ct_nodule]}
+  - {name: chest_ct_nodule, modality: CT, questions: [ct_nodule, ct_effusion]}
   - {name: chest_ct_normal, modality: CT, questions: [ct_nodule]}
   - {name: brain_mri_tumour_flair, modality: MR, questions: [mr_describe, mr_mass]}
   - {name: brain_mri_normal, modality: MR, questions: [mr_mass]}

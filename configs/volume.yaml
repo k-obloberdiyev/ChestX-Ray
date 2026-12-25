@@ -128,8 +128,8 @@ chat:
     CT: {sentences: 2}
   # The same for single questions, by id. "What do you see" ran on for up to 324 words on brain MRI ("The fingers appear
   # normal"). On the same 40 scans, five sentences found as many tumours (17 of 20, no false alarm in 20) with the same
-  # sides right, in 128 words at most. Three found 19 but named both sides more often (12 answers, not 8). On chest CT
-  # shorter answers mentioned fewer nodules, so CT has none. mr_ventricles once listed slice labels.
+  # sides right, in 128 words at most. Three found 19 but named both sides more often (12 answers, not 8). Chest CT has
+  # no such question any more (fixed_answers). mr_ventricles once listed slice labels.
   # Asked for five, it wrote more on 13 of the 40 scans (up to 18: "The upper abdomen appears normal"); ending at five
   # found the same tumours and sides, in 90 words at most.
   short_answers:
@@ -155,9 +155,38 @@ chat:
   # The ready-made question (its `finding`) that the detector of the findings section can check. MedGemma alone answers
   # "no" to most nodules and tumours (PROGRESS.md, Phase 14), so its answer is shown beside the detector's marks.
   detector_checks: {CT: lung_nodule, MR: mass_lesion}
+  # Seconds a question waits for the detector of a scan uploaded moments ago: the answer then sees its marks, and on
+  # a 15 GB GPU the two models do not need their memory at the same moment. The MRI detector runs on the CPU: no wait.
+  wait_for_marks: {CT: 20, MR: 0}
   # Forced choice: words whose first-token probability counts as a yes or a no (same as configs/chat.yaml eval).
   yes_words: ["Yes", "yes", " Yes", " yes"]
   no_words: ["No", "no", " No", " no"]
+
+  # Typed questions the model answers badly get this text; the model is not asked. Measured 2026-12-25:
+  # - "What do you see in these CT slices?" (once a ready-made question) looped on 16 of 18 chest CTs and mentioned a
+  #   nodule in 4 of the 11 scans that have one. Three other wordings looped less (0 to 3) but mentioned fewer (2 or 3).
+  #   Typed "Is there anything wrong with this patient?" got "The lungs appear clear" on the demo scan with a nodule.
+  # - "How big is it?": 2.5 cm in one answer and 3.5 cm in another for the same nodule, and 1.5 cm on a normal scan.
+  fixed_answers:
+    - id: ct_general
+      modality: CT
+      text: {en: "What do you see in these CT slices?", uz: "Bu KT kesimlarida nima ko'rinadi?", ru: "Что видно на этих срезах КТ?"}
+      also: ["Describe the findings", "Describe this scan", "Describe the scan", "What do you see", "What do you see here", "What is visible", "Tell me everything you see", "Is this scan normal", "Is this normal", "Is this scan normal or abnormal", "Are there any abnormalities", "Is there anything wrong", "Is there anything wrong with this patient", "Is anything wrong",
+             "Nima ko'rinadi", "Bu yerda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi, batafsil ayting", "Bu suratda nima ko'rinadi", "Umumiy", "Umumiy xulosa", "Bu normalmi", "Bu me'yordami", "Hammasi joyidami", "Biror muammo bormi", "Bemorda muammo bormi", "Kasallik bormi",
+             "Что видно", "Что здесь видно", "Опиши снимок", "Опишите снимок", "Опишите находки", "Это норма", "Есть ли отклонения", "Есть ли проблемы", "Что-то не так"]
+      reply:
+        uz: "KT bo'yicha umumiy savolga AI ishonchli javob bera olmaydi. Pastdagi tayyor savollardan birini tanlang: O'pka, Plevra yoki Ko'ks oralig'i."
+        ru: "На общий вопрос по КТ ИИ не даёт надёжного ответа. Выберите готовый вопрос ниже: Лёгкие, Плевра или Средостение."
+        en: "The AI has no reliable answer to a general question about a CT. Pick a ready-made question below: Lungs, Pleura or Mediastinum."
+    - id: size
+      text: {en: "How big is it?", uz: "U qanchalik katta?", ru: "Какого он размера?"}
+      also: ["What size is it", "How large is it", "What is its size", "How big is the nodule", "How big is the mass", "How big is the lesion", "How big is the tumour", "How big is the tumor",
+             "O'lchami qancha", "Uning o'lchami qancha", "Kattaligi qancha", "Tugun o'lchami qancha", "Tugun qanchalik katta", "O'sma o'lchami qancha", "O'sma qanchalik katta", "Necha mm", "Necha sm",
+             "Какой размер", "Какого размера", "Какой у него размер", "Какого размера узел", "Какого размера опухоль", "Насколько он большой", "Сколько мм"]
+      reply:
+        uz: "AI javobi o'lchamni ishonchli ayta olmaydi. Detektor biror joyni belgilagan bo'lsa, uning taxminiy o'lchami belgilar ro'yxatida mm da yozilgan."
+        ru: "Ответ ИИ не может надёжно назвать размер. Если детектор что-то отметил, примерный размер в мм указан в списке отметок."
+        en: "The AI's answer cannot give a reliable size. If the detector marked something, its approximate size in mm is in the list of marks."
 
   # Ready-made questions, in display order, per modality ("CT" | "MR"). The doctor sees their own language, the
   # model always gets the English text. Neutral wording ("Is there ...?"): these models over-call disease on
@@ -175,18 +204,6 @@ chat:
     - {id: followup, name: {uz: Oxirgi javob, ru: Последний ответ, en: Last answer}}
   questions:
     # --- chest CT
-    - id: ct_describe
-      modality: CT
-      group: overview
-      # Typed "Is this scan normal?" and "Describe the findings" got "The brain appears normal" for a large tumour that
-      # this question found (2026-12-25). These wordings are answered as this question.
-      also: ["Describe the findings", "Describe this scan", "Describe the scan", "What do you see", "What do you see here", "What is visible", "Tell me everything you see", "Is this scan normal", "Is this normal", "Is this scan normal or abnormal", "Are there any abnormalities",
-             "Nima ko'rinadi", "Bu yerda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi, batafsil ayting", "Bu suratda nima ko'rinadi", "Umumiy", "Umumiy xulosa", "Bu normalmi", "Bu me'yordami", "Hammasi joyidami",
-             "Что видно", "Что здесь видно", "Опиши снимок", "Опишите снимок", "Опишите находки", "Это норма", "Есть ли отклонения"]
-      text:
-        uz: Bu KT kesimlarida nima ko'rinadi?
-        ru: Что видно на этих срезах КТ?
-        en: What do you see in these CT slices?
     - id: ct_nodule
       modality: CT
       group: lungs
@@ -253,10 +270,11 @@ chat:
     - id: mr_describe
       modality: MR
       group: overview
-      # As for ct_describe.
-      also: ["Describe the findings", "Describe this scan", "Describe the scan", "What do you see", "What do you see here", "What is visible", "Tell me everything you see", "Is this scan normal", "Is this normal", "Is this scan normal or abnormal", "Are there any abnormalities",
-             "Nima ko'rinadi", "Bu yerda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi, batafsil ayting", "Bu suratda nima ko'rinadi", "Umumiy", "Umumiy xulosa", "Bu normalmi", "Bu me'yordami", "Hammasi joyidami",
-             "Что видно", "Что здесь видно", "Опиши снимок", "Опишите снимок", "Опишите находки", "Это норма", "Есть ли отклонения"]
+      # Typed "Is this scan normal?" and "Describe the findings" got "The brain appears normal" for a large tumour that
+      # this question found (2026-12-25). These wordings are answered as this question.
+      also: ["Describe the findings", "Describe this scan", "Describe the scan", "What do you see", "What do you see here", "What is visible", "Tell me everything you see", "Is this scan normal", "Is this normal", "Is this scan normal or abnormal", "Are there any abnormalities", "Is there anything wrong", "Is there anything wrong with this patient", "Is anything wrong",
+             "Nima ko'rinadi", "Bu yerda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi, batafsil ayting", "Bu suratda nima ko'rinadi", "Umumiy", "Umumiy xulosa", "Bu normalmi", "Bu me'yordami", "Hammasi joyidami", "Biror muammo bormi", "Bemorda muammo bormi", "Kasallik bormi",
+             "Что видно", "Что здесь видно", "Опиши снимок", "Опишите снимок", "Опишите находки", "Это норма", "Есть ли отклонения", "Есть ли проблемы", "Что-то не так"]
       text:
         uz: Bu MRT kesimlarida nima ko'rinadi?
         ru: Что видно на этих срезах МРТ?
@@ -350,6 +368,8 @@ findings:
     feature_map_scales: [1, 2, 4]
     # The bundle's own patch, the one that was scored: 7-8 GB. [256, 256, 128] needs under 4 GB but 2-3x the time.
     patch_size: [512, 512, 192]
+    # Tried once when the GPU runs out of memory, as when MedGemma (9 GB) is loaded on a 15 GB T4.
+    patch_size_low_memory: [256, 256, 128]
     overlap: 0.25
     lung_margin_mm: 15          # only the box around the lungs plus this much is searched: under half of a scan. null: all
     score_thresh: 0.02          # box selector, as the bundle: candidates before NMS

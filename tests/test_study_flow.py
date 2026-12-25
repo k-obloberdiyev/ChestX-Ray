@@ -30,7 +30,7 @@ def vlm(monkeypatch):
 
 def _ask(client, study, patient_id=None):
     body = {"patient_id": patient_id or study["patient_id"], "study_id": study["study_id"], "lang": "en",
-            "history": [{"role": "user", "text": "What do you see?"}]}
+            "history": [{"role": "user", "text": "Is there a lung nodule?"}]}
     return client.post("/api/study-chat", json=body)
 
 
