@@ -102,6 +102,11 @@ def test_login_says_when_the_public_default_password_is_in_use(client, user):
     assert _login(client).json()["default_password"] is False
 
 
+def test_the_private_colab_demo_does_not_ask_for_a_new_password(client, monkeypatch):
+    monkeypatch.setenv("AVICENNA_PRIVATE_DEMO", "1")
+    assert _login(client, ADMIN_EMAIL, ADMIN_PASSWORD).json()["default_password"] is False
+
+
 @pytest.mark.parametrize("data", [{}, {"age": 50}, {"gender": "Ayol"}])
 def test_new_patient_without_age_or_sex_is_refused(client, data):
     """They used to be stored as a 40-year-old man."""

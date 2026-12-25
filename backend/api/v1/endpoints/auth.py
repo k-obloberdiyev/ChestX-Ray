@@ -1,3 +1,4 @@
+import os
 import uuid
 import datetime
 from typing import Optional
@@ -85,8 +86,11 @@ async def login_user(req: LoginRequest, request: Request, db: Session = Depends(
         user.password_hash = hash_password(req.password)
         db.commit()
     token = create_session(db, user)
-    # The default password is printed in the README, so the page asks the administrator to change it
-    return {**user_to_dict(user), "token": token, "default_password": req.password == DEFAULT_ADMIN_PASSWORD}
+    # The default password is printed in the README, so the page asks the administrator to change it. Not in the Colab
+    # demo (notebooks/colab_app.ipynb): its page opens only in the browser of the person who runs the notebook.
+    private_demo = os.environ.get("AVICENNA_PRIVATE_DEMO") == "1"
+    return {**user_to_dict(user), "token": token,
+            "default_password": req.password == DEFAULT_ADMIN_PASSWORD and not private_demo}
 
 
 @router.post("/api/auth/password")

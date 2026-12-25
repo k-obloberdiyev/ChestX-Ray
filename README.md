@@ -384,6 +384,7 @@ GitHub runs the same checks, and a frontend build, on every push and for pull re
 | `AVICENNA_VLM` | off | `1` loads MedGemma for draft reports and chat |
 | `AVICENNA_VLM_URL` | none | Address of `scripts/serve_vlm.py` when the model runs on another machine |
 | `AVICENNA_VLM_MODEL` | `model_id` in `configs/vlm.yaml` | Another model name or a local folder |
+| `AVICENNA_PRIVATE_DEMO` | off | `1` hides the "public password" warning. Only for a page nobody else can open, as in the Colab notebook |
 | `AVICENNA_MODELS_DIR` | set in `configs/volume.yaml` | Folder with the CT and MRI detectors |
 
 The test suite sets the first two to a temporary folder, so `pytest` never touches your real data.
