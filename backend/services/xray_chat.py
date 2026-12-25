@@ -66,15 +66,16 @@ class XrayChat:
             check_plausible_xray(prior_np)
             images = [("Previous chest X-ray:", prior_img), ("Current chest X-ray:", img)]
         messages = build_chat_messages(history, images, self.prompt, self.cfg["max_turns"])
-        return self._events(messages, img, to_gray_uint8(img_np), finding, lang, untested)
+        kind = "typed" if not asked[-1] else "overview" if asked[-1]["group"] == "overview" else "other"
+        return self._events(messages, img, to_gray_uint8(img_np), finding, lang, untested, self.cfg["max_sentences"][kind])
 
     def _events(self, messages: list[dict], img, gray, finding: str | None, lang: str,
-                untested: bool = False) -> Iterator[dict]:
+                untested: bool = False, sentences: int | None = None) -> Iterator[dict]:
         try:
             if untested:
                 yield {"type": "untested_language"}  # first: the reader sees the warning before the answer
             pieces = []
-            yield from answer_events(self._stream(messages, messages[-1]["content"][-1]["text"]), pieces)
+            yield from answer_events(self._stream(messages, messages[-1]["content"][-1]["text"], sentences), pieces)
             answer = "".join(pieces).strip()
             if not answer:
                 raise RuntimeError("the model returned an empty answer")
@@ -90,8 +91,9 @@ class XrayChat:
             logger.warning("X-ray chat failed: %s", type(e).__name__)  # no question or answer text in the log
             yield {"type": "error", "message": str(e) or type(e).__name__}
 
-    def _stream(self, messages: list[dict], asked: str = "") -> Generator[str, None, bool]:
-        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.cfg["thinking_markers"]), asked)
+    def _stream(self, messages: list[dict], asked: str = "", sentences: int | None = None) -> Generator[str, None, bool]:
+        return stop_repeats(self.drafter.vlm.stream(messages, self.cfg["max_new_tokens"], self.cfg["thinking_markers"]), asked,
+                            sentences)
 
     def _cutoff(self, finding: str, question: str) -> dict | None:
         """The cut-off fitted for exactly this model, prompt and question, or None."""

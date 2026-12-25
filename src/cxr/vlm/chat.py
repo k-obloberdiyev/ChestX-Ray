@@ -64,14 +64,14 @@ def _plain(text: str) -> str:
 
 def match_questions(history: Sequence[Mapping], questions: Iterable[Mapping]) -> list[Mapping | None]:
     """The ready-made question of each turn: the one picked (`question_id`), or the one typed word for word in any
-    of its languages. The model then gets its English text. Raises ValueError for an unknown `question_id`.
+    of its languages or as one of its other wordings (`also`). The model then gets its English text. Raises ValueError for an unknown `question_id`.
 
     Typed in Uzbek, "Is there a mass lesion in the brain?" got "The brain appears normal" for a large tumour that the
     same question in English found (MedGemma 1.5, 2026-12-23). Only whole matches count: "in the left lung" matters.
     """
     questions = list(questions)
     by_id = {q["id"]: q for q in questions}
-    by_text = {_plain(text): q for q in questions for text in q["text"].values()}
+    by_text = {_plain(text): q for q in questions for text in (*q["text"].values(), *q.get("also", ()))}
     if any(turn.get("question_id") and turn["question_id"] not in by_id for turn in history):
         raise ValueError("unknown ready-made question")
     return [by_id[turn["question_id"]] if turn.get("question_id")

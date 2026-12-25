@@ -136,6 +136,8 @@ chat:
     mr_describe: {text: "Answer in at most five sentences.", sentences: 5}
     mr_ventricles: {text: "Answer in at most two sentences.", sentences: 2}
     mr_limits: {sentences: 2}   # said the same thing twice on a normal scan
+  # Any other typed question. Without a limit 12 of 20 typed answers on the demo scans ran into a loop (2026-12-25).
+  typed_answer: {sentences: 5}
   # "The orbits appear normal. The scalp appears normal. ...": how many body parts may get one and the same verdict.
   max_same_verdict: 3
   prompt_ct: ct_chat          # configs/prompts/ct_chat.txt, the system prompt for CT
@@ -176,6 +178,11 @@ chat:
     - id: ct_describe
       modality: CT
       group: overview
+      # Typed "Is this scan normal?" and "Describe the findings" got "The brain appears normal" for a large tumour that
+      # this question found (2026-12-25). These wordings are answered as this question.
+      also: ["Describe the findings", "Describe this scan", "Describe the scan", "What do you see", "What do you see here", "What is visible", "Tell me everything you see", "Is this scan normal", "Is this normal", "Is this scan normal or abnormal", "Are there any abnormalities",
+             "Nima ko'rinadi", "Bu yerda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi, batafsil ayting", "Bu suratda nima ko'rinadi", "Umumiy", "Umumiy xulosa", "Bu normalmi", "Bu me'yordami", "Hammasi joyidami",
+             "Что видно", "Что здесь видно", "Опиши снимок", "Опишите снимок", "Опишите находки", "Это норма", "Есть ли отклонения"]
       text:
         uz: Bu KT kesimlarida nima ko'rinadi?
         ru: Что видно на этих срезах КТ?
@@ -246,6 +253,10 @@ chat:
     - id: mr_describe
       modality: MR
       group: overview
+      # As for ct_describe.
+      also: ["Describe the findings", "Describe this scan", "Describe the scan", "What do you see", "What do you see here", "What is visible", "Tell me everything you see", "Is this scan normal", "Is this normal", "Is this scan normal or abnormal", "Are there any abnormalities",
+             "Nima ko'rinadi", "Bu yerda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi", "Bu kesimlarda nima ko'rinadi, batafsil ayting", "Bu suratda nima ko'rinadi", "Umumiy", "Umumiy xulosa", "Bu normalmi", "Bu me'yordami", "Hammasi joyidami",
+             "Что видно", "Что здесь видно", "Опиши снимок", "Опишите снимок", "Опишите находки", "Это норма", "Есть ли отклонения"]
       text:
         uz: Bu MRT kesimlarida nima ko'rinadi?
         ru: Что видно на этих срезах МРТ?

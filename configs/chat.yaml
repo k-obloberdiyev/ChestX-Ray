@@ -3,6 +3,9 @@ prompt: chat                 # configs/prompts/chat.txt, used as the system prom
 max_turns: 4                 # doctor questions kept per call. MedGemma 1.5 was not optimised for
                              # multi-turn chat, so long histories are more likely to hurt than help
 max_new_tokens: 300
+# The app ends the answer after so many sentences. In 144 answers about 8 public X-rays (2026-12-25) the longest useful
+# overview had 8; the other ready-made questions were answered in the first 3, and 3 of them then ran into a loop.
+max_sentences: {overview: 8, other: 3, typed: 8}
 # Reasoning notes some models write before answering, hidden from the reader: [start, end] markers.
 # MedGemma 1.5 leaked these in a Russian answer on Kaggle (2026-12-18).
 thinking_markers:
@@ -126,12 +129,18 @@ question_groups:                  # short names: the panel is about 290 px wide 
 questions:
   - id: describe
     group: overview
+    # Other typed wordings that are answered as this question.
+    also: ["Describe the findings", "Describe this X-ray", "Describe the X-ray", "What do you see", "What do you see here", "What is visible",
+           "Tell me everything you see", "Nima ko'rinadi", "Bu yerda nima ko'rinadi", "Bu rentgenda nima ko'rinadi", "Umumiy",
+           "Umumiy xulosa", "Что видно", "Что здесь видно", "Опиши снимок", "Опишите снимок", "Опишите находки"]
     text:
       uz: Bu suratda nima ko'rinadi?
       ru: Что видно на этом снимке?
       en: What do you see in this X-ray?
   - id: normal
     group: overview
+    also: ["Is this X-ray normal", "Is this normal", "Is this scan normal", "Is this X-ray normal or abnormal", "Are there any abnormalities",
+           "Bu normalmi", "Bu me'yordami", "Bu rentgen normalmi", "Hammasi joyidami", "Это норма", "Есть ли отклонения"]
     text:
       uz: Bu surat me'yordami yoki o'zgarishlar bormi?
       ru: На снимке норма или есть отклонения?

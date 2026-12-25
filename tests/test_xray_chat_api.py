@@ -344,3 +344,21 @@ def test_a_typed_ready_made_question_reaches_the_model_in_english(client, vlm, s
 def test_other_typed_uzbek_questions_get_a_warning_before_the_answer(client, vlm, scans, typed, warned):
     evs = events(ask(client, scans[0]["scan_id"], text=typed))
     assert (evs[0]["type"] == "untested_language") is warned and evs[-1]["type"] == "done"
+
+
+def test_answers_end_before_they_run_on(client, vlm, scans):
+    """"Is there an opacity?" was answered, then the same seven sentences came again and again (2026-12-25)."""
+    vlm.answer = " ".join(f"Statement {word} is here." for word in ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine"))
+
+    def last(**asked):
+        evs = events(ask(client, scans[0]["scan_id"], **asked))
+        assert "repeats" not in [e["type"] for e in evs]
+        return "".join(e["text"] for e in evs if e["type"] == "text").split()[-3]
+
+    assert last(text="Is the heart enlarged?") == "three"
+    assert last(text="Umumiy") == last(text="Describe the findings") == last(text="Is the stent in place?") == "eight"
+
+
+def test_other_wordings_belong_to_one_question_only():
+    plain = [text.lower().strip("?") for q in CHAT.cfg["questions"] for text in (*q["text"].values(), *q.get("also", ()))]
+    assert len(plain) == len(set(plain))
