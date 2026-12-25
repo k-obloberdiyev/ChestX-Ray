@@ -42,6 +42,28 @@ PATHOLOGY_TRANSLATIONS_RU = {
     "Enlarged Cardiomediastinum": "Расширение средостения"
 }
 
+# The same findings in everyday words, for the patient summary
+PATHOLOGY_PLAIN_UZ = {
+    "Atelectasis": "o'pkaning bir qismi puchayib qolishi",
+    "Consolidation": "o'pkaning bir qismi zichlashishi",
+    "Infiltration": "o'pka to'qimasida zichlashgan soha",
+    "Pneumothorax": "o'pka atrofida havo to'planishi",
+    "Edema": "o'pka to'qimasida suyuqlik to'planishi",
+    "Emphysema": "o'pkada ortiqcha havo to'planib qolishi",
+    "Fibrosis": "o'pkada chandiqli o'zgarishlar",
+    "Effusion": "o'pka atrofida suyuqlik to'planishi",
+    "Pneumonia": "o'pka yallig'lanishi",
+    "Pleural_Thickening": "o'pkani o'rab turgan parda qalinlashishi",
+    "Cardiomegaly": "yurak kattalashishi",
+    "Nodule": "o'pkada kichik tugun",
+    "Mass": "o'pkada kattaroq hosila",
+    "Hernia": "qorin a'zosining diafragma orqali ko'krakka chiqishi",
+    "Lung Lesion": "o'pkada o'zgargan soha",
+    "Fracture": "qovurg'a sinishi",
+    "Lung Opacity": "o'pkada xiralashgan soha",
+    "Enlarged Cardiomediastinum": "ko'krak qafasi o'rta qismining kengayishi"
+}
+
 # Reverse mapping for flexible lookup
 UZ_TO_EN_PATHOLOGY = {v.lower(): k for k, v in PATHOLOGY_TRANSLATIONS_UZ.items()}
 RU_TO_EN_PATHOLOGY = {v.lower(): k for k, v in PATHOLOGY_TRANSLATIONS_RU.items()}

@@ -68,7 +68,7 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
   const [rightHeatmapVisible, setRightHeatmapVisible] = useState(true);
 
   const [allScores, setAllScores] = useState(false);
-  const [activeSegmentTab, setActiveSegmentTab] = useState('simple'); // 'simple' | 'raw_scores' | 'technical'
+  const [activeSegmentTab, setActiveSegmentTab] = useState('simple'); // 'simple' | 'raw_scores'
   // Each of these remembers its scan, so nothing from one scan can show up on another
   const [pickedHeatmap, setPickedHeatmap] = useState(null); // { scanId, disease, url }
   const [loadingHeatmap, setLoadingHeatmap] = useState(null); // { scanId, disease }
@@ -710,16 +710,6 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                       {t.rv_raw_scores}
                     </button>
                   )}
-                  <button
-                    onClick={() => setActiveSegmentTab('technical')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      activeSegmentTab === 'technical'
-                        ? 'bg-white shadow-sm text-primary font-bold'
-                        : 'text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {t.tab_technical}
-                  </button>
                 </div>
               </div>
 
@@ -806,13 +796,6 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
-
-              {/* TAB CONTENT: Technical reports */}
-              {activeSegmentTab === 'technical' && (
-                <div className="p-4 bg-surface rounded-2xl border border-outline-variant/30 leading-relaxed text-sm text-on-surface-variant">
-                  <p className="font-mono text-xs whitespace-pre-wrap">{findings.technical}</p>
                 </div>
               )}
             </div>

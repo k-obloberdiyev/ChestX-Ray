@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from backend.config import (
     UPLOAD_DIR, FINDING_THRESHOLD, HIGH_THRESHOLD, CRITICAL_THRESHOLD, HIGH_RISK_FINDINGS
 )
-from backend.config.translations import get_pathology_uz, get_pathology_en
+from backend.config.translations import PATHOLOGY_PLAIN_UZ, get_pathology_uz, get_pathology_en
 from backend.core.ml.inference_engine import run_inference
 from backend.core.ml.cam_generator import generate_gradcam
 from backend.database.models import Patient, Scan, User
@@ -23,6 +23,15 @@ logger = logging.getLogger("chest_xray_backend")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 SCAN_TIME_FORMAT = "%d.%m.%Y, %H:%M"
+
+
+def plain_summary(disease_eng: str) -> tuple[str, str]:
+    """The patient summary's two texts, without model names, scores or English terms."""
+    if disease_eng == "Norma":
+        return ("AI rentgen tasvirida patologiya belgisini topmadi.",
+                "Sun'iy intellekt yaqqol patologiya belgisini topmadi. Bu yakuniy tibbiy xulosa emas: shifokor tasdiqlashi shart.")
+    return (f"AI rentgen tasvirida quyidagi belgini topdi: {get_pathology_uz(disease_eng)}.",
+            f"Oddiy so'z bilan: {PATHOLOGY_PLAIN_UZ[disease_eng]}. Bu tashxis emas: shifokor tasdiqlashi shart.")
 
 
 class InferenceOrchestrator:
@@ -155,16 +164,13 @@ class InferenceOrchestrator:
                 h_buffer.write(web_png_bytes)  # plain PNG of the X-ray (raw upload may be DICOM/PDF)
 
         # 7. Compile Narrative Findings & Recommendations
+        summary_text, simple_text = plain_summary(top_disease_eng)
         if top_disease_eng == "Norma":
-            summary_text = f"TorchXRayVision DenseNet-121 modeli hech bir patologiyani ishonch chegarasidan ({FINDING_THRESHOLD}) yuqori aniqlamadi."
-            simple_text = "Sun'iy intellekt yaqqol patologiya belgisini topmadi. Bu yakuniy tibbiy xulosa emas: shifokor tasdiqlashi shart."
             precautions = [
                 "Yakuniy xulosa uchun shifokor ko'rigini kuting.",
                 "Sog'lom turmush tarziga rioya qiling.",
             ]
         else:
-            summary_text = f"TorchXRayVision DenseNet-121 modeli belgisi: {top_disease_uz} ({top_disease_eng}, model bahosi: {top_score:.3f}). {urgency_info['urgency_title']}"
-            simple_text = f"Sun'iy intellekt rentgen tasvirida {top_disease_uz} belgilarini taxmin qildi (model bahosi {prob_percentage}%). Bu tashxis emas: shifokor tasdiqlashi shart."
             precautions = [
                 urgency_info['action_required'],
                 "Shifokor-pulmonolog ko'rigiga murojaat qiling.",

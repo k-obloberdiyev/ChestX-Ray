@@ -127,8 +127,8 @@
    }
   ],
   "findings": {
-   "summary": "TorchXRayVision DenseNet-121 modeli belgisi: Plevral efuziya (Effusion, model bahosi: 0.797). 🚨 AI: eng yuqori ustuvorlikdagi ko'rik tavsiya etiladi",
-   "simple_lang": "Sun'iy intellekt rentgen tasvirida Plevral efuziya belgilarini taxmin qildi (model bahosi 79.7%). Bu tashxis emas: shifokor tasdiqlashi shart.",
+   "summary": "AI rentgen tasvirida quyidagi belgini topdi: Plevral efuziya.",
+   "simple_lang": "Oddiy so'z bilan: o'pka atrofida suyuqlik to'planishi. Bu tashxis emas: shifokor tasdiqlashi shart.",
    "precautions": [
     "🚨 AI natijasi tasdiqlanmagan. Rentgenogrammani shifokor imkon qadar tezroq ko'rib chiqishi tavsiya etiladi.",
     "Shifokor-pulmonolog ko'rigiga murojaat qiling.",
@@ -266,7 +266,7 @@
    }
   ],
   "findings": {
-   "summary": "TorchXRayVision DenseNet-121 modeli hech bir patologiyani ishonch chegarasidan (0.5) yuqori aniqlamadi.",
+   "summary": "AI rentgen tasvirida patologiya belgisini topmadi.",
    "simple_lang": "Sun'iy intellekt yaqqol patologiya belgisini topmadi. Bu yakuniy tibbiy xulosa emas: shifokor tasdiqlashi shart.",
    "precautions": [
     "Yakuniy xulosa uchun shifokor ko'rigini kuting.",

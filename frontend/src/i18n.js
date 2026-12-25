@@ -252,7 +252,6 @@ export const translations = {
 
     // Result / Diagnostic View
     tab_simple: "Sodda xulosa",
-    tab_technical: "Rentgenologik hisobot (Texnik)",
     label_opacity: "Qatlam shaffofligi",
 
     // Modals & Chat
@@ -737,7 +736,6 @@ export const translations = {
 
     // Result / Diagnostic View
     tab_simple: "Краткое заключение",
-    tab_technical: "Радиологический отчет (Технический)",
     label_opacity: "Прозрачность слоя",
 
     // Modals & Chat
@@ -1233,7 +1231,6 @@ export const translations = {
 
     // Result / Diagnostic View
     tab_simple: "Patient Summary",
-    tab_technical: "Radiological Report (Technical)",
     label_opacity: "Overlay opacity",
 
     // Modals & Chat
