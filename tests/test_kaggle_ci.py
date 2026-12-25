@@ -17,7 +17,7 @@ CFG = yaml.safe_load((ROOT / "configs/kaggle_ci.yaml").read_text())
 def test_notebook_source_compiles_and_carries_the_steps():
     src = kaggle_ci.kernel_source(CFG, "abc123", ["tests/test_regions.py"])
     compile(src, "run.py", "exec")
-    assert "pytest -q -rs -p no:cacheprovider tests/test_regions.py" in src and "'abc123'" in src
+    assert "--dist loadfile tests/test_regions.py" in src and "'abc123'" in src
 
 
 def test_upload_is_the_commit_only(tmp_path):
