@@ -13,10 +13,10 @@ DEMO = json.loads((Path(__file__).parents[1] / "backend" / "demo_scans.json").re
 
 @pytest.mark.parametrize("disease", PATHOLOGY_TRANSLATIONS_UZ)
 def test_every_finding_has_a_plain_summary(disease):
-    text = " ".join(plain_summary(disease))
-    assert not re.search(r"\d|densenet|xray|model|score|_", text, re.IGNORECASE)
-    assert "shifokor tasdiqlashi shart" in text  # the doctor's check is never dropped
-    assert disease == "Norma" or PATHOLOGY_PLAIN_UZ[disease] in text
+    for text in plain_summary(disease):  # the page, the printed report
+        assert not re.search(r"\d|densenet|xray|model|score|_", text, re.IGNORECASE)
+        assert "shifokor tasdiqlashi shart" in text  # the doctor's check is never dropped
+        assert disease == "Norma" or PATHOLOGY_PLAIN_UZ[disease] in text
 
 
 @pytest.mark.parametrize("name", DEMO)

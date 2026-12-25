@@ -768,18 +768,6 @@ export default function ResultView({ patient, onApproveSuccess, onOpenStudy, lan
                     </div>
                   </div>
 
-                  <div className="p-4 bg-secondary/5 rounded-2xl border border-secondary/15">
-                    <div className="flex gap-3">
-                      <span aria-hidden="true" className="material-symbols-outlined text-secondary mt-0.5">lightbulb</span>
-                      <div>
-                        <h4 className="text-xs font-bold text-on-surface mb-1 font-geist">{t.rv_plain}</h4>
-                        <p className="text-sm text-on-surface-variant leading-relaxed">
-                          {findings.simple_lang}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
                   <div className="p-4 bg-primary/5 rounded-2xl border border-primary/15">
                     <div className="flex gap-3">
                       <span aria-hidden="true" className="material-symbols-outlined text-primary mt-0.5">medical_services</span>

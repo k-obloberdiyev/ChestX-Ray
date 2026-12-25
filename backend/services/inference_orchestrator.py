@@ -26,12 +26,13 @@ SCAN_TIME_FORMAT = "%d.%m.%Y, %H:%M"
 
 
 def plain_summary(disease_eng: str) -> tuple[str, str]:
-    """The patient summary's two texts, without model names, scores or English terms."""
+    """The page's summary and the printed report's explanation, without model names, scores or English terms."""
+    check = "Bu tashxis emas: shifokor tasdiqlashi shart."
     if disease_eng == "Norma":
-        return ("AI rentgen tasvirida patologiya belgisini topmadi.",
-                "Sun'iy intellekt yaqqol patologiya belgisini topmadi. Bu yakuniy tibbiy xulosa emas: shifokor tasdiqlashi shart.")
-    return (f"AI rentgen tasvirida quyidagi belgini topdi: {get_pathology_uz(disease_eng)}.",
-            f"Oddiy so'z bilan: {PATHOLOGY_PLAIN_UZ[disease_eng]}. Bu tashxis emas: shifokor tasdiqlashi shart.")
+        return f"AI rentgen tasvirida patologiya belgisini topmadi. {check}", f"Yaqqol patologiya belgisi topilmadi. {check}"
+    name, plain = get_pathology_uz(disease_eng), PATHOLOGY_PLAIN_UZ[disease_eng]
+    return (f"AI rentgen tasvirida quyidagi belgini topdi: {name} ({plain}). {check}",
+            f"Oddiy so'z bilan: {plain}. {check}")
 
 
 class InferenceOrchestrator:

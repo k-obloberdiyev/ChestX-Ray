@@ -127,7 +127,7 @@
    }
   ],
   "findings": {
-   "summary": "AI rentgen tasvirida quyidagi belgini topdi: Plevral efuziya.",
+   "summary": "AI rentgen tasvirida quyidagi belgini topdi: Plevral efuziya (o'pka atrofida suyuqlik to'planishi). Bu tashxis emas: shifokor tasdiqlashi shart.",
    "simple_lang": "Oddiy so'z bilan: o'pka atrofida suyuqlik to'planishi. Bu tashxis emas: shifokor tasdiqlashi shart.",
    "precautions": [
     "🚨 AI natijasi tasdiqlanmagan. Rentgenogrammani shifokor imkon qadar tezroq ko'rib chiqishi tavsiya etiladi.",
@@ -266,8 +266,8 @@
    }
   ],
   "findings": {
-   "summary": "AI rentgen tasvirida patologiya belgisini topmadi.",
-   "simple_lang": "Sun'iy intellekt yaqqol patologiya belgisini topmadi. Bu yakuniy tibbiy xulosa emas: shifokor tasdiqlashi shart.",
+   "summary": "AI rentgen tasvirida patologiya belgisini topmadi. Bu tashxis emas: shifokor tasdiqlashi shart.",
+   "simple_lang": "Yaqqol patologiya belgisi topilmadi. Bu tashxis emas: shifokor tasdiqlashi shart.",
    "precautions": [
     "Yakuniy xulosa uchun shifokor ko'rigini kuting.",
     "Sog'lom turmush tarziga rioya qiling."
