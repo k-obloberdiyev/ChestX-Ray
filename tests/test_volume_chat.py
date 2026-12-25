@@ -205,7 +205,11 @@ def test_chat_settings_and_ready_made_questions():
     for text in [x["text"] for x in questions] + [g["name"] for g in groups]:
         assert set(text) == {"uz", "ru", "en"} and all(t.strip() for t in text.values())
     en = {m: " ".join(x["text"]["en"].lower() for x in questions if x["modality"] == m) for m in ("CT", "MR")}
-    for word in ("what do you see", "nodule", "consolidation", "effusion", "emphysema", "pneumothorax", "lymph"):
+    # A general CT question looped and missed nodules (2026-12-25): it gets a fixed text instead of the model.
+    assert "what do you see" not in en["CT"] and "what do you see" in en["MR"]
+    for fixed in CHAT["fixed_answers"]:
+        assert set(fixed["text"]) == set(fixed["reply"]) == {"uz", "ru", "en"} and all(fixed["reply"].values())
+    for word in ("nodule", "consolidation", "effusion", "emphysema", "pneumothorax", "lymph"):
         assert word in en["CT"], word
     for word in ("what do you see", "mass", "flair", "bleeding", "midline", "ventricle"):
         assert word in en["MR"], word
