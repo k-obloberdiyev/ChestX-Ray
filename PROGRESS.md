@@ -477,3 +477,25 @@ The user chose to add the CT nodule finder and Raidionics for MRI. Both stay exp
   `flags_enabled: false`. The result page and the draft page show the main score first and the others behind a button.
 - **Review form for a radiologist:** 30 IU X-rays from the test split with the app's drafts and marks, kept off GitHub. No review yet.
 - **Not checked:** speed on a laptop; a radiologist's or a native speaker's review of the texts and translations.
+
+## Phase 16: ready for the final (2026-12-25)
+- **Safety points of the outside review, all in the app:** the protocol search is off (conflicting roflumilast doses, adult doses for a child),
+  "TB is not checked" stands on every X-ray result, draft and printed report, no percentage next to a diagnosis, fonts and icons come with the app.
+- **Who sees which patient:** a doctor only the ones they registered, an admin all (`backend/database/access.py`: one rule on every database read).
+  With the rule switched off, 17 of its 19 tests fail. Each patient request writes a line to the server log, IDs only.
+  Still missing before real patients: sharing between doctors, HTTPS, disk encryption, an outside security test.
+- **CT overview question removed.** 18 chest CTs with the finder's marks given to the model, 11 with a nodule
+  (the run stopped at 18 of 30: the GPU was full):
+
+  | Wording | Looped | Nodule mentioned, scans with one | Without one |
+  |---|---|---|---|
+  | "What do you see in these CT slices?" (was in the app) | 16 of 18 | 4 of 11 | 0 of 7 |
+  | "Is there a nodule or mass in the lungs? Then describe ..." | 3 | 3 | 0 |
+  | "What do you see in the lungs (nodules, masses, ...)" | 0 | 2 | 0 |
+  | "Report the chest findings ..." | 3 | 2 | 0 |
+
+  The rule, fixed before the run: a new wording may not loop and may not miss more nodules. None passed. Typed general questions about a CT and
+  "How big is it?" now get a fixed text of the app (`fixed_answers` in `configs/volume.yaml`); the model is not asked and never sees that text.
+- **Full GPU:** the nodule finder needs 7-8 GB and MedGemma 9 GB, more than a 15 GB T4. The finder now tries again with a smaller window, and a question
+  about a CT uploaded moments ago waits up to 20 s for its marks.
+- **Colab:** a second "Run all" replaces the running app (checked on Kaggle), a missing HF_TOKEN is said in plain words.
