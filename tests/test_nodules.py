@@ -93,6 +93,28 @@ def test_detect_maps_a_box_back_to_the_blob():
     assert it["size_mm"] == pytest.approx(side_mm, abs=0.1)
 
 
+def test_out_of_gpu_memory_is_retried_once_with_a_smaller_window():
+    class Full(BlobDetector):
+        windows, fail = [], 1
+
+        def set_sliding_window_inferer(self, roi_size, **_):
+            self.windows.append(roi_size)
+
+        def __call__(self, images, use_inferer=False):
+            if self.fail:
+                self.fail -= 1
+                raise torch.cuda.OutOfMemoryError("CUDA out of memory")
+            return super().__call__(images, use_inferer)
+
+    det, sec = Full(score=0.93), CFG["findings"]["CT"]
+    assert len(nodules.detect(_series(), _cfg(min_score=0.5, max_items=5), detector=det)) == 1
+    assert det.windows == [sec["patch_size_low_memory"], sec["patch_size"]]  # and back to the scored one
+    det.fail = 2
+    with pytest.raises(torch.cuda.OutOfMemoryError):
+        nodules.detect(_series(), _cfg(), detector=det)
+    assert det.windows[-1] == sec["patch_size"]
+
+
 def test_detect_filters_by_score_and_caps_the_count():
     far = (np.array([1, 1, 1, 5, 5, 5], float), 0.6)
     low = (np.array([2, 2, 2, 6, 6, 6], float), 0.2)

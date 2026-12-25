@@ -149,9 +149,35 @@ def build_detector(sec: dict, network=None):
                                     topk_candidates_per_level=sec["topk_candidates_per_level"],
                                     nms_thresh=sec["nms_thresh"], detections_per_img=sec["detections_per_img"])
     # The window is stitched on the CPU, as in the bundle, so a long scan never needs its whole map on the GPU
-    det.set_sliding_window_inferer(roi_size=list(sec["patch_size"]), overlap=sec["overlap"], sw_batch_size=1,
-                                   mode="constant", device="cpu")
+    _set_window(det, sec["patch_size"], sec)
     return det
+
+
+def _set_window(det, patch, sec: dict) -> None:
+    det.set_sliding_window_inferer(roi_size=list(patch), overlap=sec["overlap"], sw_batch_size=1, mode="constant",
+                                   device="cpu")
+
+
+def _run(det, x, sec: dict) -> dict:
+    """The detector on one image; once more with a smaller window if the GPU is out of memory."""
+    import torch
+
+    def run(patch):
+        # As the bundle's RetinaNetInferer: the sliding window only when the image is larger than one patch
+        return det([x], use_inferer=x[0].numel() >= int(np.prod(patch)))[0]
+
+    # Mixed precision on CUDA, as the bundle (amp: true); the CPU runs float32
+    with torch.no_grad(), torch.autocast("cuda", enabled=x.is_cuda):
+        try:
+            return run(sec["patch_size"])
+        except torch.cuda.OutOfMemoryError:
+            pass  # retried outside this block: the exception still holds the failed run's tensors
+        torch.cuda.empty_cache()
+        try:
+            _set_window(det, sec["patch_size_low_memory"], sec)
+            return run(sec["patch_size_low_memory"])
+        finally:
+            _set_window(det, sec["patch_size"], sec)
 
 
 def load_detector(cfg: dict | None = None):
@@ -212,7 +238,6 @@ def lung_box(series: Series, cfg: dict) -> tuple[slice, slice, slice]:
 
 def detect(series: Series, cfg: dict | None = None, detector=None) -> list[dict]:
     """Run the detector on a CT Series; contract items above `min_score`, at most `max_items`, best first."""
-    import torch
 
     cfg = cfg or load_config()
     sec = section(cfg)
@@ -227,11 +252,7 @@ def detect(series: Series, cfg: dict | None = None, detector=None) -> list[dict]
     affine_out = np.asarray(img.affine, dtype=np.float64)
     spacing_out = tuple(float(v) for v in np.linalg.norm(affine_out[:3, :3], axis=0))
     x = img.as_tensor().to(_device())
-    # As the bundle's RetinaNetInferer: the sliding window only when the image is larger than one patch
-    use_inferer = x[0].numel() >= int(np.prod(sec["patch_size"]))
-    # Mixed precision on CUDA, as the bundle (amp: true); the CPU runs float32
-    with torch.no_grad(), torch.autocast("cuda", enabled=x.is_cuda):
-        out = det([x], use_inferer=use_inferer)[0]
+    out = _run(det, x, sec)
     boxes = out["box"].detach().float().cpu().numpy()
     scores = out["label_scores"].detach().float().cpu().numpy()
     # ClipBoxToImaged: keep boxes inside the resampled image
